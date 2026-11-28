@@ -51,7 +51,7 @@ interface Skill {
 
 /** What the Cérebro answers to a write: the skill saved, or the verdict of the door with nothing saved. */
 interface SkillVerdict {
-    readonly saved: boolean;
+    readonly saved?: boolean;
     readonly verdict?: 'contradicts' | 'repeats' | 'held';
     readonly canReplace?: boolean;
     readonly note?: string;
