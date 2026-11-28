@@ -37,6 +37,8 @@ NEXO_TOKEN=nexo_pat_... nexo whoami # sem login, pelo ambiente
 | `--api-url <url>`      | entra numa API em outro endereço (só https fora da máquina) |
 | `-p, --profile <nome>` | guarda e usa mais de um login, um por perfil                |
 
+Escopo restrito (`automations:write`, `context:write`, `connectors:write`, `access:admin`, `crm:schema`) só vem quando pedido pelo nome. Se faltar, o 403 mostra o comando exato: `nexo login --scopes "<os que você já tem> <o que falta>"`.
+
 ## Comandos
 
 ```sh
@@ -44,6 +46,9 @@ nexo whoami                      # quem está conectado, empresa, escopos e vali
 nexo companies [busca]           # (login de plataforma) lista as empresas em que se pode agir
 nexo use <empresa>               # escolhe a empresa, por id ou por um nome que case com uma só
 nexo use --none                  # sai da empresa escolhida
+nexo features list <empresa>     # (login de plataforma) funções da empresa e de onde veio cada uma
+nexo features on <empresa> <função> [--with-required]  # libera uma função só para a empresa
+nexo features off <empresa> <função>                    # tira uma função da empresa
 nexo api deals                   # GET /v1/deals
 nexo api deals -X GET -f limit=5 # campos viram query string no GET
 nexo api crm/dashboards/catalog -X GET -f text=receita -F limit=5           # -F manda o número como número
@@ -53,7 +58,7 @@ nexo logout                      # remove o perfil desta máquina
 
 `-f` manda o valor como texto; `-F` entende número, `true`, `false`, `null` e JSON. Com campos e sem `-X`, o método é POST, como no `gh api`.
 
-**Usuário da plataforma.** O admin da empresa do Nexo que roda `nexo login` entra com uma conexão de plataforma: ela não age em empresa nenhuma até a escolha. `nexo companies` lista as empresas, `nexo use <empresa>` escolhe uma (por id, ou por um nome que case com uma só; se casar com várias, lista as opções e não escolhe nenhuma) e `nexo whoami` mostra a empresa ativa. A escolha fica no servidor e vale até a troca ou `nexo use --none`; dentro da empresa, `nexo connect ...` e `nexo api ...` agem como o usuário de suporte do Nexo. Um comando que ainda esbarre em "escolha uma empresa" aponta esses dois comandos. Para qualquer outro login, `companies` e `use` respondem que não existem.
+**Usuário da plataforma.** O admin da empresa do Nexo que roda `nexo login` entra com uma conexão de plataforma: ela não age em empresa nenhuma até a escolha. `nexo companies` lista as empresas, `nexo use <empresa>` escolhe uma (por id, ou por um nome que case com uma só; se casar com várias, lista as opções e não escolhe nenhuma) e `nexo whoami` mostra a empresa ativa. A escolha fica no servidor e vale até a troca ou `nexo use --none`; dentro da empresa, `nexo connect ...` e `nexo api ...` agem como o usuário de suporte do Nexo. Um comando que ainda esbarre em "escolha uma empresa" aponta esses dois comandos. Para qualquer outro login, `companies` e `use` respondem que não existem. `nexo features list|on|off` liberam ou tiram uma função de uma empresa (por id ou nome, sem precisar do `use`), como a tela da plataforma: o contrato e a cobrança ficam como estão, a mudança sobrevive a troca de plano e vai para a auditoria. Um módulo que exige outro é recusado com o que falta; `--with-required` libera os dois juntos. Mudar pede o escopo `settings:write`, que o login padrão já traz.
 
 `--json` deixa toda saída em JSON, e o erro sai no stderr como o `problem+json` da API.
 
@@ -109,6 +114,7 @@ nexo connect versions clientes-erp                       # número, resumo, orig
 nexo connect diff 1 3 clientes-erp                       # o que mudou no código e no manifesto (sem <para>, até a em edição)
 nexo connect restore 1 clientes-erp                      # mostra a versão, pede o sim (ou -y) e reescreve connector.ts e manifest.json
 nexo connect rehearse --operation pedidos --args '{"dias":3}'   # ensaia uma operação; --args aceita @arquivo.json
+nexo connect rehearse --input chamada.json   # ensaia o webhook com uma chamada de exemplo: {"body":"<texto cru>","contentType":"...","headers":{},"query":{}}
 nexo connect run-now clientes-erp                        # roda a versão publicada ao vivo: mostra, pede o sim (ou -y) e espera
 nexo connect initial-load clientes-erp                   # a carga inicial, ao vivo; --no-wait só abre a execução
 nexo connect undo <execução> clientes-erp                # prévia do Nexo; aplica depois do sim
@@ -220,7 +226,7 @@ A regra vive em `automation.json` (nome, reentrada e o documento com os passos e
 
 Os gatilhos genéricos (`entidade.criada`, `entidade.alterada`, `entidade.apagada`) escutam qualquer entidade: `nexo automations entities` mostra as entidades e os campos, e `nexo automations events lead <registro>` mostra o que o Nexo guardou do registro (operação, nomes dos campos que mudaram, origem e despacho) para depurar uma regra que não disparou. Uma alteração segura uma janela de 24 h: as seguintes do mesmo registro não disparam de novo, e a prévia do `publish` e o `runs` mostram isso. `get`, `versions` e `restore` completam o ciclo.
 
-Por enquanto, os escopos de automação só existem no token pessoal (`nexo login --token`).
+Os escopos de automação vêm pelo login do navegador, pedidos pelo nome: `nexo login --scopes <os seus>,automations:write`.
 
 ## Painéis como código
 
@@ -280,6 +286,7 @@ nexo brain list area --scope <área>           # as skills de um nível (area, t
 nexo brain create area --area <área> --objective "Follow-up curto" --moment follow_up_draft \
   --always "citar o último passo" --always "propor uma data" --never "prometer desconto" --example "Oi, Ana..."
 nexo brain create company --body "Quando usar: ..."    # texto livre; empresa: sem --area/--team
+nexo brain create company --objective ... --moment attendance_agent_turn --agent-role cs ...   # agente de atendimento: sdr (o padrão) ou cs; só nesse momento
 nexo brain create team --team <time> ...
 nexo brain edit area <skill> --add-always "propor uma data" --update-never "prometer desconto => prometer prazo" --remove-always "..."
 nexo brain edit company <skill> --remove-never "..." --confirm-shrink
@@ -295,10 +302,31 @@ No import, um trecho barrado (segredo ou instrução à IA) sai em uma linha, co
 
 `create` aceita o texto livre (`--body`, com `--name` e `--description` opcionais; o Cérebro escreve o que faltar) ou a **ideia** (objetivo, momento da lista, o que fazer sempre, o que nunca fazer, um exemplo). Cada campo vai se você passar; a API diz se falta algo. A skill nasce em teste e só liga depois de provar que ajuda. `edit` muda um item por vez (`--add-*`, `--update-*` com `"atual => novo"`, `--remove-*`, em `always` ou `never`) e nenhuma outra linha muda; a edição que tira item volta 409 e só passa com `--confirm-shrink`, depois do sim da pessoa. Os erros da API (hierarquia, texto recusado, nome repetido, falta de permissão) aparecem com a explicação. Só admin, com o escopo `calibration:write` para escrever. Atende também por `nexo cerebro`. A API pública cobre empresa (criar e editar), área e time; a skill pessoal e a biblioteca de modelos da Winning ainda não têm rota no `/v1`.
 
+## Base de conhecimento: itens e temas
+
+```sh
+nexo knowledge themes list                    # os temas, com quantos itens, arquivos e fontes web cada um guarda
+nexo knowledge themes create "Nexo: licença e contrato"
+nexo knowledge themes rename <tema> "Novo nome"
+nexo knowledge themes remove <tema> --yes     # só tema vazio; com conteúdo a API recusa (409 knowledge.theme_not_empty)
+nexo knowledge items list --type rule         # os itens, com o tema de cada um (--needs-you, --page, --page-size)
+nexo knowledge items list --theme <tema>      # só os de um tema: a CLI percorre as páginas e filtra
+nexo knowledge items create --type price --text "..." --theme <tema>
+nexo knowledge items create --type rule --text "..." --subject discount --limit "10%" --approver "Ana"   # regra: --subject obrigatório; --condition, --limit, --exception, --approver opcionais
+nexo knowledge items edit <item> --text "..." --type practice --theme <tema>
+nexo knowledge items off <item>                # tira de uso, sem apagar; `on` religa
+nexo knowledge items resolve <item> --action choose   # pendência: choose, approve, use, rewrite (com --text) ou discard (pergunta; --yes)
+nexo knowledge items remove <item> --yes      # remove de vez (não volta com o mesmo material)
+nexo knowledge items move --theme <tema> <item> <item> ...   # até 100 ids; um id que não existe recusa tudo
+```
+
+Os tipos são `rule`, `practice`, `product_fact`, `price`, `proof` e `standard`. Mudar só o tema não gera revisão; mudar o tipo gera uma e o item passa a "editado". Sair de `rule` apaga os campos da regra; item `rule` novo ou virando `rule` pede `--subject` (`discount`, `minimum_price`, `deadline`, `payment_terms`, `integration`, `scope`, `implementation`); numa edição de regra os campos que você não mandar ficam vazios, então mande todos os que valem. Nome de tema repetido volta 409 `knowledge.theme_name_taken`. Só admin, com o escopo `calibration:write` para escrever. Atende também por `nexo base`.
+
 ## Modelos de mensagem e o e-mail com a marca
 
 ```sh
-nexo templates list --channel email           # os modelos, com o canal, o estado e a versão
+nexo templates list --channel email           # os modelos, com o canal, o estado, a versão e, no WhatsApp, o status da Meta (em análise, aprovado, rejeitado, pausado)
+nexo whatsapp numbers                        # os números de WhatsApp: oficial da Meta, dono, estado, causa e se enviam modelos (admin e líder)
 nexo templates get <modelo>                   # o formato (com a marca, antigo ou texto simples) e as regras que usam; --json traz os blocos
 nexo templates preview <modelo> --html email.html   # a prévia do editor, com amostras fixas
 nexo templates structure --template <modelo> --out estruturado.json   # um modelo antigo na estrutura nova; nada é gravado
@@ -315,6 +343,20 @@ Os modelos são os do app, nos dois canais. O e-mail é um documento de blocos c
 - **Identidade visual.** O resultado diz se a identidade é completa, parcial ou ausente, o que falta (`logo`, `cores`) e onde cadastrar.
 
 O token precisa de `automations:read` para ler, prever e estruturar, e de `automations:write` para criar, mudar e publicar (admin ou líder de vendas, com o módulo Automações no plano). Também atende por `nexo modelos`. A skill `nexo-automations` traz as diretrizes de estilo do e-mail.
+
+## Contexto da empresa
+
+```sh
+nexo context                                  # os sete blocos, campo a campo, com a origem de cada um
+nexo context oferta                           # só um bloco (empresa, icp, persona, proposta_de_valor, posicionamento, oferta, prova)
+nexo context set oferta offerings.0.whatItIs "Diagnóstico de 60 minutos"   # muda um campo
+nexo context add oferta offerings '{"name":"Curso"}' --value-json          # soma um item a uma lista
+nexo context remove persona personas.0.painPoints "texto exato"           # tira um item pelo texto
+nexo context remove persona personas.0.painPoints --index 2               # ou pela posição, a partir de 0
+nexo context confirm proposta_de_valor        # confirma o rascunho do bloco como está
+```
+
+Ler precisa de `context:read`. Escrever é só de administrador e precisa do escopo `context:write`, que nenhum login traz por padrão: peça pelo nome, junto dos que você usa (`nexo login --scopes <os seus>,context:write`, já que `--scopes` troca o padrão). Cada mudança mostra a prévia do que sai e do que entra e só grava depois do sim num terminal; `-y` grava logo depois de mostrar. Fora de um terminal, a CLI mostra a prévia e não grava: mostre à pessoa e rode de novo com `--yes`. Um bloco que a empresa já confirmou volta recusado até o pedido levar `--change-confirmed`, e a prévia avisa disso; `confirm` não pede. Mudar um campo de um bloco em rascunho confirma o bloco inteiro. A versão anterior do bloco fica guardada. O campo é o caminho que `nexo context` mostra (pontos e posições a partir de 0), e `--value-json` manda o valor como JSON (objeto de oferta ou persona, lista, número). Também atende por `nexo contexto`. `--json` imprime a resposta da API.
 
 ## Agentes de atendimento
 

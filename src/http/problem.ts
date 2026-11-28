@@ -69,6 +69,9 @@ const HINT_BY_STATUS: Readonly<Record<number, string>> = {
 const HINT_BY_TYPE: Readonly<Record<string, string | null>> = {
     'public_api.platform_company_required': 'Escolha uma empresa: `nexo companies` lista, `nexo use <empresa>` escolhe.',
     'public_api.platform_connection_only': 'Só a conexão de plataforma (login do admin da empresa do Nexo) escolhe empresa.',
+    'plans.module_requires_missing': 'Libere antes o módulo exigido, ou rode de novo com --with-required para liberar os dois juntos.',
+    'plans.module_has_dependents': 'Tire antes o módulo que depende deste, que vem na mensagem.',
+    'platform_admin.platform_company_capabilities_fixed': 'Escolha a empresa de um cliente: `nexo companies` lista.',
     'agents.writing_budget': null,
     'core.too_many_attempts': 'Espere alguns minutos: o limite é por pessoa e por empresa, somado ao do app.',
     'copilot.confirmation_stale': 'O modelo mudou depois da prévia: rode o comando de novo e confirme.',
@@ -102,8 +105,8 @@ function hintOf(problem: Problem): string | null {
 export class NexoApiError extends CliError {
     public readonly problem: Problem;
 
-    public constructor(problem: Problem) {
-        super(NexoApiError.messageOf(problem), EXIT_BY_STATUS[problem.status] ?? EXIT_CODES.failure, hintOf(problem));
+    public constructor(problem: Problem, hint: string | null = null) {
+        super(NexoApiError.messageOf(problem), EXIT_BY_STATUS[problem.status] ?? EXIT_CODES.failure, hint ?? hintOf(problem));
         this.name = 'NexoApiError';
         this.problem = problem;
     }
@@ -113,4 +116,15 @@ export class NexoApiError extends CliError {
         const detail: string = problem.detail === null ? '' : `: ${problem.detail}`;
         return `${problem.title}${detail}${reference}`;
     }
+}
+
+/** The scope a 403 says is missing (public_api.insufficient_scope carries it in meta.scope). */
+export function missingScopeOf(problem: Problem): string | null {
+    return problem.status === 403 ? textOf(problem.meta?.scope) : null;
+}
+
+/** The exact login command that asks for the scope the token lacks, keeping the scopes it already has. */
+export function loginHintFor(missing: string, granted: readonly string[]): string {
+    const scopes: string = [...new Set([...granted, missing])].join(' ');
+    return `Falta o escopo ${missing}, que só vem quando pedido pelo nome. Rode: nexo login --scopes "${scopes}"`;
 }

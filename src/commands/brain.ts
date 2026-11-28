@@ -15,6 +15,7 @@ export interface BrainOptions extends GlobalOptions {
     readonly body?: string;
     readonly objective?: string;
     readonly moment?: string;
+    readonly agentRole?: string;
     readonly always?: readonly string[];
     readonly never?: readonly string[];
     readonly example?: string;
@@ -151,6 +152,21 @@ function required(value: string | undefined, flag: string): string {
     return value;
 }
 
+const AGENT_ROLE_MOMENT: string = 'attendance_agent_turn';
+
+function agentRoleOf(value: string | undefined, moment: string | undefined): { readonly agentRole?: string } {
+    if (value === undefined) {
+        return {};
+    }
+    if (value !== 'sdr' && value !== 'cs') {
+        throw usageError('--agent-role aceita sdr (o padrão) ou cs.');
+    }
+    if (moment !== AGENT_ROLE_MOMENT) {
+        throw usageError(`--agent-role só vale com --moment ${AGENT_ROLE_MOMENT}.`);
+    }
+    return { agentRole: value };
+}
+
 function ideaOf(options: BrainOptions): Record<string, unknown> {
     const always: readonly string[] = listOf(options.always);
     const never: readonly string[] = listOf(options.never);
@@ -160,6 +176,7 @@ function ideaOf(options: BrainOptions): Record<string, unknown> {
         ...(options.body === undefined ? {} : { body: options.body }),
         ...(options.objective === undefined ? {} : { objective: options.objective }),
         ...(options.moment === undefined ? {} : { moment: options.moment }),
+        ...agentRoleOf(options.agentRole, options.moment),
         ...(always.length + never.length === 0 ? {} : { always, never }),
         ...(options.example === undefined ? {} : { example: options.example })
     };

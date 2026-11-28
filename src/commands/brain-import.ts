@@ -38,7 +38,8 @@ const VERDICT_LABELS: Readonly<Record<string, string>> = {
     blocked: 'ficou de fora',
     refused: 'não passou numa conferência',
     unread: 'não deu para ler',
-    already_there: 'já estava'
+    already_there: 'já estava',
+    held: 'guardado, entra quando o curador conferir'
 };
 
 type ImportLevel = 'company' | 'area';
@@ -99,6 +100,7 @@ interface RoundSummary {
     readonly refused: number;
     readonly unread: number;
     readonly alreadyThere: number;
+    readonly held?: number;
     readonly items: readonly SummaryItem[];
 }
 
@@ -417,7 +419,8 @@ function printSummary(context: CliContext, round: Round): void {
         context,
         `Entraram ${String(summary.entered)}; já estavam ${String(summary.alreadyThere)}; repetem ${String(summary.repeated)}; ` +
             `contradizem ${String(summary.contradicted)}; bloqueados ${String(summary.blocked)}; ` +
-            `recusados ${String(summary.refused)}; não lidos ${String(summary.unread)}.`
+            `recusados ${String(summary.refused)}; não lidos ${String(summary.unread)}` +
+            `${summary.held === undefined || summary.held === 0 ? '' : `; guardados ${String(summary.held)}`}.`
     );
     for (const item of summary.items) {
         printLine(context, itemLine(item));
