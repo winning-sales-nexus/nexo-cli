@@ -37,7 +37,10 @@ function harness(routes: Readonly<Record<string, { status?: number; body: unknow
         const path: string = url.replace(API, '');
         const method: string = init?.method ?? 'GET';
         calls.push({ method, path, body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined });
-        const route: { status?: number; body: unknown } = routes[`${method} ${path}`] ?? { status: 404, body: { title: 'Não encontrado' } };
+        const route: { status?: number; body: unknown } = routes[`${method} ${path.replace(/[?&]acceptVerdict=true/, '')}`] ?? {
+            status: 404,
+            body: { title: 'Não encontrado' }
+        };
         const status: number = route.status ?? 200;
         return Promise.resolve(
             new Response(status === 204 ? null : JSON.stringify(route.body), {
@@ -63,7 +66,9 @@ const SKILL: Record<string, unknown> = {
     name: 'area-vendas-follow-up',
     description: 'Quando escrever o follow-up',
     status: 'tentative',
-    version: 1
+    version: 1,
+    saved: true,
+    contradictsBelow: []
 };
 
 describe('nexo brain', () => {
@@ -99,7 +104,7 @@ describe('nexo brain', () => {
             never: ['prometer desconto'],
             example: 'Oi, Ana'
         });
-        expect(h.out()).toContain('nasce em teste');
+        expect(h.out()).toContain('Skill criada');
     });
 
     it('creates a company skill with no place field and the same body as before for the old fields', async () => {
@@ -313,23 +318,87 @@ describe('nexo brain', () => {
         expect(h.calls[1]?.body).toEqual({ templateId: 'tpl-1', answers: { tom: 'direto' } });
     });
 
-    it('opens the blind test and sends the choice', async () => {
-        const choice: string = '0192b2f0-0000-7000-8000-0000000000c1';
+    it('sends acceptVerdict=true on every skill write and confirmReplace only when asked', async () => {
         const h: Harness = harness({
-            [`POST /v1/brain/person-skills/${ID}/blind-test`]: {
-                body: { id: choice, skillId: ID, scenario: 'Cenário', a: 'texto A', b: 'texto B' }
-            },
-            [`POST /v1/brain/person-skills/blind-tests/${choice}/choose`]: {
-                body: { id: choice, chosen: 'a', withSkillAt: 'b', withSkillChosen: false, activated: false, next: 'ask_what_was_missing' }
-            }
+            'POST /v1/brain/area-skills': { status: 201, body: SKILL },
+            [`PUT /v1/brain/team-skills/${ID}`]: { body: SKILL },
+            'POST /v1/brain/person-skills/from-template': { status: 201, body: SKILL }
         });
 
-        expect(await run(h.context, ['brain', 'blind-test', ID])).toBe(0);
-        expect(h.out()).toContain('texto A');
-        expect(await run(h.context, ['brain', 'choose', choice, 'x'])).not.toBe(0);
-        expect(await run(h.context, ['brain', 'choose', choice, 'A'])).toBe(0);
-        expect(h.calls[1]?.body).toEqual({ chosen: 'a' });
-        expect(h.out()).toContain('desligada');
+        expect(await run(h.context, ['brain', 'create', 'area', '--area', AREA, '--body', 'x'])).toBe(0);
+        expect(await run(h.context, ['brain', 'create', 'area', '--area', AREA, '--body', 'x', '--confirm-replace'])).toBe(0);
+        expect(await run(h.context, ['brain', 'edit', 'team', ID, '--add-never', 'z', '--confirm-replace'])).toBe(0);
+        expect(await run(h.context, ['brain', 'from-template', 'tpl-1', '--answer', 'tom=direto'])).toBe(0);
+
+        expect(h.calls.map((call: Call) => call.path)).toEqual([
+            '/v1/brain/area-skills?acceptVerdict=true',
+            '/v1/brain/area-skills?acceptVerdict=true',
+            `/v1/brain/team-skills/${ID}?acceptVerdict=true`,
+            '/v1/brain/person-skills/from-template?acceptVerdict=true'
+        ]);
+        expect(h.calls[0]?.body).not.toHaveProperty('confirmReplace');
+        expect(h.calls[1]?.body).toMatchObject({ confirmReplace: true });
+        expect(h.calls[2]?.body).toMatchObject({ confirmReplace: true });
+        expect(h.calls[3]?.body).not.toHaveProperty('confirmReplace');
+    });
+
+    it('shows what a contradiction below means when the skill was saved', async () => {
+        const saved: Record<string, unknown> = { ...SKILL, contradictsBelow: [{ kind: 'skill', level: 'team', name: 'time-vendas' }] };
+        const h: Harness = harness({ 'POST /v1/brain/company-skills': { status: 201, body: saved } });
+
+        expect(await run(h.context, ['brain', 'create', 'company', '--body', 'x'])).toBe(0);
+
+        expect(h.out()).toContain('Skill criada');
+        expect(h.out()).toContain('contradiz skill de nível team: time-vendas');
+    });
+
+    it('never says created when the Cérebro held the skill, and offers the swap only when it can', async () => {
+        const item: Record<string, unknown> = { kind: 'skill', level: 'area', name: 'Vendas', claim: 'Sempre cite preço' };
+        const contradicts: Record<string, unknown> = {
+            saved: false,
+            verdict: 'contradicts',
+            item,
+            canReplace: true,
+            note: 'Contradiz "Vendas".'
+        };
+        const h: Harness = harness({ 'POST /v1/brain/company-skills': { status: 201, body: contradicts } });
+
+        expect(await run(h.context, ['brain', 'create', 'company', '--body', 'x'])).toBe(0);
+        expect(h.out()).not.toContain('Skill criada');
+        expect(h.out()).toContain('Nada foi gravado: Contradiz "Vendas".');
+        expect(h.out()).toContain('--confirm-replace');
+
+        const repeats: Harness = harness({
+            'POST /v1/brain/company-skills': { body: { ...contradicts, verdict: 'repeats', canReplace: false, note: 'Já existe.' } }
+        });
+        expect(await run(repeats.context, ['brain', 'create', 'company', '--body', 'x'])).toBe(0);
+        expect(repeats.out()).toContain('Nada foi gravado: Já existe.');
+        expect(repeats.out()).not.toContain('--confirm-replace');
+
+        const held: Harness = harness({
+            'POST /v1/brain/company-skills': { status: 202, body: { saved: false, verdict: 'held', heldId: ID, note: 'IA fora do ar.' } }
+        });
+        expect(await run(held.context, ['brain', 'create', 'company', '--body', 'x'])).toBe(0);
+        expect(held.out()).toContain('Nada entrou em uso: IA fora do ar.');
+        expect(held.out()).toContain(`Guardada fora de uso (${ID})`);
+        expect(held.out()).not.toContain('Skill criada');
+    });
+
+    it('prints the union as it came with --json', async () => {
+        const held: Record<string, unknown> = { saved: false, verdict: 'held', heldId: ID, note: 'IA fora do ar.' };
+        const h: Harness = harness({ 'POST /v1/brain/company-skills': { body: held } });
+
+        expect(await run(h.context, ['brain', 'create', 'company', '--body', 'x', '--json'])).toBe(0);
+
+        expect(JSON.parse(h.out())).toEqual(held);
+    });
+
+    it('no longer has blind-test or choose', async () => {
+        const h: Harness = harness({});
+
+        expect(await run(h.context, ['brain', 'blind-test', ID])).not.toBe(0);
+        expect(await run(h.context, ['brain', 'choose', ID, 'a'])).not.toBe(0);
+        expect(h.calls).toEqual([]);
     });
 
     it('reads the moments from the skills/moments route', async () => {
