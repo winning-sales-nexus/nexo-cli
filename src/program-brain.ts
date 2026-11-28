@@ -59,6 +59,7 @@ function addWriteCommands(brain: Command, context: CliContext): void {
         .option('--body <texto>', 'o texto da skill, livre; com ele, objetivo, momento e exemplo são opcionais')
         .option('--objective <texto>', 'o objetivo, em uma linha')
         .option('--moment <momento>', 'a situação em que a skill atua, da lista de nexo brain moments')
+        .option('--agent-role <papel>', 'só com o momento attendance_agent_turn: sdr (o padrão) ou cs')
         .option('--always <texto>', 'o que fazer sempre (repita para mais de um)', collect, [])
         .option('--never <texto>', 'o que nunca fazer (repita para mais de um)', collect, [])
         .option('--example <texto>', 'um exemplo de como deve sair, em uma linha')

@@ -280,6 +280,19 @@ describe('nexo brain import', () => {
         expect(h.out()).toContain('Rodar o comando de novo relê');
     });
 
+    it('says in words that a held piece is kept and enters when the curator checks it', async () => {
+        const held: Record<string, unknown> = { ...ENTERED, verdict: 'held', reason: null };
+        const h: Harness = harness(
+            routesFor(round('completed', [held], { summary: { ...(round('x', []).summary as object), held: 1, items: [held] } }))
+        );
+
+        expect(await run(h.context, ['brain', 'import', folder, '--scope', 'company', '--yes'])).toBe(0);
+
+        expect(h.out()).toContain('guardados 1.');
+        expect(h.out()).toContain('guardado, entra quando o curador conferir: SKILL.md - follow-up');
+        expect(h.out()).not.toContain('held:');
+    });
+
     it('names the check a refused piece did not pass', async () => {
         const refused: Record<string, unknown> = { ...ENTERED, verdict: 'refused', reason: 'plans.product_not_contracted' };
         const h: Harness = harness(routesFor(round('completed', [refused])));
