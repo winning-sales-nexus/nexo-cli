@@ -379,7 +379,7 @@ describe('nexo brain', () => {
             'POST /v1/brain/company-skills': { status: 202, body: { saved: false, verdict: 'held', heldId: ID, note: 'IA fora do ar.' } }
         });
         expect(await run(held.context, ['brain', 'create', 'company', '--body', 'x'])).toBe(0);
-        expect(held.out()).toContain('Nada foi gravado: IA fora do ar.');
+        expect(held.out()).toContain('Nada entrou em uso: IA fora do ar.');
         expect(held.out()).toContain(`Guardada fora de uso (${ID})`);
         expect(held.out()).not.toContain('Skill criada');
     });

@@ -144,7 +144,7 @@ function printEntry(context: CliContext, entry: ItemEntry, done: string): void {
         printEntered(context, entry, done);
         return;
     }
-    printLine(context, `Nada foi gravado: ${entry.note ?? verdict}`);
+    printLine(context, `${verdict === 'held' ? 'Nada entrou em uso' : 'Nada foi gravado'}: ${entry.note ?? verdict}`);
     const way: string | undefined = wayOut(entry);
     if (way !== undefined) {
         printLine(context, way);

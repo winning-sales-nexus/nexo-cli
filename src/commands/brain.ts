@@ -107,7 +107,7 @@ function replaceOf(options: BrainOptions): { readonly confirmReplace?: true } {
 
 /** Prints what a write came to: only a saved skill is told as done; otherwise the note of the Cérebro and the way out. */
 function printWrite(context: CliContext, answer: Skill & SkillVerdict, done: string): void {
-    if (answer.saved) {
+    if (answer.saved !== false) {
         printLine(context, done);
         printSkill(context, answer);
         for (const below of answer.contradictsBelow ?? []) {
@@ -115,7 +115,10 @@ function printWrite(context: CliContext, answer: Skill & SkillVerdict, done: str
         }
         return;
     }
-    printLine(context, `Nada foi gravado: ${answer.note ?? answer.verdict ?? 'o Cérebro segurou o texto'}`);
+    printLine(
+        context,
+        `${answer.verdict === 'held' ? 'Nada entrou em uso' : 'Nada foi gravado'}: ${answer.note ?? answer.verdict ?? 'o Cérebro segurou o texto'}`
+    );
     const way: string | undefined = wayOut(answer);
     if (way !== undefined) {
         printLine(context, way);
