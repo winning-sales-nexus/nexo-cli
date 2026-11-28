@@ -27,6 +27,7 @@ export interface BrainOptions extends GlobalOptions {
     readonly updateNever?: readonly string[];
     readonly answer?: readonly string[];
     readonly confirmShrink?: boolean;
+    readonly confirmReplace?: boolean;
     readonly yes?: boolean;
 }
 
@@ -48,6 +49,16 @@ interface Skill {
     readonly level?: string;
 }
 
+/** What the Cérebro answers to a write: the skill saved, or the verdict of the door with nothing saved. */
+interface SkillVerdict {
+    readonly saved: boolean;
+    readonly verdict?: 'contradicts' | 'repeats' | 'held';
+    readonly canReplace?: boolean;
+    readonly note?: string;
+    readonly heldId?: string;
+    readonly contradictsBelow?: readonly { readonly kind: string; readonly level: string; readonly name: string }[];
+}
+
 interface SkillList {
     readonly skills: readonly Skill[];
     readonly momentsOffered?: readonly string[];
@@ -62,21 +73,6 @@ interface Template {
     readonly moment: string;
     readonly available: boolean;
     readonly fields: readonly { readonly key: string; readonly label: string }[];
-}
-
-interface BlindPair {
-    readonly id: string;
-    readonly scenario: string;
-    readonly a: string;
-    readonly b: string;
-}
-
-interface BlindResult {
-    readonly chosen: string;
-    readonly withSkillAt: string;
-    readonly withSkillChosen: boolean;
-    readonly activated: boolean;
-    readonly next: string;
 }
 
 interface AreaList {
@@ -101,6 +97,48 @@ async function call(
 ): Promise<unknown> {
     const response: ApiResponse = await clientOf(context, sessionOf(context, options)).request({ method, path, ...extra });
     return response.body;
+}
+
+const ACCEPT_VERDICT: Readonly<Record<string, string>> = { acceptVerdict: 'true' };
+
+function replaceOf(options: BrainOptions): { readonly confirmReplace?: true } {
+    return options.confirmReplace === true ? { confirmReplace: true } : {};
+}
+
+/** Prints what a write came to: only a saved skill is told as done; otherwise the note of the Cérebro and the way out. */
+function printWrite(context: CliContext, answer: Skill & SkillVerdict, done: string): void {
+    if (answer.saved) {
+        printLine(context, done);
+        printSkill(context, answer);
+        for (const below of answer.contradictsBelow ?? []) {
+            printLine(context, `Atenção: contradiz ${below.kind} de nível ${below.level}: ${below.name}.`);
+        }
+        return;
+    }
+    printLine(context, `Nada foi gravado: ${answer.note ?? answer.verdict ?? 'o Cérebro segurou o texto'}`);
+    const way: string | undefined = wayOut(answer);
+    if (way !== undefined) {
+        printLine(context, way);
+    }
+}
+
+function wayOut(answer: SkillVerdict): string | undefined {
+    if (answer.verdict === 'held') {
+        return `Guardada fora de uso (${answer.heldId ?? ''}); entra sozinha quando o curador conferir.`;
+    }
+    return answer.verdict === 'contradicts' && answer.canReplace === true
+        ? 'Para trocar a skill contradita (dá para desfazer), repita o mesmo comando com --confirm-replace.'
+        : undefined;
+}
+
+async function write(
+    context: CliContext,
+    options: BrainOptions,
+    method: HttpMethod,
+    path: string,
+    body: unknown
+): Promise<Skill & SkillVerdict> {
+    return (await call(context, options, method, path, { query: ACCEPT_VERDICT, body })) as Skill & SkillVerdict;
 }
 
 function levelOf(raw: string): BrainLevel {
@@ -239,13 +277,12 @@ export async function brainCreate(context: CliContext, rawLevel: string, options
             : level === 'team'
               ? { teamId: required(options.team, '--team') }
               : {};
-    const skill: Skill = (await call(context, options, 'POST', PATHS[level], { body: { ...where, ...idea } })) as Skill;
+    const skill: Skill & SkillVerdict = await write(context, options, 'POST', PATHS[level], { ...where, ...idea, ...replaceOf(options) });
     if (options.json === true) {
         printJson(context, skill);
         return;
     }
-    printLine(context, 'Skill criada. Ela nasce em teste e só liga depois de provar que ajuda.');
-    printSkill(context, skill);
+    printWrite(context, skill, 'Skill criada. Ela nasce em teste e já vale para o nível dela.');
 }
 
 export async function brainEdit(context: CliContext, rawLevel: string, skillId: string, options: BrainOptions): Promise<void> {
@@ -256,14 +293,13 @@ export async function brainEdit(context: CliContext, rawLevel: string, skillId: 
             'Nenhuma mudança: use --add-always, --add-never, --update-always, --update-never, --remove-always ou --remove-never.'
         );
     }
-    const body: unknown = { changes, confirmShrink: options.confirmShrink === true };
-    const skill: Skill = (await call(context, options, 'PUT', skillPath(level, skillId), { body })) as Skill;
+    const body: unknown = { changes, confirmShrink: options.confirmShrink === true, ...replaceOf(options) };
+    const skill: Skill & SkillVerdict = await write(context, options, 'PUT', skillPath(level, skillId), body);
     if (options.json === true) {
         printJson(context, skill);
         return;
     }
-    printLine(context, `Skill editada: versão ${String(skill.version)}.`);
-    printSkill(context, skill);
+    printWrite(context, skill, `Skill editada: versão ${String(skill.version)}.`);
 }
 
 export async function brainRemove(context: CliContext, rawLevel: string, skillId: string, options: BrainOptions): Promise<void> {
@@ -308,53 +344,11 @@ function answersOf(values: readonly string[] | undefined): Record<string, string
 }
 
 export async function brainFromTemplate(context: CliContext, templateId: string, options: BrainOptions): Promise<void> {
-    const body: unknown = { templateId, answers: answersOf(options.answer) };
-    const skill: Skill = (await call(context, options, 'POST', `${PATHS.person}/from-template`, { body })) as Skill;
+    const body: unknown = { templateId, answers: answersOf(options.answer), ...replaceOf(options) };
+    const skill: Skill & SkillVerdict = await write(context, options, 'POST', `${PATHS.person}/from-template`, body);
     if (options.json === true) {
         printJson(context, skill);
         return;
     }
-    printLine(context, 'Skill pessoal criada a partir do modelo. Ela nasce em teste e só liga depois de provar que ajuda.');
-    printSkill(context, skill);
-}
-
-export async function brainBlindTest(context: CliContext, skillId: string, options: BrainOptions): Promise<void> {
-    const pair: BlindPair = (await call(context, options, 'POST', `${skillPath('person', skillId)}/blind-test`)) as BlindPair;
-    if (options.json === true) {
-        printJson(context, pair);
-        return;
-    }
-    printLine(context, `Comparação ${pair.id}`);
-    printLine(context, `Cenário: ${pair.scenario}`);
-    printLine(context, `\n--- Texto A ---\n${pair.a}\n\n--- Texto B ---\n${pair.b}\n`);
-    printLine(context, `Escolha o melhor, sem saber qual tem a skill: nexo brain choose ${pair.id} <a|b>`);
-}
-
-export async function brainChoose(context: CliContext, choiceId: string, chosen: string, options: BrainOptions): Promise<void> {
-    const pick: string = chosen.toLowerCase();
-    if (pick !== 'a' && pick !== 'b') {
-        throw usageError(`Escolha "a" ou "b" (recebi "${chosen}").`);
-    }
-    const result: BlindResult = (await call(
-        context,
-        options,
-        'POST',
-        `${PATHS.person}/blind-tests/${encodeURIComponent(choiceId)}/choose`,
-        {
-            body: { chosen: pick }
-        }
-    )) as BlindResult;
-    if (options.json === true) {
-        printJson(context, result);
-        return;
-    }
-    printLine(context, `A skill estava no texto ${result.withSkillAt.toUpperCase()}; você escolheu ${result.chosen.toUpperCase()}.`);
-    printLine(
-        context,
-        result.next === 'ask_what_was_missing'
-            ? 'A skill continua desligada: faltou algo nela. Diga o que faltava e edite a skill por item.'
-            : result.activated
-              ? 'Ganho confirmado: a skill está ligada.'
-              : 'Ganho confirmado; a skill liga quando o teste aprovar esta versão.'
-    );
+    printWrite(context, skill, 'Skill pessoal criada a partir do modelo. Ela nasce em teste e já vale para você.');
 }

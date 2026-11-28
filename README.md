@@ -294,13 +294,11 @@ nexo brain remove team <skill> --yes          # vale para company, area, team e 
 nexo brain create person --objective ... --moment ... --always ... --example ...   # skill pessoal, pela ideia
 nexo brain templates                          # os modelos da Winning para skill pessoal
 nexo brain from-template <modelo> --answer "campo=texto" --answer "outro=texto"
-nexo brain blind-test <skill-pessoal>         # dois textos A e B, sem dizer qual tem a skill
-nexo brain choose <comparação> a              # a escolha às cegas; só então mostra qual tinha a skill
 ```
 
 No import, um trecho barrado (segredo ou instrução à IA) sai em uma linha, com o arquivo e o trecho; rodar de novo relê o que ficou de fora por contradizer, sem duplicar o que já entrou.
 
-`create` aceita o texto livre (`--body`, com `--name` e `--description` opcionais; o Cérebro escreve o que faltar) ou a **ideia** (objetivo, momento da lista, o que fazer sempre, o que nunca fazer, um exemplo). Cada campo vai se você passar; a API diz se falta algo. A skill nasce em teste e só liga depois de provar que ajuda. `edit` muda um item por vez (`--add-*`, `--update-*` com `"atual => novo"`, `--remove-*`, em `always` ou `never`) e nenhuma outra linha muda; a edição que tira item volta 409 e só passa com `--confirm-shrink`, depois do sim da pessoa. Os erros da API (hierarquia, texto recusado, nome repetido, falta de permissão) aparecem com a explicação. Só admin, com o escopo `calibration:write` para escrever. Atende também por `nexo cerebro`. A API pública cobre empresa (criar e editar), área e time; a skill pessoal e a biblioteca de modelos da Winning ainda não têm rota no `/v1`.
+`create` aceita o texto livre (`--body`, com `--name` e `--description` opcionais; o Cérebro escreve o que faltar) ou a **ideia** (objetivo, momento da lista, o que fazer sempre, o que nunca fazer, um exemplo). Cada campo vai se você passar; a API diz se falta algo. A skill nasce em teste e já vale para o nível dela. A CLI sempre pede ao Cérebro o veredito (`acceptVerdict=true`): se ele segurar o texto (contradiz, repete ou guardou), a CLI mostra a nota e **não diz que gravou**; quando pode trocar o que foi contradito, `--confirm-replace` repete o pedido trocando (dá para desfazer). `edit` muda um item por vez (`--add-*`, `--update-*` com `"atual => novo"`, `--remove-*`, em `always` ou `never`) e nenhuma outra linha muda; a edição que tira item volta 409 e só passa com `--confirm-shrink`, depois do sim da pessoa. Os erros da API (hierarquia, texto recusado, nome repetido, falta de permissão) aparecem com a explicação. Só admin, com o escopo `calibration:write` para escrever. Atende também por `nexo cerebro`. A API pública cobre empresa (criar e editar), área e time; a skill pessoal e a biblioteca de modelos da Winning ainda não têm rota no `/v1`.
 
 ## Base de conhecimento: itens e temas
 
@@ -309,13 +307,14 @@ nexo knowledge themes list                    # os temas, com quantos itens, arq
 nexo knowledge themes create "Nexo: licença e contrato"
 nexo knowledge themes rename <tema> "Novo nome"
 nexo knowledge themes remove <tema> --yes     # só tema vazio; com conteúdo a API recusa (409 knowledge.theme_not_empty)
-nexo knowledge items list --type rule         # os itens, com o tema de cada um (--needs-you, --page, --page-size)
+nexo knowledge items list --type rule         # os itens, com o tema de cada um (--page, --page-size)
 nexo knowledge items list --theme <tema>      # só os de um tema: a CLI percorre as páginas e filtra
 nexo knowledge items create --type price --text "..." --theme <tema>
 nexo knowledge items create --type rule --text "..." --subject discount --limit "10%" --approver "Ana"   # regra: --subject obrigatório; --condition, --limit, --exception, --approver opcionais
 nexo knowledge items edit <item> --text "..." --type practice --theme <tema>
 nexo knowledge items off <item>                # tira de uso, sem apagar; `on` religa
-nexo knowledge items resolve <item> --action choose   # pendência: choose, approve, use, rewrite (com --text) ou discard (pergunta; --yes)
+nexo knowledge items create --type price --text "..." --confirmation-token <token>   # troca o item contradito, com o token que o Cérebro devolveu (vale para edit também)
+nexo knowledge items undo-replacement <item>  # desfaz uma troca: o item que saiu volta e o que o trocou sai
 nexo knowledge items remove <item> --yes      # remove de vez (não volta com o mesmo material)
 nexo knowledge items move --theme <tema> <item> <item> ...   # até 100 ids; um id que não existe recusa tudo
 ```

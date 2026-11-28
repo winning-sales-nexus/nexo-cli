@@ -14,8 +14,6 @@ export const RULE_SUBJECTS: readonly string[] = [
     'implementation'
 ];
 
-export const RESOLVE_ACTIONS: readonly string[] = ['choose', 'approve', 'use', 'rewrite', 'discard'];
-
 export const ITEM_TYPES: readonly string[] = ['rule', 'practice', 'product_fact', 'price', 'proof', 'standard'];
 
 const MAX_MOVE: number = 100;
@@ -29,8 +27,7 @@ export interface KnowledgeOptions extends GlobalOptions {
     readonly limit?: string;
     readonly exception?: string;
     readonly approver?: string;
-    readonly action?: string;
-    readonly needsYou?: boolean;
+    readonly confirmationToken?: string;
     readonly page?: string;
     readonly pageSize?: string;
     readonly yes?: boolean;
@@ -51,6 +48,16 @@ interface Item {
     readonly status: string;
     readonly themeId?: string;
     readonly theme?: { readonly id: string; readonly name: string };
+}
+
+/** What the Cérebro answers to a write of an item: the item itself with the verdict beside it, or the verdict with nothing written. */
+interface ItemEntry extends Partial<Item> {
+    readonly verdict?: 'entered' | 'replaced' | 'repeats' | 'contradicts' | 'held';
+    readonly replacedItemId?: string;
+    readonly note?: string;
+    readonly heldId?: string;
+    readonly canReplace?: boolean;
+    readonly confirmation?: { readonly token: string; readonly expiresAt: string } | null;
 }
 
 interface ItemPage {
@@ -109,6 +116,45 @@ function printItem(context: CliContext, item: Item): void {
     printLine(context, `  ${item.text}`);
 }
 
+const ACCEPT_VERDICT: Readonly<Record<string, string>> = { acceptVerdict: 'true' };
+
+function wayOut(entry: ItemEntry): string | undefined {
+    if (entry.verdict === 'held') {
+        return `Guardado fora de uso (${entry.heldId ?? ''}); entra sozinho quando o curador conferir.`;
+    }
+    if (entry.verdict !== 'contradicts' || entry.canReplace !== true || !entry.confirmation) {
+        return undefined;
+    }
+    return `Para trocar o que ele contradiz (dá para desfazer), repita o mesmo comando com --confirmation-token ${entry.confirmation.token} (vale até ${entry.confirmation.expiresAt}).`;
+}
+
+function printEntered(context: CliContext, entry: ItemEntry, done: string): void {
+    const replaced: string | undefined = entry.verdict === 'replaced' ? (entry.replacedItemId ?? 'outro item') : undefined;
+    printLine(context, replaced === undefined ? done : `${done} Entrou no lugar de ${replaced}, que saiu de uso.`);
+    printItem(context, entry as Item);
+    if (replaced !== undefined) {
+        printLine(context, `Para desfazer a troca: nexo knowledge items undo-replacement ${replaced}`);
+    }
+}
+
+/** Prints what a write came to: only an item that entered is told as done; otherwise the note of the Cérebro and the way out. */
+function printEntry(context: CliContext, entry: ItemEntry, done: string): void {
+    const verdict: string = entry.verdict ?? 'entered';
+    if (verdict === 'entered' || verdict === 'replaced') {
+        printEntered(context, entry, done);
+        return;
+    }
+    printLine(context, `Nada foi gravado: ${entry.note ?? verdict}`);
+    const way: string | undefined = wayOut(entry);
+    if (way !== undefined) {
+        printLine(context, way);
+    }
+}
+
+function tokenOf(options: KnowledgeOptions): { readonly confirmationToken?: string } {
+    return options.confirmationToken === undefined ? {} : { confirmationToken: options.confirmationToken };
+}
+
 const MAX_LIST_PAGES: number = 200;
 
 async function listPage(context: CliContext, options: KnowledgeOptions, query: Record<string, string>): Promise<ItemPage> {
@@ -143,9 +189,6 @@ function listQueryOf(options: KnowledgeOptions): Record<string, string> {
     const type: string | undefined = typeOf(options.type);
     if (type !== undefined) {
         query.type = type;
-    }
-    if (options.needsYou === true) {
-        query.needsYou = 'true';
     }
     if (options.theme === undefined) {
         if (options.page !== undefined) {
@@ -187,20 +230,19 @@ export async function itemsCreate(context: CliContext, options: KnowledgeOptions
     if (type === 'rule' && rule === undefined) {
         throw usageError('Item do tipo rule pede --subject (e, se quiser, --condition, --limit, --exception, --approver).');
     }
-    const body: Record<string, unknown> = { type, text: options.text };
+    const body: Record<string, unknown> = { type, text: options.text, ...tokenOf(options) };
     if (rule !== undefined) {
         body.rule = rule;
     }
     if (options.theme !== undefined) {
         body.themeId = options.theme;
     }
-    const item: Item = (await call(context, options, 'POST', '/v1/knowledge/items', { body })) as Item;
+    const entry: ItemEntry = (await call(context, options, 'POST', '/v1/knowledge/items', { query: ACCEPT_VERDICT, body })) as ItemEntry;
     if (options.json === true) {
-        printJson(context, item);
+        printJson(context, entry);
         return;
     }
-    printLine(context, 'Item criado; já está em uso.');
-    printItem(context, item);
+    printEntry(context, entry, 'Item criado; já está em uso.');
 }
 
 export async function itemsEdit(context: CliContext, itemId: string, options: KnowledgeOptions): Promise<void> {
@@ -222,13 +264,15 @@ export async function itemsEdit(context: CliContext, itemId: string, options: Kn
     if (Object.keys(body).length === 0) {
         throw usageError('Nenhuma mudança: use --text, --type, --theme ou os campos da regra (--subject ...).');
     }
-    const item: Item = (await call(context, options, 'PATCH', `/v1/knowledge/items/${encodeURIComponent(itemId)}`, { body })) as Item;
+    const entry: ItemEntry = (await call(context, options, 'PATCH', itemPath(itemId), {
+        query: ACCEPT_VERDICT,
+        body: { ...body, ...tokenOf(options) }
+    })) as ItemEntry;
     if (options.json === true) {
-        printJson(context, item);
+        printJson(context, entry);
         return;
     }
-    printLine(context, 'Item editado.');
-    printItem(context, item);
+    printEntry(context, entry, 'Item editado.');
 }
 
 export async function itemsMove(context: CliContext, itemIds: readonly string[], options: KnowledgeOptions): Promise<void> {
@@ -307,36 +351,14 @@ function itemPath(itemId: string, suffix: string = ''): string {
 }
 
 export async function itemsSwitch(context: CliContext, itemId: string, on: boolean, options: KnowledgeOptions): Promise<void> {
-    const item: Item = (await call(context, options, 'POST', itemPath(itemId, on ? '/enable' : '/disable'))) as Item;
+    const entry: ItemEntry = (await call(context, options, 'POST', itemPath(itemId, on ? '/enable' : '/disable'), {
+        ...(on ? { query: ACCEPT_VERDICT } : {})
+    })) as ItemEntry;
     if (options.json === true) {
-        printJson(context, item);
+        printJson(context, entry);
         return;
     }
-    printLine(context, on ? 'Item ligado: de volta em uso.' : 'Item desligado: fora de uso, sem apagar.');
-    printItem(context, item);
-}
-
-export async function itemsResolve(context: CliContext, itemId: string, options: KnowledgeOptions): Promise<void> {
-    const action: string | undefined = options.action;
-    if (action === undefined || !RESOLVE_ACTIONS.includes(action)) {
-        throw usageError(`Diga a ação com --action: ${RESOLVE_ACTIONS.join(', ')}.`);
-    }
-    if (action === 'rewrite' && (options.text === undefined || options.text.trim() === '')) {
-        throw usageError('A ação rewrite pede o texto novo com --text.');
-    }
-    if (action === 'discard' && !(await confirmed(context, options.yes, `Descartar o item ${itemId}? Ele sai da Base de vez.`))) {
-        return;
-    }
-    const body: Record<string, unknown> = { action };
-    if (action === 'rewrite') {
-        body.text = options.text;
-    }
-    const result: unknown = await call(context, options, 'POST', itemPath(itemId, '/resolve'), { body });
-    if (options.json === true) {
-        printJson(context, result);
-        return;
-    }
-    printLine(context, `Pendência resolvida (${action}).`);
+    printEntry(context, entry, on ? 'Item ligado: de volta em uso.' : 'Item desligado: fora de uso, sem apagar.');
 }
 
 export async function itemsRemove(context: CliContext, itemId: string, options: KnowledgeOptions): Promise<void> {
@@ -351,4 +373,14 @@ export async function itemsRemove(context: CliContext, itemId: string, options: 
     }
     await call(context, options, 'DELETE', itemPath(itemId));
     printLine(context, 'Item removido.');
+}
+
+export async function itemsUndoReplacement(context: CliContext, itemId: string, options: KnowledgeOptions): Promise<void> {
+    const item: Item = (await call(context, options, 'POST', itemPath(itemId, '/undo-replacement'))) as Item;
+    if (options.json === true) {
+        printJson(context, item);
+        return;
+    }
+    printLine(context, 'Troca desfeita: o item voltou a ficar em uso e o que o trocou saiu.');
+    printItem(context, item);
 }

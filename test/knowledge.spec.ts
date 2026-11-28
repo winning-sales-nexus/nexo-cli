@@ -38,7 +38,10 @@ function harness(routes: Readonly<Record<string, { status?: number; body: unknow
         const path: string = url.replace(API, '');
         const method: string = init?.method ?? 'GET';
         calls.push({ method, path, body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined });
-        const route: { status?: number; body: unknown } = routes[`${method} ${path}`] ?? { status: 404, body: { title: 'Não encontrado' } };
+        const route: { status?: number; body: unknown } = routes[`${method} ${path.replace(/[?&]acceptVerdict=true/, '')}`] ?? {
+            status: 404,
+            body: { title: 'Não encontrado' }
+        };
         const status: number = route.status ?? 200;
         return Promise.resolve(
             new Response(status === 204 ? null : JSON.stringify(route.body), {
@@ -196,34 +199,119 @@ describe('nexo knowledge', () => {
         expect(JSON.parse(h.out())).toMatchObject({ data: [{ id: ID }] });
     });
 
-    it('turns an item on and off, resolves a pending one and removes one', async () => {
+    it('turns an item on and off and removes one, asking the verdict only on the way in', async () => {
         const h: Harness = harness({
-            [`POST /v1/knowledge/items/${ID}/enable`]: { body: ITEM },
+            [`POST /v1/knowledge/items/${ID}/enable`]: { body: { ...ITEM, verdict: 'entered' } },
             [`POST /v1/knowledge/items/${ID}/disable`]: { body: ITEM },
-            [`POST /v1/knowledge/items/${ID}/resolve`]: { body: ITEM },
             [`DELETE /v1/knowledge/items/${ID}`]: { status: 204, body: null }
         });
 
         expect(await run(h.context, ['knowledge', 'items', 'on', ID])).toBe(0);
         expect(await run(h.context, ['knowledge', 'items', 'off', ID])).toBe(0);
-        expect(await run(h.context, ['knowledge', 'items', 'resolve', ID, '--action', 'rewrite', '--text', 'Novo'])).toBe(0);
-        expect(h.calls[2]?.body).toEqual({ action: 'rewrite', text: 'Novo' });
         expect(await run(h.context, ['knowledge', 'items', 'remove', ID, '--yes'])).toBe(0);
         expect(h.calls.map((call: Call) => `${call.method} ${call.path.split(ID)[1] ?? ''}`)).toEqual([
-            'POST /enable',
+            'POST /enable?acceptVerdict=true',
             'POST /disable',
-            'POST /resolve',
             'DELETE '
         ]);
     });
 
-    it('refuses a bad resolve before calling the API and does not remove without the yes', async () => {
+    it('does not say the item is on when the Cérebro refused to turn it on', async () => {
+        const h: Harness = harness({
+            [`POST /v1/knowledge/items/${ID}/enable`]: { body: { verdict: 'repeats', existing: {}, note: 'Já existe outro igual.' } }
+        });
+
+        expect(await run(h.context, ['knowledge', 'items', 'on', ID])).toBe(0);
+
+        expect(h.out()).toContain('Nada foi gravado: Já existe outro igual.');
+        expect(h.out()).not.toContain('Item ligado');
+    });
+
+    it('sends acceptVerdict=true on create and edit and shows entered, replaced, repeats, contradicts and held', async () => {
+        const token: string = 'tok-123';
+        const answers: Record<string, { status: number; body: unknown }> = {
+            entered: { status: 201, body: { ...ITEM, verdict: 'entered' } },
+            replaced: { status: 201, body: { ...ITEM, verdict: 'replaced', replacedItemId: THEME } },
+            repeats: { status: 200, body: { verdict: 'repeats', existing: { id: ID }, note: 'Já existe.' } },
+            swappable: {
+                status: 200,
+                body: {
+                    verdict: 'contradicts',
+                    guideline: { id: ID },
+                    claim: 'o oposto',
+                    canReplace: true,
+                    note: 'Contradiz outro item.',
+                    confirmation: { token, expiresAt: '2026-11-28T12:00:00Z' }
+                }
+            },
+            above: {
+                status: 200,
+                body: {
+                    verdict: 'contradicts',
+                    guideline: { id: ID },
+                    claim: 'o oposto',
+                    canReplace: false,
+                    note: 'Contraria uma diretriz de cima.',
+                    confirmation: null
+                }
+            },
+            held: { status: 202, body: { verdict: 'held', heldId: ID, note: 'IA fora do ar.' } }
+        };
+        const say = async (name: string): Promise<Harness> => {
+            const h: Harness = harness({ 'POST /v1/knowledge/items': answers[name] as { status: number; body: unknown } });
+            expect(await run(h.context, ['knowledge', 'items', 'create', '--type', 'price', '--text', 'R$ 10'])).toBe(0);
+            expect(h.calls[0]?.path).toBe('/v1/knowledge/items?acceptVerdict=true');
+            return h;
+        };
+
+        expect((await say('entered')).out()).toContain('Item criado; já está em uso.');
+        const replaced: Harness = await say('replaced');
+        expect(replaced.out()).toContain(`Entrou no lugar de ${THEME}`);
+        expect(replaced.out()).toContain(`nexo knowledge items undo-replacement ${THEME}`);
+        const repeats: Harness = await say('repeats');
+        expect(repeats.out()).toContain('Nada foi gravado: Já existe.');
+        expect(repeats.out()).not.toContain('Item criado');
+        const swappable: Harness = await say('swappable');
+        expect(swappable.out()).toContain(`--confirmation-token ${token}`);
+        expect(swappable.out()).not.toContain('Item criado');
+        const above: Harness = await say('above');
+        expect(above.out()).toContain('Nada foi gravado: Contraria uma diretriz de cima.');
+        expect(above.out()).not.toContain('--confirmation-token');
+        const held: Harness = await say('held');
+        expect(held.out()).toContain(`Guardado fora de uso (${ID})`);
+        expect(held.out()).not.toContain('Item criado');
+    });
+
+    it('sends the confirmation token on create and edit, and acceptVerdict on edit', async () => {
+        const h: Harness = harness({
+            'POST /v1/knowledge/items': { status: 201, body: { ...ITEM, verdict: 'replaced', replacedItemId: THEME } },
+            [`PATCH /v1/knowledge/items/${ID}`]: { body: { ...ITEM, verdict: 'entered' } }
+        });
+
+        expect(
+            await run(h.context, ['knowledge', 'items', 'create', '--type', 'price', '--text', 'R$ 10', '--confirmation-token', 'tok'])
+        ).toBe(0);
+        expect(await run(h.context, ['knowledge', 'items', 'edit', ID, '--text', 'Novo', '--confirmation-token', 'tok'])).toBe(0);
+
+        expect(h.calls[0]?.body).toEqual({ type: 'price', text: 'R$ 10', confirmationToken: 'tok' });
+        expect(h.calls[1]?.path).toBe(`/v1/knowledge/items/${ID}?acceptVerdict=true`);
+        expect(h.calls[1]?.body).toEqual({ text: 'Novo', confirmationToken: 'tok' });
+    });
+
+    it('undoes a replacement', async () => {
+        const h: Harness = harness({ [`POST /v1/knowledge/items/${ID}/undo-replacement`]: { body: ITEM } });
+
+        expect(await run(h.context, ['knowledge', 'items', 'undo-replacement', ID])).toBe(0);
+
+        expect(h.out()).toContain('Troca desfeita');
+    });
+
+    it('no longer has resolve or --needs-you, and does not remove without the yes', async () => {
         const h: Harness = harness({});
 
-        expect(await run(h.context, ['knowledge', 'items', 'resolve', ID, '--action', 'rewrite'])).not.toBe(0);
-        expect(await run(h.context, ['knowledge', 'items', 'resolve', ID, '--action', 'nope'])).not.toBe(0);
+        expect(await run(h.context, ['knowledge', 'items', 'resolve', ID, '--action', 'use'])).not.toBe(0);
+        expect(await run(h.context, ['knowledge', 'items', 'list', '--needs-you'])).not.toBe(0);
         await run(h.context, ['knowledge', 'items', 'remove', ID]);
-        await run(h.context, ['knowledge', 'items', 'resolve', ID, '--action', 'discard']);
         expect(h.calls).toEqual([]);
     });
 });
