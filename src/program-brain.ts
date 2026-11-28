@@ -12,6 +12,7 @@ import {
     brainTemplates
 } from './commands/brain.js';
 import type { BrainOptions } from './commands/brain.js';
+import { brainImport } from './commands/brain-import.js';
 import type { CliContext } from './context.js';
 
 function collect(value: string, previous: readonly string[]): readonly string[] {
@@ -30,7 +31,7 @@ function addReadCommands(brain: Command, context: CliContext): void {
         });
     brain
         .command('moments')
-        .description('Os momentos que aceitam skill nova (só os que têm o teste "não piora" funcionando)')
+        .description('Em que situações dá para criar skill nova (o valor vai em --moment)')
         .action(async (_options: BrainOptions, command: Command) => {
             await brainMoments(context, command.optsWithGlobals());
         });
@@ -47,18 +48,36 @@ function addReadCommands(brain: Command, context: CliContext): void {
 function addWriteCommands(brain: Command, context: CliContext): void {
     brain
         .command('create')
-        .description('Cria uma skill pela ideia; o Cérebro escreve o SKILL.md e a skill nasce em teste. Só admin, com calibration:write')
+        .description(
+            'Cria uma skill por texto livre (--body) ou pela ideia; o Cérebro escreve o que faltar e a skill nasce em teste. Só admin, com calibration:write'
+        )
         .argument(LEVEL, LEVEL_HELP)
         .option('--area <id>', 'a área da skill (nível area)')
         .option('--team <id>', 'o time da skill (nível team)')
+        .option('--name <nome>', 'o nome da skill (opcional; o Cérebro escolhe se ficar de fora)')
+        .option('--description <texto>', 'quando usar a skill, em uma linha (opcional; o Cérebro escreve se ficar de fora)')
+        .option('--body <texto>', 'o texto da skill, livre; com ele, objetivo, momento e exemplo são opcionais')
         .option('--objective <texto>', 'o objetivo, em uma linha')
-        .option('--moment <momento>', 'o momento da lista (nexo brain moments)')
+        .option('--moment <momento>', 'a situação em que a skill atua, da lista de nexo brain moments')
         .option('--agent-role <papel>', 'só com o momento attendance_agent_turn: sdr (o padrão) ou cs')
         .option('--always <texto>', 'o que fazer sempre (repita para mais de um)', collect, [])
         .option('--never <texto>', 'o que nunca fazer (repita para mais de um)', collect, [])
         .option('--example <texto>', 'um exemplo de como deve sair, em uma linha')
         .action(async (level: string, _options: BrainOptions, command: Command) => {
             await brainCreate(context, level, command.optsWithGlobals());
+        });
+}
+
+function addImportCommand(brain: Command, context: CliContext): void {
+    brain
+        .command('import')
+        .description('Importa uma pasta de projeto do Claude (skills e contexto) para o Cérebro. Só admin')
+        .argument('<pasta>', 'a pasta com os arquivos (PDF, DOCX, PPTX, XLSX, MD, TXT)')
+        .option('--scope <nível>', 'onde o import vale: company (empresa) ou area')
+        .option('--area <id>', 'a área (nexo brain areas); vale com o nível area')
+        .option('-y, --yes', 'manda sem perguntar (só depois do sim da pessoa)')
+        .action(async (folder: string, _options: BrainOptions, command: Command) => {
+            await brainImport(context, folder, command.optsWithGlobals());
         });
 }
 
@@ -106,7 +125,7 @@ function addChangeCommands(brain: Command, context: CliContext): void {
         .option('--update-never <troca>', 'troca um item de "nunca": "atual => novo" (repita)', collect, [])
         .option('--remove-always <texto>', 'tira um item de "sempre" (repita)', collect, [])
         .option('--remove-never <texto>', 'tira um item de "nunca" (repita)', collect, [])
-        .option('--confirm-shrink', 'confirma a edição que tira item ou encolhe a skill em mais de 30%')
+        .option('--confirm-shrink', 'confirma a edição que tira item')
         .action(async (level: string, skillId: string, _options: BrainOptions, command: Command) => {
             await brainEdit(context, level, skillId, command.optsWithGlobals());
         });
@@ -125,9 +144,10 @@ export function addBrainCommands(program: Command, context: CliContext): void {
     const brain: Command = program
         .command('brain')
         .alias('cerebro')
-        .description('O Cérebro: as skills da empresa, das áreas e dos times, criadas pela ideia e editadas por item (nunca pelo texto)');
+        .description('O Cérebro: as skills da empresa, das áreas e dos times, criadas por texto livre ou pela ideia e editadas por item');
     addReadCommands(brain, context);
     addWriteCommands(brain, context);
+    addImportCommand(brain, context);
     addPersonCommands(brain, context);
     addChangeCommands(brain, context);
 }

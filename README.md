@@ -75,7 +75,8 @@ nexo mcp setup --claude
 - `nexo skills install` grava as skills de produto (API, Connect, painéis) no projeto, para o Claude Code (`.claude/skills`), o Cursor (`.cursor/skills`) e o Codex e outros (`AGENTS.md` com `.nexo/skills`). Sem opção, detecta o que o projeto usa; `--all` grava nos três. Rode de novo depois de atualizar a CLI.
 - Com login, `nexo skills install` também traz as skills da sua empresa, área e time (as mesmas que o copiloto mostra para você), **para a sua pasta** (`~/.claude/skills`, `~/.cursor/skills` ou `~/.codex/skills`) e nunca para o projeto, onde seriam commitadas. Cada skill leva o perfil no nome da pasta (`nexo-<perfil>-<skill>`); quem usa o Cursor junto com o Claude Code recebe cada skill uma vez só, na pasta do Claude Code. A skill em teste vem marcada `em-teste` e só para quem a escreveu. O `install` é incremental: compara a versão de cada skill e só baixa e regrava a que mudou (as que não mudaram só têm a data renovada), e apaga o que saiu do seu alcance; se a rede cai no meio, a pasta fica como estava. `nexo logout` apaga as do perfil. Sem login, ou sem rede, ficam as de produto, e a CLI diz por quê.
 - Com rede, `nexo skills install` e `nexo skills list` comparam o hash das skills de produto que vêm com a CLI com o do `/docs/skills/index.json` e avisam quando estão velhas: atualize a CLI (`npm install -g @winning-sales/nexo@latest`) e rode `nexo skills install` de novo. A skill de produto também orienta a sua IA a pedir esse `install` quando as skills da sua empresa tiverem mais de um dia.
-- `nexo skills list` mostra o nível de cada skill (produto, empresa, área, time) e `nexo skills show <nome>` mostra uma inteira, lendo a API na hora e sem gravar nada.
+- Com login, o `install` também grava, na mesma pasta do usuário (nunca no projeto), uma skill `nexo-<perfil>-indice-do-cerebro` com o **índice do Cérebro**: o id, o tipo, o nível e a descrição de cada unidade de contexto ao seu alcance, e a instrução para a sua IA abrir uma com `nexo skills show <id>`. O texto das unidades de contexto não é gravado em disco; rodar de novo atualiza o índice e o apaga se não sobrar nenhuma unidade.
+- `nexo skills list` mostra as skills (com o nível: produto, empresa, área, time) e as unidades de contexto do Cérebro (tipo, nível e descrição); `--json` traz `name`, `kind`, `title`, `level`, `description` e `installed`. `nexo skills show <nome ou id>` mostra uma skill ou uma unidade inteira, lendo a API na hora e sem gravar nada; o que está fora do seu alcance responde que não existe.
 - `nexo mcp setup --claude|--cursor|--codex` configura o MCP do Nexo, o do Nexo Admin e o do Nexo Connect no projeto, com o token lido de `NEXO_TOKEN`, fora do arquivo.
 
 ## Nexo Connect como código
@@ -274,15 +275,17 @@ nexo artifacts get <artefato> --version-number 2     # uma versão, com o link p
 
 `deals analysis` cria a análise na primeira vez e uma versão nova a cada pedido; o `aiState` diz como a IA terminou (`written`, ou `fallback_*` quando a página saiu só com os números do Nexo; nesse caso, e se já havia uma versão com a leitura da IA, nada é gravado e a CLI avisa). O link `view` abre a página no navegador e vale 5 minutos. Dá 404 para o negócio que você não vê, 403 se o seu Editar de Negócios não alcança o dono e 409 se já há uma análise sendo gerada. `artifacts` só lê. A pessoa só vê o que a regra de Documentos deixa. O token precisa de `dashboards:write` para gerar e de `context:read` para listar e ler. Também atendem por `nexo negocios analise` e `nexo artefatos`. (`--version-number` e não `--version`, que é a versão da CLI.)
 
-## Cérebro: skills por ideia e por item
+## Cérebro: skills por texto livre, por ideia e por item
 
 ```sh
 nexo brain areas                              # as áreas da empresa (o id vai em --area)
+nexo brain import <pasta> --scope company     # importa uma pasta de projeto do Claude (só admin); --scope area --area <área> para uma área
+nexo brain import <pasta> --scope company --yes --json   # sem perguntar, com o resumo cru (o que entrou, o que ficou de fora e por quê)
 nexo brain moments                            # os momentos que aceitam skill nova
 nexo brain list area --scope <área>           # as skills de um nível (area, team, company ou person; a pessoal é só sua)
 nexo brain create area --area <área> --objective "Follow-up curto" --moment follow_up_draft \
   --always "citar o último passo" --always "propor uma data" --never "prometer desconto" --example "Oi, Ana..."
-nexo brain create company --objective ... --moment ... --never ... --example ...    # empresa: sem --area/--team
+nexo brain create company --body "Quando usar: ..."    # texto livre; empresa: sem --area/--team
 nexo brain create company --objective ... --moment attendance_agent_turn --agent-role cs ...   # agente de atendimento: sdr (o padrão) ou cs; só nesse momento
 nexo brain create team --team <time> ...
 nexo brain edit area <skill> --add-always "propor uma data" --update-never "prometer desconto => prometer prazo" --remove-always "..."
@@ -295,7 +298,9 @@ nexo brain blind-test <skill-pessoal>         # dois textos A e B, sem dizer qua
 nexo brain choose <comparação> a              # a escolha às cegas; só então mostra qual tinha a skill
 ```
 
-Ninguém envia o texto da skill: a CLI só manda a **ideia** (objetivo, momento da lista, o que fazer sempre, o que nunca fazer, um exemplo) e o Cérebro escreve o `SKILL.md`. Não há opção para nome, descrição nem corpo. A skill nasce em teste e só liga depois do teste "não piora" e da escolha às cegas. `edit` muda um item por vez (`--add-*`, `--update-*` com `"atual => novo"`, `--remove-*`, em `always` ou `never`) e nenhuma outra linha muda; a edição que tira item ou encolhe a skill em mais de 30% volta 409 e só passa com `--confirm-shrink`, depois do sim da pessoa. Os erros da API (hierarquia, texto recusado, nome repetido, falta de permissão) aparecem com a explicação. Só admin, com o escopo `calibration:write` para escrever. Atende também por `nexo cerebro`. A API pública cobre empresa (criar e editar), área e time; a skill pessoal e a biblioteca de modelos da Winning ainda não têm rota no `/v1`.
+No import, um trecho barrado (segredo ou instrução à IA) sai em uma linha, com o arquivo e o trecho; rodar de novo relê o que ficou de fora por contradizer, sem duplicar o que já entrou.
+
+`create` aceita o texto livre (`--body`, com `--name` e `--description` opcionais; o Cérebro escreve o que faltar) ou a **ideia** (objetivo, momento da lista, o que fazer sempre, o que nunca fazer, um exemplo). Cada campo vai se você passar; a API diz se falta algo. A skill nasce em teste e só liga depois de provar que ajuda. `edit` muda um item por vez (`--add-*`, `--update-*` com `"atual => novo"`, `--remove-*`, em `always` ou `never`) e nenhuma outra linha muda; a edição que tira item volta 409 e só passa com `--confirm-shrink`, depois do sim da pessoa. Os erros da API (hierarquia, texto recusado, nome repetido, falta de permissão) aparecem com a explicação. Só admin, com o escopo `calibration:write` para escrever. Atende também por `nexo cerebro`. A API pública cobre empresa (criar e editar), área e time; a skill pessoal e a biblioteca de modelos da Winning ainda não têm rota no `/v1`.
 
 ## Base de conhecimento: itens e temas
 
