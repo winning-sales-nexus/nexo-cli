@@ -5,8 +5,8 @@ import {
     itemsList,
     itemsMove,
     itemsRemove,
-    itemsResolve,
     itemsSwitch,
+    itemsUndoReplacement,
     themesCreate,
     themesList,
     themesRemove,
@@ -23,7 +23,6 @@ function addItemReads(items: Command, context: CliContext): void {
         .description('Lista os itens, com o tema de cada um')
         .option('--type <tipo>', `só os itens deste tipo (${TYPE_HELP})`)
         .option('--theme <id>', 'só os itens deste tema (a CLI percorre as páginas e filtra)')
-        .option('--needs-you', 'só os pendentes')
         .option('--page <n>', 'a página')
         .option('--page-size <n>', 'itens por página (até 100)')
         .action(async (_options: KnowledgeOptions, command: Command) => {
@@ -51,6 +50,7 @@ function addItemCreateEdit(items: Command, context: CliContext): void {
             .option('--type <tipo>', TYPE_HELP)
             .option('--text <texto>', 'o texto curto do item')
             .option('--theme <id>', 'o tema do item (sem ele, o tema padrão)')
+            .option('--confirmation-token <token>', 'troca o que o item contradiz, com o token que o Cérebro devolveu (dá para desfazer)')
     ).action(async (_options: KnowledgeOptions, command: Command) => {
         await itemsCreate(context, command.optsWithGlobals());
     });
@@ -62,6 +62,7 @@ function addItemCreateEdit(items: Command, context: CliContext): void {
             .option('--text <texto>', 'o texto novo')
             .option('--type <tipo>', `o tipo novo (${TYPE_HELP})`)
             .option('--theme <id>', 'o tema novo (nexo knowledge themes list)')
+            .option('--confirmation-token <token>', 'troca o que o item contradiz, com o token que o Cérebro devolveu (dá para desfazer)')
     ).action(async (itemId: string, _options: KnowledgeOptions, command: Command) => {
         await itemsEdit(context, itemId, command.optsWithGlobals());
     });
@@ -78,16 +79,11 @@ function addItemStates(items: Command, context: CliContext): void {
             });
     }
     items
-        .command('resolve')
-        .description(
-            'Resolve uma pendência: choose (este lado do conflito), approve (aprova a prova), use (aceita como está), rewrite, discard'
-        )
-        .argument('<item>', 'id do item')
-        .option('--action <ação>', 'choose, approve, use, rewrite ou discard')
-        .option('--text <texto>', 'o texto novo (só com rewrite)')
-        .option('-y, --yes', 'descarta sem perguntar (só depois do sim da pessoa)')
+        .command('undo-replacement')
+        .description('Desfaz uma troca: o item que saiu de uso volta e o que o trocou sai (só se ninguém mexeu nele depois)')
+        .argument('<item>', 'id do item que saiu de uso na troca')
         .action(async (itemId: string, _options: KnowledgeOptions, command: Command) => {
-            await itemsResolve(context, itemId, command.optsWithGlobals());
+            await itemsUndoReplacement(context, itemId, command.optsWithGlobals());
         });
     items
         .command('remove')

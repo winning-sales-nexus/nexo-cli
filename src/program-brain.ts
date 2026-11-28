@@ -1,8 +1,6 @@
 import type { Command } from 'commander';
 import {
     brainAreas,
-    brainBlindTest,
-    brainChoose,
     brainCreate,
     brainEdit,
     brainFromTemplate,
@@ -63,6 +61,7 @@ function addWriteCommands(brain: Command, context: CliContext): void {
         .option('--always <texto>', 'o que fazer sempre (repita para mais de um)', collect, [])
         .option('--never <texto>', 'o que nunca fazer (repita para mais de um)', collect, [])
         .option('--example <texto>', 'um exemplo de como deve sair, em uma linha')
+        .option('--confirm-replace', 'troca a skill que a nova contradiz, se o Cérebro oferecer (dá para desfazer)')
         .action(async (level: string, _options: BrainOptions, command: Command) => {
             await brainCreate(context, level, command.optsWithGlobals());
         });
@@ -93,23 +92,9 @@ function addPersonCommands(brain: Command, context: CliContext): void {
         .description('Cria uma skill pessoal de um modelo: você preenche os campos, nunca o texto')
         .argument('<modelo>', 'id do modelo (nexo brain templates)')
         .option('--answer <campo=texto>', 'a resposta de um campo do modelo (repita; todos são obrigatórios)', collect, [])
+        .option('--confirm-replace', 'troca a skill sua que a nova contradiz, se o Cérebro oferecer (dá para desfazer)')
         .action(async (templateId: string, _options: BrainOptions, command: Command) => {
             await brainFromTemplate(context, templateId, command.optsWithGlobals());
-        });
-    brain
-        .command('blind-test')
-        .description('Compara às cegas, para uma skill pessoal: dois textos A e B, sem dizer qual tem a skill')
-        .argument('<skill>', 'id da skill pessoal')
-        .action(async (skillId: string, _options: BrainOptions, command: Command) => {
-            await brainBlindTest(context, skillId, command.optsWithGlobals());
-        });
-    brain
-        .command('choose')
-        .description('Escolhe A ou B na comparação às cegas; só então diz qual tinha a skill')
-        .argument('<comparação>', 'id da comparação (nexo brain blind-test)')
-        .argument('<escolha>', 'a ou b')
-        .action(async (choiceId: string, chosen: string, _options: BrainOptions, command: Command) => {
-            await brainChoose(context, choiceId, chosen, command.optsWithGlobals());
         });
 }
 
@@ -126,6 +111,7 @@ function addChangeCommands(brain: Command, context: CliContext): void {
         .option('--remove-always <texto>', 'tira um item de "sempre" (repita)', collect, [])
         .option('--remove-never <texto>', 'tira um item de "nunca" (repita)', collect, [])
         .option('--confirm-shrink', 'confirma a edição que tira item')
+        .option('--confirm-replace', 'troca a skill que a edição contradiz, se o Cérebro oferecer (dá para desfazer)')
         .action(async (level: string, skillId: string, _options: BrainOptions, command: Command) => {
             await brainEdit(context, level, skillId, command.optsWithGlobals());
         });
