@@ -2,6 +2,7 @@ import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { assetPath } from '../assets.js';
 import { clientOf, printJson, printLine, printNotice, sessionOf } from '../context.js';
+import { currentSession, profileName } from '../config/session.js';
 import type { CliContext, GlobalOptions } from '../context.js';
 import type { Session } from '../config/session.js';
 import { CliError } from '../errors.js';
@@ -40,9 +41,50 @@ function isSaved(value: unknown): value is SavedVersion {
     return typeof value === 'object' && value !== null && typeof (value as { connectorId?: unknown }).connectorId === 'string';
 }
 
-function copySdk(directory: string): void {
-    copyFileSync(assetPath(`connect/${SDK_FILE}`), join(directory, SDK_FILE));
+interface SdkReply {
+    readonly types: string;
+}
+
+function isSdkReply(value: unknown): value is SdkReply {
+    return typeof value === 'object' && value !== null && typeof (value as { types?: unknown }).types === 'string';
+}
+
+/**
+ * The SDK types of the Nexo the session talks to (`GET /v1/connect/sdk`), so a new project types `ctx` as the API runs it. Without a
+ * session or without reaching the API, the types that came with the CLI, which may be behind: the output says so. An answer of the
+ * API that is an error stops the command, as any other.
+ */
+async function sdkTypesOf(context: CliContext, options: GlobalOptions): Promise<string | null> {
+    const session: Session | null = currentSession(context.store, profileName(options.profile, context.env), context.env);
+    if (session === null) {
+        printNotice(
+            context,
+            'Sem sessão: copiei os tipos do SDK que vêm com a CLI, que podem estar atrasados. Entre com `nexo login` e rode de novo para ter os da API.'
+        );
+        return null;
+    }
+    try {
+        const response: ApiResponse = await clientOf(context, session).request({ method: 'GET', path: '/v1/connect/sdk' });
+        if (!isSdkReply(response.body)) {
+            throw new Error('Resposta inesperada do SDK do conector.');
+        }
+        return response.body.types;
+    } catch (error: unknown) {
+        if (error instanceof CliError && !(error instanceof NexoApiError)) {
+            printNotice(context, `${error.message} Copiei os tipos do SDK que vêm com a CLI, que podem estar atrasados em relação à API.`);
+            return null;
+        }
+        throw error;
+    }
+}
+
+function copySdk(directory: string, types: string | null): void {
     writeFileSync(join(directory, 'tsconfig.json'), TEMPLATE_TSCONFIG);
+    if (types === null) {
+        copyFileSync(assetPath(`connect/${SDK_FILE}`), join(directory, SDK_FILE));
+        return;
+    }
+    writeFileSync(join(directory, SDK_FILE), types);
 }
 
 async function systemNamed(context: CliContext, options: ConnectFileOptions, slug: string): Promise<SystemRow> {
@@ -62,10 +104,11 @@ export async function connectInit(context: CliContext, dir: string, options: Con
     const directory: string = projectDirectory(dir);
     ensureEmpty(directory);
     const system: SystemRow | null = options.system === undefined ? null : await systemNamed(context, options, options.system);
+    const types: string | null = await sdkTypesOf(context, options);
     mkdirSync(directory, { recursive: true });
     writeFiles(directory, { code: TEMPLATE_CODE, manifest: templateManifest() });
     writeFileSync(join(directory, 'README.md'), TEMPLATE_README);
-    copySdk(directory);
+    copySdk(directory, types);
     const name: string = options.name ?? system?.name ?? 'Novo conector';
     writeState(directory, { connectorId: null, name, systemId: system?.id ?? null, baseSeq: null });
     printLine(context, `Conector "${name}" criado em ${directory}.`);
@@ -188,8 +231,9 @@ export async function connectPull(
         path: `/v1/connect/connectors/${connectorId}/versions/${String(seq)}`
     });
     const files: { code: string; manifest: Record<string, unknown> } = version.body as { code: string; manifest: Record<string, unknown> };
+    const types: string | null = await sdkTypesOf(context, options);
     writeFiles(directory, { code: files.code, manifest: files.manifest });
-    copySdk(directory);
+    copySdk(directory, types);
     writeState(directory, {
         connectorId,
         name: view.connector.name,

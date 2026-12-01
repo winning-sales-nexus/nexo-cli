@@ -52,6 +52,18 @@ export interface Run {
     readonly error: { readonly name: string | null; readonly message: string | null; readonly stack: string | null } | null;
     readonly output?: Record<string, unknown> | null;
     readonly plannedQuarantine?: PlannedQuarantine | null;
+    readonly crmWrites?: readonly CrmWrite[] | null;
+}
+
+/** Uma mudança da execução num registro do CRM externo da empresa, e como foi a ida dela ao CRM. */
+export interface CrmWrite {
+    readonly id: string;
+    readonly objectType: string;
+    readonly recordId: string;
+    readonly fields: string;
+    readonly state: 'pending' | 'written' | 'refused' | 'undone' | 'superseded';
+    readonly reason: string | null;
+    readonly at: string;
 }
 
 /** O que se corta na tela; o `--json` traz tudo. */
@@ -180,6 +192,35 @@ function quarantineLines(planned: Run['plannedQuarantine']): readonly string[] {
     ];
 }
 
+const CRM_WRITE_STATES: Readonly<Record<CrmWrite['state'], string>> = {
+    pending: 'indo ao CRM',
+    written: 'escrita no CRM',
+    refused: 'recusada',
+    undone: 'desfeita',
+    superseded: 'substituída por uma mais nova'
+};
+
+export const MAX_CRM_WRITES: number = 20;
+
+function crmWriteLine(write: CrmWrite): string {
+    const state: string = CRM_WRITE_STATES[write.state];
+    const reason: string = write.reason === null || write.reason === '' ? '' : `: ${write.reason}`;
+    const fields: string = write.fields === '' ? '' : ` (${write.fields})`;
+    return `  ${write.objectType} ${write.recordId}${fields}: ${state}${reason}`;
+}
+
+function crmWriteLines(writes: Run['crmWrites']): readonly string[] {
+    if (writes === undefined || writes === null || writes.length === 0) {
+        return [];
+    }
+    const shown: readonly CrmWrite[] = writes.slice(0, MAX_CRM_WRITES);
+    return [
+        `Escritas no CRM externo (${String(writes.length)}):`,
+        ...shown.map(crmWriteLine),
+        ...(writes.length > shown.length ? [`  … mais ${String(writes.length - shown.length)} (veja com --json)`] : [])
+    ];
+}
+
 function headLines(run: Run): readonly string[] {
     const lines: string[] = [`Execução ${run.id}: ${run.status}${run.mode === 'dry_run' ? ' (ensaio)' : ''}`];
     if (run.failureReason !== null) {
@@ -206,6 +247,7 @@ export function describeRun(run: Run, options: { readonly quiet?: boolean } = {}
         ...headLines(run),
         ...plannedLines('Escreveria no Nexo:', run.plannedNexoWrites),
         ...plannedLines('Escreveria no outro sistema:', run.plannedWrites),
+        ...crmWriteLines(run.crmWrites),
         ...errorLines(run)
     ];
     if (options.quiet !== true) {
