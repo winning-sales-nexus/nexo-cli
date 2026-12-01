@@ -421,7 +421,7 @@
     "reads": {
       "description": "Nexo objects the connector searches",
       "type": "array",
-      "maxItems": 14,
+      "maxItems": 15,
       "items": {
         "type": "string",
         "enum": [
@@ -438,6 +438,7 @@
           "negotiation",
           "temperature",
           "lead_arrival",
+          "meeting_reading",
           "person"
         ]
       }
