@@ -33,6 +33,13 @@ interface Harness {
 
 type Route = (call: Call) => unknown;
 
+/** The SDK types the API serves, as `GET /v1/connect/sdk` answers them: what `init` and `pull` write. */
+const API_SDK: string = 'export interface ConnectorContext { readonly fromTheApi: true }\n';
+
+const SDK_ROUTE: Readonly<Record<string, Route>> = {
+    'GET /v1/connect/sdk': () => ({ types: API_SDK, manifestSchema: {}, docs: 'https://docs.nexo.winningsales.com.br/llms.txt' })
+};
+
 function json(status: number, body: unknown): Response {
     return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 }
@@ -52,7 +59,7 @@ function harness(routes: Readonly<Record<string, Route>>, stdin: string = ''): H
             body: typeof init.body === 'string' ? (JSON.parse(init.body) as unknown) : null
         };
         calls.push(call);
-        const route: Route | undefined = routes[`${call.method} ${call.path}`];
+        const route: Route | undefined = { ...SDK_ROUTE, ...routes }[`${call.method} ${call.path}`];
         if (route === undefined) {
             return Promise.resolve(json(404, { title: 'Não encontrado', status: 404 }));
         }
@@ -103,12 +110,13 @@ describe('nexo connect init and push', () => {
 
         expect(await run(h.context, ['connect', 'init', dir, '--name', 'Clientes do ERP'])).toBe(0);
         expect(readFileSync(join(dir, 'connector.ts'), 'utf8')).toContain("from './connect-sdk'");
-        expect(existsSync(join(dir, 'connect-sdk.d.ts'))).toBe(true);
+        expect(readFileSync(join(dir, 'connect-sdk.d.ts'), 'utf8')).toBe(API_SDK);
         expect(JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'))).toMatchObject({ version: 1, externalWrites: false });
 
         expect(await run(h.context, ['connect', 'push', dir, '-m', 'primeira versão'])).toBe(0);
 
-        expect(h.calls[0]?.body).toMatchObject({ name: 'Clientes do ERP', summary: 'primeira versão', manifest: { version: 1 } });
+        expect(h.calls[0]?.path).toBe('/v1/connect/sdk');
+        expect(h.calls[1]?.body).toMatchObject({ name: 'Clientes do ERP', summary: 'primeira versão', manifest: { version: 1 } });
         expect(JSON.parse(readFileSync(join(dir, 'nexo-connector.json'), 'utf8'))).toMatchObject({ connectorId: CONNECTOR, baseSeq: 1 });
         expect(h.out()).toContain('ERP_TOKEN');
         expect(h.out()).toContain('api.erp.example.com.br');
@@ -125,8 +133,8 @@ describe('nexo connect init and push', () => {
 
         await run(h.context, ['connect', 'push', dir, '-m', 'v2']);
 
-        expect(h.calls[1]?.path).toBe(`/v1/connect/connectors/${CONNECTOR}/versions`);
-        expect(h.calls[1]?.body).toMatchObject({ baseSeq: 1, summary: 'v2' });
+        expect(h.calls[2]?.path).toBe(`/v1/connect/connectors/${CONNECTOR}/versions`);
+        expect(h.calls[2]?.body).toMatchObject({ baseSeq: 1, summary: 'v2' });
         expect(JSON.parse(readFileSync(join(dir, 'nexo-connector.json'), 'utf8'))).toMatchObject({ baseSeq: 2 });
     });
 
@@ -159,6 +167,37 @@ describe('nexo connect init and push', () => {
 
         expect(h.err()).toContain('triggers.0.at: use everyMinutes ou at, nunca os dois');
         expect(h.err()).toContain('operations.x.args.0.key: use camelCase');
+    });
+
+    it('writes the SDK types the API serves, and the ones that came with the CLI only offline or without a session, saying so', async () => {
+        const online: Harness = harness({});
+        const offline: Harness = harness({});
+        const offlineContext: CliContext = { ...offline.context, fetchFn: () => Promise.reject(new Error('getaddrinfo ENOTFOUND')) };
+        const loggedOut: Harness = harness({});
+        const loggedOutContext: CliContext = { ...loggedOut.context, env: {} };
+
+        expect(await run(online.context, ['connect', 'init', join(online.root, 'a')])).toBe(0);
+        expect(await run(offlineContext, ['connect', 'init', join(offline.root, 'b')])).toBe(0);
+        expect(await run(loggedOutContext, ['connect', 'init', join(loggedOut.root, 'c')])).toBe(0);
+
+        expect(readFileSync(join(online.root, 'a', 'connect-sdk.d.ts'), 'utf8')).toBe(API_SDK);
+        expect(online.err()).not.toContain('vêm com a CLI');
+        expect(readFileSync(join(offline.root, 'b', 'connect-sdk.d.ts'), 'utf8')).toContain('export interface ConnectorContext');
+        expect(readFileSync(join(offline.root, 'b', 'connect-sdk.d.ts'), 'utf8')).not.toBe(API_SDK);
+        expect(offline.err()).toContain('ENOTFOUND');
+        expect(offline.err()).toContain('vêm com a CLI');
+        expect(loggedOut.err()).toContain('Sem sessão');
+        expect(loggedOut.calls).toEqual([]);
+    });
+
+    it('stops when the API answers the SDK with an error, writing nothing', async () => {
+        const h: Harness = harness({
+            'GET /v1/connect/sdk': () => json(403, { title: 'Proibido', status: 403, detail: 'Sem Integrações.' })
+        });
+        const dir: string = join(h.root, 'x');
+
+        expect(await run(h.context, ['connect', 'init', dir])).not.toBe(0);
+        expect(existsSync(dir)).toBe(false);
     });
 
     it('refuses to init over a folder with files', async () => {
@@ -850,6 +889,59 @@ describe('result of a run: logs, output and quarantine', () => {
         };
         expect(printed.plannedQuarantine.items).toHaveLength(12);
         expect(printed.output).toEqual({ pedidos: [{ id: 1 }], total: 1 });
+    });
+
+    it('shows each write to the external CRM with its state, and the reason of a refused one; nothing when there is none', async () => {
+        const deal: string = '019fd0a4-6b1e-7c2a-9d3f-5a8e2b7c4d55';
+        const h: Harness = harness({
+            [`GET ${BASE}/runs/run-1`]: () =>
+                runOf('partial', {
+                    mode: 'live',
+                    crmWrites: [
+                        {
+                            id: 'w1',
+                            objectType: 'deal',
+                            recordId: deal,
+                            fields: 'stageId, valor_dba',
+                            state: 'refused',
+                            reason: 'O HubSpot recusou: o campo valor_dba é obrigatório na etapa DBA',
+                            at: '2026-12-01T10:00:00Z'
+                        },
+                        {
+                            id: 'w2',
+                            objectType: 'company',
+                            recordId: deal,
+                            fields: 'city',
+                            state: 'written',
+                            reason: null,
+                            at: '2026-12-01T10:00:01Z'
+                        },
+                        {
+                            id: 'w3',
+                            objectType: 'deal',
+                            recordId: deal,
+                            fields: 'amount',
+                            state: 'pending',
+                            reason: null,
+                            at: '2026-12-01T10:00:02Z'
+                        }
+                    ]
+                })
+        });
+
+        await run(h.context, ['connect', '--connector', CONNECTOR, 'run', 'run-1']);
+
+        const text: string = h.out();
+        expect(text).toContain('Escritas no CRM externo (3):');
+        expect(text).toContain(
+            `deal ${deal} (stageId, valor_dba): recusada: O HubSpot recusou: o campo valor_dba é obrigatório na etapa DBA`
+        );
+        expect(text).toContain(`company ${deal} (city): escrita no CRM`);
+        expect(text).toContain(`deal ${deal} (amount): indo ao CRM`);
+
+        const none: Harness = harness({ [`GET ${BASE}/runs/run-1`]: () => runOf('succeeded', { crmWrites: [] }) });
+        await run(none.context, ['connect', '--connector', CONNECTOR, 'run', 'run-1']);
+        expect(none.out()).not.toContain('CRM externo');
     });
 
     it('--quiet shows only the summary, and an old answer without the fields does not break', async () => {
