@@ -53,6 +53,8 @@ export interface Run {
     readonly output?: Record<string, unknown> | null;
     readonly plannedQuarantine?: PlannedQuarantine | null;
     readonly crmWrites?: readonly CrmWrite[] | null;
+    /** Uma API anterior não traz o campo; ensaio e CRM nativo trazem vazio. */
+    readonly crmCreations?: readonly CrmCreation[] | null;
 }
 
 /** Uma mudança da execução num registro do CRM externo da empresa, e como foi a ida dela ao CRM. */
@@ -62,6 +64,17 @@ export interface CrmWrite {
     readonly recordId: string;
     readonly fields: string;
     readonly state: 'pending' | 'written' | 'refused' | 'undone' | 'superseded';
+    readonly reason: string | null;
+    readonly at: string;
+}
+
+/** Um pedido da execução para criar um registro no CRM externo da empresa, e como foi a ida dele ao CRM. */
+export interface CrmCreation {
+    readonly id: string;
+    readonly objectType: string;
+    readonly state: 'pending' | 'created' | 'refused' | 'canceled';
+    /** O registro no Nexo depois de criado; `null` até lá. */
+    readonly recordId: string | null;
     readonly reason: string | null;
     readonly at: string;
 }
@@ -221,6 +234,33 @@ function crmWriteLines(writes: Run['crmWrites']): readonly string[] {
     ];
 }
 
+const CRM_CREATION_STATES: Readonly<Record<CrmCreation['state'], string>> = {
+    pending: 'na fila do CRM',
+    created: 'criada no CRM',
+    refused: 'recusada',
+    canceled: 'cancelada ao desfazer a execução'
+};
+
+/** Antes de criado não há registro: mostra o id do pedido. Um estado novo da API sai cru. */
+function crmCreationLine(creation: CrmCreation): string {
+    const state: string = Object.hasOwn(CRM_CREATION_STATES, creation.state) ? CRM_CREATION_STATES[creation.state] : creation.state;
+    const reason: string = creation.reason === null || creation.reason === '' ? '' : `: ${creation.reason}`;
+    const record: string = creation.recordId ?? `(pedido ${creation.id})`;
+    return `  ${creation.objectType} ${record}: ${state}${reason}`;
+}
+
+function crmCreationLines(creations: Run['crmCreations']): readonly string[] {
+    if (creations === undefined || creations === null || creations.length === 0) {
+        return [];
+    }
+    const shown: readonly CrmCreation[] = creations.slice(0, MAX_CRM_WRITES);
+    return [
+        `Criações no CRM externo (${String(creations.length)}):`,
+        ...shown.map(crmCreationLine),
+        ...(creations.length > shown.length ? [`  … mais ${String(creations.length - shown.length)} (veja com --json)`] : [])
+    ];
+}
+
 function headLines(run: Run): readonly string[] {
     const lines: string[] = [`Execução ${run.id}: ${run.status}${run.mode === 'dry_run' ? ' (ensaio)' : ''}`];
     if (run.failureReason !== null) {
@@ -248,6 +288,7 @@ export function describeRun(run: Run, options: { readonly quiet?: boolean } = {}
         ...plannedLines('Escreveria no Nexo:', run.plannedNexoWrites),
         ...plannedLines('Escreveria no outro sistema:', run.plannedWrites),
         ...crmWriteLines(run.crmWrites),
+        ...crmCreationLines(run.crmCreations),
         ...errorLines(run)
     ];
     if (options.quiet !== true) {
