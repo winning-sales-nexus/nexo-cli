@@ -944,6 +944,64 @@ describe('result of a run: logs, output and quarantine', () => {
         expect(none.out()).not.toContain('CRM externo');
     });
 
+    it('shows each creation in the external CRM with its state, the record once created and any reason; nothing without the field', async () => {
+        const created: string = '019fd0a4-6b1e-7c2a-9d3f-5a8e2b7c4d66';
+        const creation = (id: string, objectType: string, state: string, recordId: string | null, reason: string | null): unknown => ({
+            id,
+            objectType,
+            state,
+            recordId,
+            reason,
+            at: '2026-12-01T10:00:00Z'
+        });
+        const h: Harness = harness({
+            [`GET ${BASE}/runs/run-1`]: () =>
+                runOf('succeeded', {
+                    mode: 'live',
+                    crmCreations: [
+                        creation('c1', 'deal', 'pending', null, null),
+                        creation('c2', 'company', 'created', created, null),
+                        creation('c3', 'contact', 'refused', null, 'O HubSpot recusou: e-mail inválido'),
+                        creation('c4', 'deal', 'canceled', null, ''),
+                        creation('c5', 'deal', 'merged', null, null)
+                    ]
+                })
+        });
+
+        await run(h.context, ['connect', '--connector', CONNECTOR, 'run', 'run-1', '--quiet']);
+
+        const text: string = h.out();
+        expect(text).toContain('Criações no CRM externo (5):');
+        expect(text).toContain('  deal (pedido c1): na fila do CRM\n');
+        expect(text).toContain(`  company ${created}: criada no CRM\n`);
+        expect(text).toContain('  contact (pedido c3): recusada: O HubSpot recusou: e-mail inválido\n');
+        expect(text).toContain('  deal (pedido c4): cancelada ao desfazer a execução\n');
+        expect(text).toContain('  deal (pedido c5): merged\n');
+        expect(text).not.toContain('Escritas no CRM externo');
+
+        const many: Harness = harness({
+            [`GET ${BASE}/runs/run-1`]: () =>
+                runOf('succeeded', {
+                    crmCreations: Array.from({ length: 23 }, (_: unknown, index: number) =>
+                        creation(`c${String(index)}`, 'deal', 'pending', null, null)
+                    )
+                })
+        });
+        await run(many.context, ['connect', '--connector', CONNECTOR, 'run', 'run-1']);
+        expect(many.out()).toContain('Criações no CRM externo (23):');
+        expect(many.out()).toContain('(pedido c19)');
+        expect(many.out()).not.toContain('(pedido c20)');
+        expect(many.out()).toContain('… mais 3 (veja com --json)');
+
+        for (const crmCreations of [undefined, null, []]) {
+            const none: Harness = harness({
+                [`GET ${BASE}/runs/run-1`]: () => runOf('succeeded', crmCreations === undefined ? {} : { crmCreations })
+            });
+            expect(await run(none.context, ['connect', '--connector', CONNECTOR, 'run', 'run-1'])).toBe(0);
+            expect(none.out()).not.toContain('Criações no CRM');
+        }
+    });
+
     it('--quiet shows only the summary, and an old answer without the fields does not break', async () => {
         const quiet: Harness = harness(routes);
         await run(quiet.context, ['connect', '--connector', CONNECTOR, 'run', 'run-1', '--quiet']);
