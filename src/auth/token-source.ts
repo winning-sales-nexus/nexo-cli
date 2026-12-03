@@ -1,4 +1,4 @@
-import type { CredentialsStore, OAuthProfile } from '../config/credentials-store.js';
+import type { CredentialsStore, CredentialsTransaction, OAuthProfile, StoredProfile } from '../config/credentials-store.js';
 import { CliError } from '../errors.js';
 import { EXIT_CODES } from '../exit-codes.types.js';
 import type { FetchFunction } from '../http/nexo-client.js';
@@ -49,14 +49,31 @@ export class OAuthTokenSource implements TokenSource {
         return this.renewal;
     }
 
-    private async refresh(): Promise<string> {
-        const tokens: TokenSet | null = await refreshTokens(this.fetchFn, this.profile.apiUrl, this.profile.refreshToken);
-        if (tokens === null) {
-            this.store.remove(this.name);
-            throw new CliError('O acesso da CLI ao Nexo acabou ou foi revogado.', EXIT_CODES.unauthenticated, 'Rode `nexo login` de novo.');
+    private refresh(): Promise<string> {
+        return this.store.withLock((transaction) => this.refreshLocked(transaction));
+    }
+
+    private async refreshLocked(transaction: CredentialsTransaction): Promise<string> {
+        const onDisk: StoredProfile | null = transaction.profile(this.name);
+        if (onDisk?.kind !== 'oauth') {
+            throw expiredError();
         }
-        this.profile = oauthProfileOf(this.profile.apiUrl, tokens);
-        this.store.save(this.name, this.profile);
+        const renewedByOther: boolean = onDisk.accessToken !== this.profile.accessToken;
+        if (renewedByOther && Date.parse(onDisk.expiresAt) - Date.now() > RENEW_MARGIN_MS) {
+            this.profile = onDisk;
+            return onDisk.accessToken;
+        }
+        const tokens: TokenSet | null = await refreshTokens(this.fetchFn, onDisk.apiUrl, onDisk.refreshToken);
+        if (tokens === null) {
+            transaction.save(this.name, { ...onDisk, expiresAt: new Date(0).toISOString() });
+            throw expiredError();
+        }
+        this.profile = oauthProfileOf(onDisk.apiUrl, tokens);
+        transaction.save(this.name, this.profile);
         return this.profile.accessToken;
     }
+}
+
+function expiredError(): CliError {
+    return new CliError('O acesso da CLI ao Nexo acabou ou foi revogado.', EXIT_CODES.unauthenticated, 'Rode `nexo login` de novo.');
 }
