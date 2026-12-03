@@ -19,7 +19,7 @@ Precisa do Node 20.11 ou mais novo.
 nexo login
 ```
 
-A CLI abre o Nexo no navegador. Você entra com a sua conta, escolhe o que a CLI pode fazer e autoriza; o navegador devolve o acesso para a CLI, que fica guardado em `~/.config/nexo/credentials.json` (só o seu usuário lê) e se renova sozinho. A conexão aparece como **Nexo CLI** em Configurações › Conexões › IA e API, e `nexo logout` a revoga.
+A CLI abre o Nexo no navegador. Você entra com a sua conta, escolhe o que a CLI pode fazer e autoriza; o navegador devolve o acesso para a CLI, que fica guardado em `~/.config/nexo/credentials.json` (`0o600` em Linux/macOS; veja [Segurança e privacidade](#segurança-e-privacidade)) e se renova sozinho. A conexão aparece como **Nexo CLI** em Configurações › Conexões › IA e API, e `nexo logout` a revoga.
 
 Um login novo encerra o anterior da mesma pessoa. Para usar a CLI em mais de uma máquina ao mesmo tempo, num servidor sem navegador ou no CI, use um token pessoal, criado em **Configurações › Conexões › IA e API**:
 
@@ -33,7 +33,6 @@ NEXO_TOKEN=nexo_pat_... nexo whoami # sem login, pelo ambiente
 | ---------------------- | ----------------------------------------------------------- |
 | `--scopes a,b`         | pede só esses escopos no navegador (padrão: os do Nexo)     |
 | `--no-browser`         | só mostra o endereço para você abrir                        |
-| `--env dev`            | entra no ambiente de desenvolvimento do Nexo                |
 | `--api-url <url>`      | entra numa API em outro endereço (só https fora da máquina) |
 | `-p, --profile <nome>` | guarda e usa mais de um login, um por perfil                |
 
@@ -43,12 +42,6 @@ Escopo restrito (`automations:write`, `context:write`, `connectors:write`, `acce
 
 ```sh
 nexo whoami                      # quem está conectado, empresa, escopos e validade
-nexo companies [busca]           # (login de plataforma) lista as empresas em que se pode agir
-nexo use <empresa>               # escolhe a empresa, por id ou por um nome que case com uma só
-nexo use --none                  # sai da empresa escolhida
-nexo features list <empresa>     # (login de plataforma) funções da empresa e de onde veio cada uma
-nexo features on <empresa> <função> [--with-required]  # libera uma função só para a empresa
-nexo features off <empresa> <função>                    # tira uma função da empresa
 nexo api deals                   # GET /v1/deals
 nexo api deals -X GET -f limit=5 # campos viram query string no GET
 nexo api crm/dashboards/catalog -X GET -f text=receita -F limit=5           # -F manda o número como número
@@ -57,8 +50,6 @@ nexo logout                      # remove o perfil desta máquina
 ```
 
 `-f` manda o valor como texto; `-F` entende número, `true`, `false`, `null` e JSON. Com campos e sem `-X`, o método é POST, como no `gh api`.
-
-**Usuário da plataforma.** O admin da empresa do Nexo que roda `nexo login` entra com uma conexão de plataforma: ela não age em empresa nenhuma até a escolha. `nexo companies` lista as empresas, `nexo use <empresa>` escolhe uma (por id, ou por um nome que case com uma só; se casar com várias, lista as opções e não escolhe nenhuma) e `nexo whoami` mostra a empresa ativa. A escolha fica no servidor e vale até a troca ou `nexo use --none`; dentro da empresa, `nexo connect ...` e `nexo api ...` agem como o usuário de suporte do Nexo. Um comando que ainda esbarre em "escolha uma empresa" aponta esses dois comandos. Para qualquer outro login, `companies` e `use` respondem que não existem. `nexo features list|on|off` liberam ou tiram uma função de uma empresa (por id ou nome, sem precisar do `use`), como a tela da plataforma: o contrato e a cobrança ficam como estão, a mudança sobrevive a troca de plano e vai para a auditoria. Um módulo que exige outro é recusado com o que falta; `--with-required` libera os dois juntos. Mudar pede o escopo `settings:write`, que o login padrão já traz.
 
 `--json` deixa toda saída em JSON, e o erro sai no stderr como o `problem+json` da API.
 
@@ -275,6 +266,18 @@ nexo artifacts get <artefato> --version-number 2     # uma versão, com o link p
 
 `deals analysis` cria a análise na primeira vez e uma versão nova a cada pedido; o `aiState` diz como a IA terminou (`written`, ou `fallback_*` quando a página saiu só com os números do Nexo; nesse caso, e se já havia uma versão com a leitura da IA, nada é gravado e a CLI avisa). O link `view` abre a página no navegador e vale 5 minutos. Dá 404 para o negócio que você não vê, 403 se o seu Editar de Negócios não alcança o dono e 409 se já há uma análise sendo gerada. `artifacts` só lê. A pessoa só vê o que a regra de Documentos deixa. O token precisa de `dashboards:write` para gerar e de `context:read` para listar e ler. Também atendem por `nexo negocios analise` e `nexo artefatos`. (`--version-number` e não `--version`, que é a versão da CLI.)
 
+## Funis do CRM
+
+```sh
+nexo crm pipelines list                       # funis de qualquer CRM, com papel, sugestão do Nexo e se entram na análise
+nexo crm pipelines list --type deal           # filtra por tipo: deal ou lead
+nexo crm pipelines role <id> sales            # define o papel: pre_sales, sales ou out
+```
+
+`list` mostra todos os funis da empresa com id, tipo (`deal` ou `lead`), papel atual (`pré-vendas`, `vendas` ou `fora`), origem (escolhido por um admin ou sugestão do Nexo), se entra na análise e a contagem de registros abertos quando disponível. Precisa do escopo `context:read`.
+
+`role` define o papel de um funil (`pre_sales`, `sales` ou `out`); só funis de vendas (`sales`) entram na análise, e a escolha manual prevalece sobre a sugestão do Nexo. Só administrador, com o escopo restrito `crm:schema` (`nexo login --scopes <os seus>,crm:schema`). Ambos aceitam `--json`.
+
 ## Cérebro: skills por texto livre, por ideia e por item
 
 ```sh
@@ -393,6 +396,30 @@ Só leitura, em reais, e só para administrador da empresa: o token precisa do e
 | 5      | não encontrado                                     |
 | 6      | limite de chamadas da empresa atingido             |
 
+## Segurança e privacidade
+
+- **Cadeia de suprimentos enxuta e verificável:** a CLI tem uma única dependência de runtime (`commander`) e é publicada no npm com OIDC `--provenance` (Trusted Publisher, sem token estático).
+- **Autenticação e controle de acesso:** `nexo login` usa **OAuth 2.1 + PKCE (`S256`)** com callback local em `127.0.0.1`; tokens pessoais (PATs) são armazenados no servidor com **hash SHA-256**. Toda chamada respeita a capacidade `mcp` da empresa e o Perfil de Acesso (RBAC) do usuário, sempre sobre HTTPS fora de loopback.
+- **Armazenamento local de credenciais:** os perfis salvos ficam em `~/.config/nexo/credentials.json` (ou `$XDG_CONFIG_HOME/nexo/credentials.json`), com permissões `0o700` no diretório e `0o600` no arquivo em Linux e macOS. No **Windows**, modos POSIX não são aplicados nativamente — confira as ACLs do diretório do usuário. Em **CI e automações**, prefira tokens pessoais de curta duração ou a variável de ambiente `NEXO_TOKEN` em vez de gravar credenciais em disco.
+- **Divulgação de vulnerabilidades e políticas:** veja [SECURITY.md](SECURITY.md) para reportar falhas de segurança, [Segurança e privacidade](https://docs.nexo.winningsales.com.br/seguranca-e-privacidade/) e a [Política de Privacidade](https://nexo.winningsales.com.br/privacidade).
+
+## Operação de plataforma (restrito)
+
+Os comandos abaixo são **restritos exclusivamente a operadores autorizados da plataforma Winning Sales** e **não podem ser executados por contas de clientes** (para qualquer outro login, o servidor recusa as chamadas; `companies` e `use` respondem que não existem). Toda operação é registrada na trilha de auditoria da plataforma (`PlatformAuditLog`).
+
+```sh
+nexo companies [busca]                                 # lista as empresas em que se pode agir
+nexo use <empresa>                                     # escolhe a empresa, por id ou nome único
+nexo use --none                                        # sai da empresa escolhida
+nexo features list <empresa>                           # funções da empresa e de onde veio cada uma
+nexo features on <empresa> <função> [--with-required]  # libera uma função só para a empresa
+nexo features off <empresa> <função>                   # tira uma função da empresa
+```
+
+Ao autenticar com login de plataforma, a sessão não age em nenhuma empresa até a seleção explícita via `nexo use <empresa>` (persistida no servidor até nova troca ou `nexo use --none`, visível em `nexo whoami`). Dentro da empresa escolhida, comandos como `nexo connect` e `nexo api` atuam sob uma conta dedicada e identificada de suporte (**suporte Nexo**). Empresas suspensas por cobrança ficam em modo somente leitura.
+
+`nexo features list|on|off` consultam ou ajustam funções de uma empresa (por id ou nome, sem precisar do `use`) sem alterar contrato ou cobrança; a mudança sobrevive a troca de plano. Um módulo que exige outro é recusado indicando o que falta (`--with-required` libera ambos). Alterações exigem o escopo `settings:write`, já incluído no login padrão.
+
 ## Desenvolvimento
 
 ```sh
@@ -403,13 +430,13 @@ npm run openapi:sync       # regenera os tipos do /v1 a partir da API de produç
 npm run docs:sync          # atualiza a documentação, os arquivos do Connect e as skills embutidas
 ```
 
-As skills de `assets/skills/` vêm do nexu-api, a mesma fonte do comportamento do copiloto e do MCP (`packages/comportamento-nexo/cli-skills/`), servidas em `https://mcp-nexo.winningsales.com.br/docs/skills/`. Mude a skill lá; aqui, `npm run docs:sync` traz a versão nova e apaga a que saiu do índice.
+As skills embutidas em `assets/skills/` são sincronizadas a partir do índice público do Nexo (`https://mcp-nexo.winningsales.com.br/docs/skills/`), a mesma fonte usada pelo copiloto e pelo MCP. Rode `npm run docs:sync` para trazer versões novas e remover skills que saíram do índice.
 
 ### Publicar uma versão
 
 Suba a versão num PR (`npm version minor --no-git-tag-version`, ou `patch` para correção). Quando o PR entra na `main`, o workflow `release` vê que a versão ainda não está no npm, roda as checagens, publica com proveniência pelo Trusted Publisher do npm (sem token), e cria a tag `v<versão>` e o release no GitHub. Sem mudança de versão, ele não faz nada.
 
-O pacote publicado leva `reference.json`, a árvore de comandos que o `prepublishOnly` gera. O site de docs lê a referência e o README da versão `latest` do npm. Depois de publicar, o `release` dispara a sincronização do site, se o secret `NEXU_DOCS_DISPATCH_TOKEN` existir; sem ele, o site pega a versão nova na sincronização diária.
+O pacote publicado leva `reference.json`, a árvore de comandos que o `prepublishOnly` gera. O site de docs lê a referência e o README da versão `latest` do npm e sincroniza automaticamente após a publicação (com sincronização diária como alternativa).
 
 ## Licença
 
