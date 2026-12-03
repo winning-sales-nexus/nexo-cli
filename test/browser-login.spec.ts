@@ -198,7 +198,7 @@ describe('the browser connection over time', () => {
         expect(h.calls.map((call) => call.url.replace(API, ''))).toEqual(['/v1/me', '/oauth/token', '/v1/me']);
     });
 
-    it('asks to log in again and forgets the connection when the renewal is refused', async () => {
+    it('asks to log in again and keeps the profile marked as expired when the renewal is refused', async () => {
         const h: Harness = harness((call: Call) =>
             call.url.endsWith('/oauth/token') ? json(400, { error: 'invalid_grant' }) : json(200, ME)
         );
@@ -206,7 +206,8 @@ describe('the browser connection over time', () => {
 
         expect(await run(h.context, ['whoami'])).toBe(3);
         expect(h.err()).toContain('nexo login');
-        expect(h.context.store.profile('default')).toBeNull();
+        const kept: ReturnType<CredentialsStore['profile']> = h.context.store.profile('default');
+        expect(kept?.kind === 'oauth' && Date.parse(kept.expiresAt) < Date.now()).toBe(true);
     });
 
     it('revokes the connection on logout', async () => {
