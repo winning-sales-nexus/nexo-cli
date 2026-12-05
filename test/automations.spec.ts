@@ -137,15 +137,15 @@ describe('nexo automations push', () => {
 });
 
 describe('nexo automations push on an existing automation', () => {
-    it('warns when reactsToAutomations or the reentry in automation.json differ from the server, which only reads them on creation', async () => {
+    it('sends reactsToAutomations and the reentry from automation.json in the draft body', async () => {
         const h: Harness = harness({ [`PUT /v1/automations/${FLOW}/draft`]: () => ({ flow: FLOW_ROW, version: working() }) });
         writeFileSync(
             join(h.root, 'automation.json'),
             JSON.stringify({
                 name: 'Boas-vindas',
                 reactsToAutomations: true,
-                reentryMode: 'once_per_subject',
-                reentryMinutes: null,
+                reentryMode: 'cooldown',
+                reentryMinutes: 60,
                 document: DOCUMENT
             })
         );
@@ -153,27 +153,7 @@ describe('nexo automations push on an existing automation', () => {
 
         expect(await run(h.context, ['automations', 'push', h.root])).toBe(0);
 
-        expect(h.err()).toContain('reactsToAutomations (no servidor: false, no arquivo: true)');
-        expect(h.err()).toContain('reentryMode (no servidor: "every_event", no arquivo: "once_per_subject")');
-        expect(h.err()).not.toContain('reentryMinutes');
-    });
-
-    it('stays quiet when the settings already match the server', async () => {
-        const h: Harness = harness({ [`PUT /v1/automations/${FLOW}/draft`]: () => ({ flow: FLOW_ROW, version: working() }) });
-        writeFileSync(
-            join(h.root, 'automation.json'),
-            JSON.stringify({
-                name: 'Boas-vindas',
-                reactsToAutomations: false,
-                reentryMode: 'every_event',
-                reentryMinutes: null,
-                document: DOCUMENT
-            })
-        );
-        writeFileSync(join(h.root, 'nexo-automation.json'), JSON.stringify({ flowId: FLOW }));
-
-        await run(h.context, ['automations', 'push', h.root]);
-
+        expect(h.calls[0]?.body).toEqual({ document: DOCUMENT, reactsToAutomations: true, reentryMode: 'cooldown', reentryMinutes: 60 });
         expect(h.err()).not.toContain('Atenção');
     });
 });
