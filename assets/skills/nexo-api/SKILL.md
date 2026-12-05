@@ -13,6 +13,7 @@ O Nexo é o CRM e a IA de vendas da empresa. A API pública (`/v1`) faz o que o 
 
 - Confira quem está conectado: `nexo whoami` (pessoa, empresa, escopos, validade). Se mostrar "nenhuma empresa escolhida" (conexão de plataforma, do admin da empresa do Nexo), liste com `nexo companies` e escolha com `nexo use <empresa>`; a escolha fica valendo até a troca. Sem login, peça para a pessoa rodar `nexo login`. **Nunca peça para ela colar um token no chat**, e nunca escreva um token em arquivo do projeto.
 - Em CI, a credencial vem de `NEXO_TOKEN` no ambiente. Não a imprima.
+- Antes de montar um script ou uma integração que muda dados, leia a regra do Nexo do módulo envolvido e monte do jeito que o produto funciona. Com o MCP do Nexo, `skill_load` com o nome `regras` dá o índice (o que cada documento cobre) e `regras/<documento>/<n>` a seção inteira; pela CLI, `nexo docs search "<assunto>" --online` acha a regra e a seção. Os mais pedidos: `negocios`, `pessoas`, `metas`, `indicadores` e `mensagens`.
 
 ## Chamar a API
 
@@ -44,5 +45,5 @@ nexo api context-notes --input nota.json --json
 
 ## Onde saber mais
 
-- `nexo docs search <termos>` busca na documentação embutida; `nexo docs show <página>` mostra a página inteira.
+- `nexo docs search <termos>` busca na documentação embutida; `nexo docs show <página>` mostra a página, e `nexo docs show <página>#<seção>` só a seção (a página grande sem seção devolve o índice das partes).
 - Páginas úteis: `inicio-rapido`, `autenticacao`, `limites-e-erros`, `exemplos-prontos`, `mudancas-da-api`.

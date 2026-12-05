@@ -52,6 +52,8 @@ export type NexoMeeting = {
     readonly hasTranscript: boolean;
     /** Se o áudio está no lake */
     readonly hasAudio: boolean;
+    /** Se o vídeo da chamada gravado pelo assistente está no lake (câmeras e tela compartilhada), para baixar em MP4 */
+    readonly hasVideo: boolean;
     /** Link do Google Doc da transcrição, na gravação nativa do Meet. */
     readonly transcriptDocumentUrl: string | null;
     /** Link do vídeo da gravação, na gravação nativa do Meet. */
@@ -415,6 +417,13 @@ export interface ConnectorContext {
      */
     readonly drive: DriveFiles;
     /**
+     * Read-only queries on the manifest's BigQuery warehouse (manifest bigquery: the project and the secret that holds the Google
+     * service account's JSON key). The gateway signs the token and calls BigQuery (never the code); only one SELECT per call, with
+     * named parameters (@name) and a ceiling of bytes billed, followed page by page until the rows or the gateway's cap end.
+     * tables and schema read the structure, to write the query against what the account can read.
+     */
+    readonly bigquery: BigQueryWarehouse;
+    /**
      * Read-only queries on a database inside the customer's network (SQL Server, Oracle, Firebird), through the local agent the
      * manifest's agents names for it. The agent runs the query there with the read-only user of the manifest's secrets; only one
      * SELECT per call, and the agent's own list on that machine decides what it reaches.
@@ -426,6 +435,14 @@ export interface ConnectorContext {
     secret(name: string): string;
     readonly state: ConnectorState;
     log(message: string, data?: JsonValue): void;
+    /**
+     * Tells the Nexo something happened in the other system, for an automation of the company to react to ("a new order arrived in
+     * Omie"). `eventKey` is one of the manifest's `events`, and `recordType` is the type that event declares; `recordId` is the id of
+     * the Nexo record the event is about (`ctx.nexo` finds or creates it), and `data` is what the automation may read (up to 16 KB).
+     * The connection only brings and keeps; what to do is the automation's. The event is kept when the slice ends well (done or
+     * continue), once per run, slice and position; a rehearsal and a failed slice keep none.
+     */
+    emit(eventKey: string, event: EmitEvent): void;
     /** True once the slice is close to its end: save the cursor in state and return { done: false } to go on in the next slice. */
     shouldYield(): boolean;
     /** live applies writes; dry_run records them as planned. External reads are real in both. */
@@ -436,6 +453,28 @@ export interface ConnectorContext {
      * manifest's operations, a NexoInitialLoadInput on the initial load an admin started, or null for a scheduled or manual run.
      */
     readonly input: JsonValue | null;
+}
+/** The Nexo records an emitted event can be about. */
+export type EmitRecordType = 'company' | 'contact' | 'deal' | 'lead' | 'ticket';
+export declare const EMIT_RECORD_TYPES: readonly EmitRecordType[];
+/** The most events a slice may emit, and the biggest `data` of one, serialized. */
+export declare const EMIT_MAX_EVENTS: number;
+export declare const EMIT_MAX_DATA_BYTES: number;
+export interface EmitEvent {
+    readonly recordType: EmitRecordType;
+    readonly recordId: string;
+    readonly data?: {
+        readonly [key: string]: JsonValue;
+    };
+}
+/** What a slice emitted, as the runner hands it to the core. */
+export interface EmittedEvent {
+    readonly key: string;
+    readonly recordType: EmitRecordType;
+    readonly recordId: string;
+    readonly data: {
+        readonly [key: string]: JsonValue;
+    };
 }
 /** A Nexo event that can start a run: a record created or changed, or a deal that went into a won stage. */
 export type NexoEventName = 'company.created' | 'company.updated' | 'contact.created' | 'contact.updated' | 'deal.created' | 'deal.updated' | 'deal.won' | 'lead.created' | 'lead.updated' | 'ticket.created' | 'ticket.updated';
@@ -757,6 +796,56 @@ export interface LocalDatabases {
     /** Runs one read-only query on a database of the manifest's agents; real in rehearsals too, as every read. */
     query(query: SqlQuery): Promise<SqlResult>;
 }
+/**
+ * A parameter of a BigQuery query, by the name in the SQL (@name). Strings, integers, floats, booleans and Dates (as TIMESTAMP) are
+ * typed by themselves; for an exact decimal, a date without time or bytes, say the type: { type: 'NUMERIC', value: '1234.50' },
+ * { type: 'DATE', value: '2026-10-31' }, { type: 'BYTES', value: base64 }.
+ */
+export type BigQueryParam = string | number | boolean | null | Date | {
+    readonly type: 'STRING' | 'INT64' | 'FLOAT64' | 'NUMERIC' | 'BIGNUMERIC' | 'BOOL' | 'DATE' | 'DATETIME' | 'TIME' | 'TIMESTAMP' | 'BYTES';
+    readonly value: string;
+};
+export interface BigQueryQuery {
+    /** One SELECT (or WITH ... SELECT) in GoogleSQL, nothing that changes anything. Name tables as `dataset.table`, in backticks. */
+    readonly sql: string;
+    /** The values of the @name placeholders, by name without the @. */
+    readonly params?: Readonly<Record<string, BigQueryParam>>;
+    /** Bill at most this many bytes: BigQuery refuses a query that would read more, before it runs. The gateway caps it. */
+    readonly maxBytes?: number;
+}
+export interface BigQueryColumn {
+    readonly name: string;
+    /** BigQuery's type: STRING, INTEGER, FLOAT, NUMERIC, BOOLEAN, TIMESTAMP, DATE, RECORD... */
+    readonly type: string;
+    /** NULLABLE, REQUIRED or REPEATED. */
+    readonly mode: string;
+}
+/** A row by column name: integers and floats as numbers (an integer past 2^53 as its exact text), decimals as exact text, timestamps as ISO. */
+export type BigQueryRow = {
+    readonly [column: string]: JsonValue;
+};
+export interface BigQueryResult {
+    readonly columns: readonly BigQueryColumn[];
+    readonly rows: readonly BigQueryRow[];
+    readonly rowCount: number;
+    /** True when the query had more rows than the gateway keeps for one call: narrow the query or page it in the SQL itself. */
+    readonly truncated: boolean;
+    /** Bytes the query read. */
+    readonly bytesProcessed: number;
+}
+export interface BigQueryTable {
+    readonly name: string;
+    /** TABLE, VIEW, EXTERNAL... */
+    readonly type: string;
+}
+export interface BigQueryWarehouse {
+    /** Runs one read-only query; real in rehearsals too, as every read. */
+    query(query: BigQueryQuery): Promise<BigQueryResult>;
+    /** The tables and views of a dataset that the service account can list. */
+    tables(dataset: string): Promise<readonly BigQueryTable[]>;
+    /** The columns of a table, by "dataset.table". */
+    schema(table: string): Promise<readonly BigQueryColumn[]>;
+}
 
 
 /**
@@ -858,12 +947,34 @@ export interface NexoRecordInput {
      * `ownerId` and `routing`, the default routing picks the owner. `values.ownerId` (the id `users.findByEmail` returns) opens it with that owner.
      */
     readonly routing?: 'none';
+    /**
+     * Only on a new `deal`, `contact` or `company`: the records it is linked to when it is created. In the Nexo CRM, the links
+     * land in the same write so undoing the run takes the record and its links. With `sendToCrm: true` in an external CRM, each
+     * target may be an existing mirror record or the request id of a pending `sendToCrm` creation (e.g. a contact created earlier
+     * in the same run): the queue waits for the pending target to be created before sending the record with its associations,
+     * and refuses the record citing the target if that target is refused or canceled. Needs `association` in the manifest's `writes`.
+     */
+    readonly associations?: readonly NexoAssociationInput[];
+    /**
+     * In a company with an external CRM (and the Automations with external records key enabled), queues creating the record in
+     * the connected CRM asynchronously and returns the creation request id right away (default `false`). Needs `ref` so retries
+     * never duplicate the record. For `deal`, requires an active `values.ownerId`; pipeline and stage follow the record or the
+     * default analyzed open stage. Can be combined with `associations`, including ids of still-pending creation requests. In a
+     * company with the Nexo CRM, has no effect. Undoing the run cancels pending requests and does not delete records already
+     * created in the external CRM.
+     */
+    readonly sendToCrm?: boolean;
+}
+/** A record a new one is linked to when it is created. */
+export interface NexoAssociationInput {
+    readonly object: 'contact' | 'company' | 'deal';
+    readonly id: string;
 }
 export interface NexoRecordRef {
     readonly system: string;
     readonly externalId: string;
 }
-export interface NexoRecordUpdate extends NexoRecordInput {
+export interface NexoRecordUpdate extends Omit<NexoRecordInput, 'associations' | 'sendToCrm'> {
     readonly id: string;
     /** Brings an archived record back in the same write. */
     readonly restore?: boolean;
@@ -890,12 +1001,112 @@ export interface NexoTimelineEvent {
         readonly id: string;
     }[];
 }
+/** The value of a field of a record of an object the company created from the connection: text, number, boolean, a list of options or null. */
+export type NexoObjectValue = string | number | boolean | readonly string[] | null;
+/** One record of an object the connection keeps: the id it has in the other system and its fields, by the names the manifest's `objects` declare. */
+export interface NexoObjectRecord {
+    readonly externalId: string;
+    readonly fields: Readonly<Record<string, NexoObjectValue>>;
+}
+/** What became of a record `upsert` wrote: its id, whether it was born now, and whether it was tied to the company (or contact) by the manifest's `linkBy`. */
+export interface NexoUpsertOutcome {
+    readonly id: string;
+    readonly created: boolean;
+    /** False when the key the `linkBy` names matched no company or contact: the record is written, and shows in "Registros que não entraram inteiros". */
+    readonly linked: boolean;
+}
 /** A record of a write the core refused: it went to the run's quarantine, the others of the call were written. */
 export interface NexoRefusal {
     /** Its position in the records of the call. */
     readonly index: number;
     readonly code: string;
     readonly reason: string;
+}
+/** A file of another system, by the url it is served from: the Nexo downloads it, from a host the manifest declares. */
+export interface NexoMedia {
+    /** The file's id in the other system. */
+    readonly externalId: string;
+    readonly kind: 'image' | 'audio' | 'video' | 'document';
+    readonly mimeType?: string;
+    readonly fileName?: string;
+    readonly sizeBytes?: number;
+    readonly url: string;
+}
+/** One turn of a meeting transcript the connector already has, in the order it was said. */
+export interface NexoMeetingSegment {
+    /** Who spoke, as the other system names them (a name, or "Speaker 1"). */
+    readonly speaker?: string;
+    readonly text: string;
+    /** Milliseconds from the start of the meeting. Without it the turn follows the one before. */
+    readonly startMs?: number;
+    readonly endMs?: number;
+}
+/** A transcript that is ready: a `txt` or `vtt` file's content, or the turns as `segments`. */
+export type NexoMeetingTranscript = {
+    readonly format: 'txt' | 'vtt';
+    readonly text: string;
+} | {
+    readonly format: 'segments';
+    readonly segments: readonly NexoMeetingSegment[];
+};
+export interface NexoMeetingParticipant {
+    readonly name: string;
+    readonly email?: string;
+    /** `internal` is a colleague of the company's side; anyone else is the client's. */
+    readonly side?: 'internal' | 'external';
+}
+/**
+ * Whether everyone in the meeting agreed to be recorded. A meeting without `confirmed: true` is not recorded: it waits in the
+ * run's quarantine (only its title and date, never its content) until the connector sends it again with the consent.
+ */
+export interface NexoMeetingConsent {
+    readonly confirmed: boolean;
+    /** When the consent was given, as an ISO instant; without it, the moment of the write. */
+    readonly at?: string;
+    /** Where the consent comes from ("aviso do bot ao entrar", "termo do contrato"), kept for whoever audits it. */
+    readonly basis?: string;
+}
+export interface NexoMeetingInput {
+    /** The other system (`tldv`): with `externalId` it makes the meeting unique, so the same one again is never recorded twice. */
+    readonly system: string;
+    readonly externalId: string;
+    readonly title?: string;
+    /** ISO 8601 instant the meeting started. */
+    readonly startedAt: string;
+    /** The e-mail of the person of the company the meeting is recorded for: it appears in the Nexo as theirs. */
+    readonly organizer: string;
+    /** The deal the meeting is about, when the other system knows it. */
+    readonly dealId?: string;
+    readonly participants?: readonly NexoMeetingParticipant[];
+    readonly consent: NexoMeetingConsent;
+    /** A transcript that is ready. Give this or `recording`; with both, the transcript is the one used and the recording is not downloaded. */
+    readonly transcript?: NexoMeetingTranscript;
+    /**
+     * The recording, by url (audio or video): the host must be in the manifest's `hosts`, the audio is taken out and the video discarded.
+     * A secret goes in its `headers` as a marker (`Authorization: Bearer {{secret:NAME}}`), sent to the first host only.
+     */
+    readonly recording?: NexoMedia;
+}
+/** What happened to one meeting of the call. */
+export interface NexoMeetingOutcome {
+    /** Its position in the meetings of the call. */
+    readonly index: number;
+    readonly externalId: string;
+    /**
+     * `queued` was handed to the Nexo's worker, which downloads the recording, records the meeting and may still skip it (see
+     * `reason` below, which only the run's log shows then); `skipped` was left out for `reason`; `quarantined` waits for consent.
+     */
+    readonly status: 'queued' | 'skipped' | 'quarantined';
+    /** Why a meeting was skipped or quarantined now: `consent_missing`, `host_not_allowed`, `unknown_deal`, `too_large`, `already_queued` (the same meeting still waits or runs in the worker). */
+    readonly reason?: string;
+}
+/** What `meetings.record` did: a rehearsal (`planned`) queues nothing and answers what it would do. */
+export interface NexoMeetingsResult {
+    readonly planned: boolean;
+    readonly queued: number;
+    readonly skipped: number;
+    readonly quarantined: number;
+    readonly outcomes: NexoMeetingOutcome[];
 }
 /**
  * A record as the connector reads it: its native fields by their manifest names and its custom properties by key. A script a rule
@@ -989,6 +1200,116 @@ export interface NexoPersonInput {
     readonly name: string;
 }
 /**
+ * The channels `conversations.record` takes: chat and WhatsApp go to the chats, `email` and `call` to the company's e-mails and calls
+ * (the same ones the CRM's own are); meetings have their own call.
+ */
+export type NexoConversationChannel = 'whatsapp' | 'chat' | 'instagram' | 'sms' | 'email' | 'call';
+/** One turn of a call's transcript, with who spoke told by the other system: `internal` is the company's side. */
+export interface NexoCallTurn {
+    readonly side: 'internal' | 'external';
+    readonly speaker?: string;
+    /** Seconds from the start of the call; without it the turns keep the order they come in. */
+    readonly startSeconds?: number;
+    readonly text: string;
+}
+/** Who wrote a message: an attendant by e-mail (an unknown e-mail is added as a read-only person), or an automation. */
+export interface NexoConversationAuthor {
+    readonly email?: string;
+    readonly name?: string;
+    /** A bot or a flow of the other system wrote it, not a person. */
+    readonly automated?: boolean;
+}
+/**
+ * A file of a message, by the url the other system serves it from. The Nexo downloads it itself, from its gateway, only when the url's
+ * host is in the manifest `hosts`; any other url stays a reference and shows as unavailable media. A url that needs the connector's key
+ * carries it as a marker (`{{secret:NAME}}` in the url or in a header value): the Nexo swaps in the value when it downloads, and the
+ * code never sees it. A url that already expired when the Nexo downloads it (401, 403, 404, 410) shows as expired media, and the Nexo does
+ * not retry it: send a url that lives long enough, or record the message again with a fresh one after it was refused. In an e-mail or a
+ * call the worker downloads it (the host must be in `hosts`; the secret goes in `headers` as `{{secret:NAME}}`, as in a message) and keeps it with the engagement; the audio of a call is its recording, read like any other,
+ * with the same rules and caps.
+ */
+export interface NexoMedia {
+    /** The file's id in the other system. */
+    readonly externalId: string;
+    readonly kind: 'image' | 'audio' | 'video' | 'document';
+    readonly mimeType?: string;
+    readonly fileName?: string;
+    readonly sizeBytes?: number;
+    readonly url: string;
+    /**
+     * Headers the download needs (up to 5), such as `Authorization: Bearer {{secret:API_KEY}}`; secret markers allowed. One policy for every
+     * file (message, e-mail, call, meeting recording): only https on a host of `hosts`, up to 3 redirects and only to another host of `hosts`,
+     * and a header with a secret goes to the first host alone.
+     */
+    readonly headers?: Readonly<Record<string, string>>;
+}
+export interface NexoConversationMessage {
+    /** The message's id in the other system: the same (system, id) again never duplicates it. */
+    readonly externalId: string;
+    /** `inbound` is the customer writing, `outbound` the attendant (or an automation). */
+    readonly direction: 'inbound' | 'outbound';
+    readonly author?: NexoConversationAuthor;
+    /** ISO 8601 instant. */
+    readonly sentAt: string;
+    /** What the message is: `text` (the default) or the kind of the file it carries; with `attachments` it follows the first one. */
+    readonly kind?: 'text' | 'image' | 'audio' | 'video' | 'document';
+    /** Files of the message (up to 10): kept by url, not downloaded yet. */
+    readonly attachments?: readonly NexoMedia[];
+    /** The text. Without it (a status change that does not bring the text) the call only moves the status of a message already recorded. */
+    readonly text?: string | null;
+    /** What the other system calls the delivery state (sent, delivered, read, failed...); a repeated message that changes only this updates the status. */
+    readonly status?: string;
+    /** `call` only: how long the call lasted. A call with no duration is not read. */
+    readonly durationSeconds?: number;
+    /** `call` only: the transcript the other system already made; the Nexo reads it as it is and spends no speech to text. A recording goes in `attachments` (audio) instead. */
+    readonly transcript?: readonly NexoCallTurn[];
+}
+export interface NexoConversationContact {
+    readonly phone?: string;
+    readonly email?: string;
+    readonly name?: string;
+    /** The contact's id in the other system: what identifies a chat that has no phone. */
+    readonly externalId?: string;
+}
+export interface NexoConversationInput {
+    /** The other system (`konversia`): with the channel and the account it makes one connection in the Nexo. */
+    readonly system: string;
+    readonly channel: NexoConversationChannel;
+    /** The conversation's id in the other system. */
+    readonly externalId: string;
+    /** The number or account the conversation runs on (`5511999990000`, the page, the site): each appears apart in the Nexo. */
+    readonly account: string;
+    readonly contact: NexoConversationContact;
+    /** The e-mail of the attendant the conversation is with. */
+    readonly assignee?: string;
+    /** open, closed...: only kept, the Nexo closes its session by its own rule. */
+    readonly status?: string;
+    /** `email` only: the subject of the thread. */
+    readonly subject?: string;
+    /** Records of the Nexo the other system ties the conversation to; kept with the messages, not yet linked. */
+    readonly links?: readonly {
+        readonly objectType: 'deal' | 'company' | 'contact';
+        readonly id: string;
+    }[];
+    /** The messages to record; none is fine (a conversation that only changed status). */
+    readonly messages: readonly NexoConversationMessage[];
+}
+/** What `conversations.record` did, counting messages: new ones written, repeated ones, statuses moved. A refused conversation could not be placed. */
+export interface NexoConversationsResult {
+    readonly planned: boolean;
+    readonly recorded: number;
+    readonly duplicates: number;
+    readonly statusChanged: number;
+    /** Only in a backfill: the chats, e-mails and calls kept without being read by the AI, as the company's daily cap of reads was spent. They are read on the days after, newest first, under the same cap. */
+    readonly unread: number;
+    readonly refused: NexoRefusal[];
+}
+/** `live` (the default) is the flow of today; `backfill` is history sent in bulk: the chat sessions it closes and the e-mails and calls are read newest first, up to a daily cap per company, and the rest are kept unread, then read on the days after under the same cap. */
+export type NexoConversationsMode = 'live' | 'backfill';
+export interface NexoConversationsOptions {
+    readonly mode?: NexoConversationsMode;
+}
+/**
  * The Nexo, through the core write: every write of a run is one change, undone at once. It never deletes. A rehearsal finds
  * for real and plans the writes without applying them, answering ids that exist only in the rehearsal. An empty list (no
  * values to find, no records, no refs) is answered without a call.
@@ -1027,6 +1348,19 @@ export interface NexoApi {
     /** The refused ones of the call, by position; the others were written. */
     updateMany(object: NexoObject, records: readonly NexoRecordUpdate[]): Promise<NexoRefusal[]>;
     link(object: NexoObject, system: string, refs: readonly NexoRef[]): Promise<void>;
+    /**
+     * Writes a record of an object the company keeps from this connection (an object the manifest declares in `objects`, as
+     * "pedidos"), by the id it has in the other system: the same `externalId` again updates the record instead of duplicating it. The
+     * fields are the ones the manifest's `objects[].fields` name; a field left out keeps its value. When the manifest's `linkBy` says
+     * `{ "company": "cnpj" }`, the record is tied to the company whose CNPJ is in its `cnpj` field (`{ "contact": "email" }` ties it
+     * to the contact by e-mail); with no match the record is written all the same, unlinked, and shows in "Registros que não
+     * entraram inteiros" with the reason. Null when the core refused the record (a value of the wrong type, a title left empty): it
+     * waits in the run's quarantine. The object itself is created by the person's yes in "O que falta para ligar", never by the
+     * code; the write is bound by the person's reach as a contact's write is, and undoing the run takes back what it wrote.
+     */
+    upsert(object: string, externalId: string, fields: Readonly<Record<string, NexoObjectValue>>): Promise<NexoUpsertOutcome | null>;
+    /** Up to 100 records in one call, in order; the outcomes come back in the same order, null for a refused one. */
+    upsertMany(object: string, records: readonly NexoObjectRecord[]): Promise<(NexoUpsertOutcome | null)[]>;
     readonly timeline: {
         /** The same (system, externalId) again updates the event instead of duplicating it. */
         upsert(event: NexoTimelineEvent): Promise<{
@@ -1049,6 +1383,35 @@ export interface NexoApi {
          * manifest. A rehearsal adds nobody and answers ids that exist only in the rehearsal. Undoing the run removes nobody.
          */
         ensure(people: readonly NexoPersonInput[]): Promise<Record<string, NexoUser | null>>;
+    };
+    readonly conversations: {
+        /**
+         * Records a conversation of another system with its messages, text only, as the Nexo's own: sessions, triage and the AI's
+         * reading come with it. Whatsapp, chat, instagram and sms go through the WhatsApp pipeline (one connection per system,
+         * channel and account); a repeated message (same system and `externalId`) is not written twice and only moves its status.
+         * An unknown attendant e-mail is added as a read-only person, with no seat. A conversation without a phone or a contact
+         * `externalId` is refused. Needs `"conversations": ["record"]` in the manifest. A rehearsal records nothing. Undoing the
+         * run deletes the messages it recorded and the files it kept; erasing a contact by the LGPD does too.
+         */
+        record(conversation: NexoConversationInput, options?: NexoConversationsOptions): Promise<NexoConversationsResult>;
+        /** Up to 50 conversations in one call, each with up to 500 messages. */
+        recordMany(conversations: readonly NexoConversationInput[], options?: NexoConversationsOptions): Promise<NexoConversationsResult>;
+    };
+    readonly meetings: {
+        /**
+         * Hands a meeting of another system to the Nexo, which records it through the same pipeline as a meeting sent by hand: a
+         * ready transcript is read as it is, a recording (`recording`, by url) is downloaded by the Nexo's worker, its audio taken
+         * out and transcribed, and the video discarded. The call only validates and queues: it answers `queued`, and what the worker
+         * decides later (a duplicate of the same `system` and `externalId`, an organizer the company does not have or who may not see
+         * visits, the company's daily cap of meetings from Connect, the AI budget, a file it cannot read) shows in the run's log, not
+         * in the answer. It needs the consent of the meeting (`consent.confirmed`): without it the meeting goes to the run's
+         * quarantine, with its title and date only. It is skipped now for a host not in the manifest, a deal that does not exist or
+         * a transcript that is too large. Needs `meeting` in the manifest's `writes`, with the fields the code sends. A rehearsal
+         * queues nothing.
+         */
+        record(meeting: NexoMeetingInput): Promise<NexoMeetingsResult>;
+        /** Up to 10 meetings in one call, each one handled alone: one skipped or quarantined does not stop the others. */
+        recordMany(meetings: readonly NexoMeetingInput[]): Promise<NexoMeetingsResult>;
     };
     readonly people: {
         /**
@@ -1093,6 +1456,17 @@ export type NexoCall = {
 } & NexoPersonKeys) | {
     readonly op: 'ensureUsers';
     readonly people: readonly NexoPersonInput[];
+} | {
+    readonly op: 'conversations';
+    readonly conversations: readonly NexoConversationInput[];
+    readonly mode?: NexoConversationsMode;
+} | {
+    readonly op: 'meetings';
+    readonly meetings: readonly NexoMeetingInput[];
+} | {
+    readonly op: 'upsert';
+    readonly object: string;
+    readonly records: readonly NexoObjectRecord[];
 };
 export type NexoLookupCall = {
     readonly kind: 'field';
@@ -1149,6 +1523,16 @@ export type NexoReply = {
     /** How many people the call added to the list, or would add in a rehearsal. */
     readonly created: number;
     readonly users: Record<string, NexoUser | null>;
+} | ({
+    readonly op: 'conversations';
+} & NexoConversationsResult) | ({
+    readonly op: 'meetings';
+} & NexoMeetingsResult) | {
+    readonly op: 'upsert';
+    readonly planned: boolean;
+    /** Each record of the call, in order: what became of it, null for a refused one. */
+    readonly records: (NexoUpsertOutcome | null)[];
+    readonly refused: NexoRefusal[];
 };
 export {};
 

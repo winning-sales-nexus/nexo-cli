@@ -9,6 +9,14 @@ metadata:
 
 Uma automação é um **documento** JSON (`automation.json`): `schema` (sempre `1`), `name`, `nodes` (os passos, cada um com uma `key`) e `edges` (as ligações). Pede um token com `automations:read` e `automations:write`, de um administrador ou líder de vendas. Por enquanto esses escopos só existem no token pessoal: use `nexo login --token` ou `NEXO_TOKEN`.
 
+## Antes de montar: a regra do módulo
+
+Antes de propor o documento, leia a regra do Nexo do que a automação toca e monte do jeito que o produto funciona.
+
+- Com o MCP do Nexo: `skill_load` com o nome `regras` dá o índice, `regras/<documento>` dá as seções de um documento e `regras/<documento>/<n>` a seção inteira.
+- Pela CLI: `nexo docs search "<assunto>" --online` acha a regra e a seção, e `nexo docs show <página>#<seção>` lê só a seção que a busca apontou (a página grande sem seção devolve o índice das partes).
+- Costumam valer aqui: `mensagens` (o envio sozinho, o rascunho que espera o sim, quem pediu para parar), `notificacoes` (o aviso de uma automação e a execução travada), `reunioes` (os gatilhos de reunião), `whatsapp` (o Agente SDR e a Fila), `kit-inicial` (as automações que nascem com os modelos) e `conta-e-acesso` (o rodízio de leads).
+
 ## Os passos
 
 | `type`      | O que é                                                                                                                       |
@@ -19,7 +27,7 @@ Uma automação é um **documento** JSON (`automation.json`): `schema` (sempre `
 | `action`    | Faz uma coisa, com um `kind` do catálogo; `onFailure` é `stop` ou `continue`.                                                 |
 | `end`       | Fecha um caminho com `outcome`: `done`, `skipped` ou `stopped_by_rule`.                                                       |
 
-Regras do mapa: todo passo é alcançável a partir do gatilho e todo caminho termina num `end`; só a condição tem mais de uma saída (a ligação leva a chave do ramo em `branch`); nenhum passo se repete. Campo vazio nunca casa uma comparação (só `is_empty`). Valor de opção é o **valor**, não o nome.
+Regras do mapa: todo passo é alcançável a partir do gatilho, o gatilho leva a ao menos um passo e o caminho que acaba sem `end` conclui a execução como concluída (fim implícito); só a condição tem mais de uma saída (a ligação leva a chave do ramo em `branch`); nenhum passo se repete. Campo vazio nunca casa uma comparação (só `is_empty`). Valor de opção é o **valor**, não o nome.
 
 ## Gatilhos genéricos: entidades, origem e a janela de 24 h
 
