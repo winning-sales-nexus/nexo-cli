@@ -35,6 +35,9 @@ async function syncDocs(): Promise<number> {
     if (pages.length < MINIMUM_PAGES) {
         throw new Error(`only ${String(pages.length)} pages in ${SITE_FULL}; the format probably changed`);
     }
+    if (!pages.some((page: DocPage) => page.slug === 'regras-de-negocio')) {
+        process.stderr.write(`warning: ${SITE_FULL} has no business rules yet; \`nexo docs\` will point to --online for them\n`);
+    }
     const bundle: DocBundle = { source: SITE_FULL, fetchedAt: new Date().toISOString(), pages };
     save('docs/pages.json', `${JSON.stringify(bundle)}\n`);
     return pages.length;
