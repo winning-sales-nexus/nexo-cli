@@ -183,7 +183,7 @@
                         "maxLength": 40
                       },
                       "signed": {
-                        "description": "What is signed: body (the default) or timestamp.body, the timestamp of timestampHeader, a dot and the body",
+                        "description": "What is signed: body (the default) or timestamp.body, the moment of the call (from timestampHeader or from signatureParts), a dot and the body",
                         "type": "string",
                         "enum": [
                           "body",
@@ -194,6 +194,26 @@
                         "description": "Header with the moment of the call, in seconds since 1970; only with timestamp.body, where it is required",
                         "type": "string",
                         "pattern": "^[A-Za-z0-9-]{1,100}$"
+                      },
+                      "signatureParts": {
+                        "description": "The header carries the moment and the signature as named parts separated by commas (t=1700000000,v1=abc, as Stripe does); only with timestamp.body, instead of timestampHeader and prefix",
+                        "type": "object",
+                        "properties": {
+                          "timestamp": {
+                            "description": "Name of the part that carries the moment of the call, such as t",
+                            "type": "string",
+                            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,31}$"
+                          },
+                          "signature": {
+                            "description": "Name of the part that carries the signature, such as v1",
+                            "type": "string",
+                            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,31}$"
+                          }
+                        },
+                        "required": [
+                          "timestamp",
+                          "signature"
+                        ]
                       },
                       "toleranceSeconds": {
                         "description": "How old the moment of the call may be, in seconds (300 by default); only with timestamp.body",
@@ -388,6 +408,31 @@
         "folders"
       ]
     },
+    "bigquery": {
+      "description": "Tables of a BigQuery warehouse, read with ctx.bigquery through a Google service account whose JSON key is the manifest's secret",
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "description": "The Google Cloud project whose BigQuery the queries run in (and are billed to)",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{4,28}[a-z0-9]$"
+        },
+        "location": {
+          "description": "Where the data sits (US, EU, southamerica-east1...); leave out when the project has one default",
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9-]{1,31}$"
+        },
+        "secret": {
+          "description": "Name, in secrets, of the secret that holds the service account's JSON key; the person pastes it in the connector screen and the code never sees it",
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{0,63}$"
+        }
+      },
+      "required": [
+        "projectId",
+        "secret"
+      ]
+    },
     "secrets": {
       "description": "Secrets the code reads with ctx.secret(name): a person fills the value in, it never sits in the code",
       "type": "array",
@@ -446,7 +491,7 @@
     "writes": {
       "description": "Nexo objects and fields the connector writes",
       "type": "array",
-      "maxItems": 7,
+      "maxItems": 9,
       "items": {
         "type": "object",
         "properties": {
@@ -460,19 +505,21 @@
               "lead",
               "ticket",
               "product",
-              "externalEvent"
+              "externalEvent",
+              "association",
+              "meeting"
             ]
           },
           "fields": {
-            "description": "Fields the connector may write",
+            "description": "Fields the connector may write; none for association",
             "type": "array",
-            "minItems": 1,
             "maxItems": 200,
             "items": {
               "description": "Native field (camelCase) or custom property as property:<key>",
               "type": "string",
               "pattern": "^(?:[a-z][a-zA-Z0-9]{0,63}|property:\\w{1,100})$"
-            }
+            },
+            "default": []
           },
           "controlledFields": {
             "description": "Fields the other system owns: the Nexo shows where they come from and warns before a manual edit",
@@ -487,14 +534,50 @@
           }
         },
         "required": [
-          "object",
-          "fields"
+          "object"
         ]
       }
     },
     "externalWrites": {
       "description": "Whether the connector writes into the other system",
       "type": "boolean"
+    },
+    "events": {
+      "description": "What the connector tells the Nexo happened in the other system, with ctx.emit(key, { recordType, recordId, data }): an automation of the company starts on it (\"Quando chega um pedido novo no Omie\"). The connection brings and keeps; the automation decides what to do",
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "description": "The name the code gives ctx.emit(key, ...) and the automation picks",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_.]{0,59}$"
+          },
+          "label": {
+            "description": "What happened, in Portuguese, as the automation shows it: \"Quando chega um pedido novo\"",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "recordType": {
+            "description": "The Nexo record the event is about: the automation runs on it",
+            "type": "string",
+            "enum": [
+              "company",
+              "contact",
+              "deal",
+              "lead",
+              "ticket"
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "recordType"
+        ]
+      }
     },
     "users": {
       "description": "What the connector does with the company people besides finding them: ensure adds a missing e-mail as a person only on the list (viewer seat, read-only profile, no login, no e-mail) with ctx.nexo.users.ensure",
@@ -504,6 +587,121 @@
         "type": "string",
         "enum": [
           "ensure"
+        ]
+      }
+    },
+    "conversations": {
+      "description": "What the connector does with the conversations of the other system: record writes them (chat, WhatsApp, text only) as the Nexo own, with ctx.nexo.conversations.record",
+      "type": "array",
+      "maxItems": 1,
+      "items": {
+        "type": "string",
+        "enum": [
+          "record"
+        ]
+      }
+    },
+    "objects": {
+      "description": "Objects the company keeps from this connection (\"Pedidos\" of the Omie), written with ctx.nexo.upsert(key, externalId, fields): each has key, singular, plural, fields (name, label, type text, number, money, date, datetime, bool, option or options) and linkBy, which ties a record to the company by its CNPJ ({ \"company\": \"cnpj\" }) or to the contact by e-mail; the object is only created when the person says yes in \"O que falta para ligar\"",
+      "type": "array",
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "singular": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "plural": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "fields": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*$",
+                  "maxLength": 100
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "from": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "text",
+                    "number",
+                    "money",
+                    "date",
+                    "datetime",
+                    "bool",
+                    "option",
+                    "options"
+                  ]
+                },
+                "options": {
+                  "type": "array",
+                  "maxItems": 200,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  }
+                }
+              },
+              "required": [
+                "name",
+                "label",
+                "type"
+              ]
+            }
+          },
+          "title": {
+            "type": "string"
+          },
+          "linkBy": {
+            "type": "object",
+            "properties": {
+              "company": {
+                "type": "string",
+                "enum": [
+                  "cnpj",
+                  "domain"
+                ]
+              },
+              "contact": {
+                "type": "string",
+                "enum": [
+                  "email"
+                ]
+              }
+            }
+          }
+        },
+        "required": [
+          "key",
+          "singular",
+          "plural",
+          "fields"
         ]
       }
     },

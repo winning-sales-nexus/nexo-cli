@@ -9,6 +9,14 @@ metadata:
 
 Um painel tem abas, seções e relatórios (gráficos). **Nenhum número sai de você**: você escreve a especificação, o servidor confere contra o catálogo da empresa e roda a consulta. A leitura pede `context:read`; mudar pede `dashboards:write`. Tudo fica em `/v1/crm/dashboards`.
 
+## Antes de montar: a regra do módulo
+
+Antes de propor o painel, leia a regra do Nexo do que ele mostra e monte do jeito que o produto funciona.
+
+- Com o MCP do Nexo: `skill_load` com o nome `regras` dá o índice, `regras/<documento>` dá as seções de um documento e `regras/<documento>/<n>` a seção inteira.
+- Pela CLI: `nexo docs search "<assunto>" --online` acha a regra e a seção, e `nexo docs show <página>#<seção>` lê só a seção que a busca apontou (a página grande sem seção devolve o índice das partes).
+- Costumam valer aqui: `paineis` (quem vê e monta, limites, versões, alertas e link público), `indicadores` (como cada número é contado: funil, conversão, ciclo, forecast) e `analises` (a leitura escrita pela IA, que não é um relatório do painel).
+
 ## O fluxo, pela CLI
 
 1. **Catálogo primeiro.** `nexo dashboards catalog --text <termo>` (e `--source <fonte>`). Use só fontes, campos e medidas que o catálogo devolve; o campo de uma fonte ligada é `ligacao.campo` (`owner.name`, `deal.pipelineId`). Se a medida pedida não existe, diga "não há a medida X" e não invente.

@@ -1,0 +1,159 @@
+<SYSTEM>This is the full developer documentation for Nexo · Documentação</SYSTEM>
+
+# Referência do manifesto
+
+> Cada campo do manifesto.
+
+O campo hosts lista os hosts aprovados.
+
+# Regras de negócio
+
+> O que cada documento cobre, e para que servem as regras. Comece aqui.
+
+Como o Nexo se comporta, escrito para quem usa o produto — não para quem o mantém.
+
+Cada arquivo desta pasta cobre um módulo e responde uma pergunta só: **o que o produto faz, e sob quais condições.** Sem nome de tabela, sem nome de tela, sem detalhe de implementação.
+
+| [Conta e acesso](/regras/conta-e-acesso/)        | Empresa, cadastro, entrar, perfis padrão, equipe vinda do CRM, inativação, configurações, preferências, plano e cobrança        |
+| [WhatsApp](/regras/whatsapp/)        | Conectar a conta, o que o Nexo guarda e quando a conexão cai        |
+
+
+## Para que serve
+
+[Seção intitulada “Para que serve”](#para-que-serve)
+
+Estes textos são públicos: a central de ajuda parte deles, e a IA de quem usa o Nexo (pelo MCP ou pela CLI) os lê para montar automações, scripts e painéis do jeito que o produto funciona.
+
+Onde ler: em `/pt-BR/docs/regras/<arquivo>.md` (pt-BR) e `/docs/regras/<arquivo>.md` (inglês), no `llms-full.txt`, e pelo MCP nos servidores Nexo, Nexo Admin e Nexo Connect, com `skill_load`: `regras` devolve o índice, `regras/<arquivo>` os títulos daquele arquivo e `regras/<arquivo>/<n>` a seção inteira.
+
+Por isso valem duas regras:
+
+* **Descreva o comportamento, não a construção.** “A conexão é conferida a cada seis horas” serve. “O comando espalha um job por conexão” não serve.
+* **Regra e código mudam juntos.** Uma regra documentada que o produto não cumpre vira promessa quebrada na frente do cliente — pior do que regra nenhuma.
+
+# Forecast
+
+> A declaração do vendedor, quando é pedida e cobrada, o que vai para o CRM conectado, o que o gestor vê e as Regras do Nexo
+
+Como o vendedor declara o forecast de um negócio, quando o Nexo pede e cobra a declaração, o que vai para o CRM conectado e o que a empresa pode ajustar nas Regras do Nexo.
+
+## O que é a declaração
+
+[Seção intitulada “O que é a declaração”](#o-que-é-a-declaração)
+
+Para cada negócio, o vendedor diz três coisas:
+
+* **Compromisso**, uma de três categorias:
+
+  * **Commit**: vai fechar na data. O vendedor responde por este número.
+  * **Upside**: pode fechar na data, mas depende de algo que ainda não aconteceu.
+  * **Pipeline**: está vivo, mas ainda não dá para prometer a data.
+
+* **Negócio pausado** (“Pausado / Em espera”, veja [Negócios](/regras/negocios/)) sai do commit enquanto durar a pausa: o que estava em commit conta como upside, e volta a commit quando o negócio é retomado. A categoria declarada não é apagada.
+
+* **Fecha em**: a data prevista de fechamento, de hoje em diante. No Commit, a data tem de ser deste mês: commit é “vai fechar este mês”.
+
+* **Por quê** (opcional): até 280 caracteres.
+
+O Nexo guarda quem declarou e quando, e mantém as declarações anteriores do negócio.
+
+## Quando o Nexo pede
+
+[Seção intitulada “Quando o Nexo pede”](#quando-o-nexo-pede)
+
+* A declaração é pedida **nas etapas finais do funil**: as que o funil traduz como Proposta, Negociação ou Fechamento (basta uma das fases da etapa ser dessas). Funil sem nenhuma etapa aberta assim pede na **última etapa aberta**. Quem passa a ser pedido por esta regra começa a contar no dia em que ela entrou (01/12/2026), não na ativação. O administrador pode escolher outra etapa por funil nas Regras do Nexo; a partir dela, todas as etapas abertas seguintes pedem.
+* Antes da etapa escolhida, a declaração não é oferecida.
+* Um negócio está **declarado** quando tem compromisso e uma data de hoje em diante. A categoria pode ter sido marcada no próprio CRM conectado.
+* Quando a data declarada passa e o negócio continua aberto, o Nexo **pede de novo** a partir do dia seguinte.
+
+## Como o Nexo cobra
+
+[Seção intitulada “Como o Nexo cobra”](#como-o-nexo-cobra)
+
+O pedido pode ser dispensado — o Nexo não bloqueia nada. Em troca, ele sobe de degrau conforme os dias passam sem declaração (contados desde que o negócio chegou à etapa que pede):
+
+| Dias sem declarar | O que acontece        |
+| ----------------- | -------------------- |
+| No mesmo dia      | Vira uma tarefa no Meu dia do vendedor: “Declarar o forecast de …” |
+| A partir de 2     | O negócio aparece no e-mail diário do vendedor        |
+| A partir de 5     | Fica marcado como atrasado na lista do gestor e vira pauta do 1:1  |
+
+Os dias de cada degrau são os padrões (tarefa no mesmo dia, e-mail a partir de 2 dias, atrasado a partir de 5 dias) e podem ser ajustados pela empresa. Quando o vendedor declara, a tarefa sai do Meu dia.
+
+
+# Notificações
+
+> O que avisa quem, quando um aviso se atualiza ou some, lida e não lida, e por quanto tempo fica
+
+Cada pessoa tem as próprias notificações. Ninguém vê as de outra pessoa, e o que aparece depende do perfil: quem tem o perfil Admin é avisado do que só ele resolve, quem enxerga o Time inteiro (Time: Todos, como o Líder) é avisado do que é da liderança, e o vendedor só do que é dele. Para os três perfis padrão e o Somente leitura, nada mudou em relação ao papel. Um perfil criado pela empresa recebe pelo que tem: Time: Todos abre os avisos da liderança, e só o perfil Admin abre os da conta.
+
+Quem veio do CRM e ainda não foi escolhido por um administrador não recebe nada: nenhum aviso, nenhum e-mail, de nenhum módulo ([Conta e acesso](/regras/conta-e-acesso/#equipe)). Nas tabelas abaixo, “quem recebe” vale só para quem tem acesso.
+
+**Quem tem assento de visualizador não recebe e-mail do Nexo**, seja qual for o papel (administrador e líder incluídos): onde esta página diz “por e-mail”, a pessoa com esse assento só tem o aviso no sino, que continua valendo. Ficam de fora dessa regra apenas o código para entrar e o primeiro “Você tem acesso ao Nexo”, de quem um administrador acabou de escolher. Para o alerta com consequência (por exemplo, o CRM que parou de aceitar o acesso), a empresa precisa de ao menos um administrador com assento pagante para receber o e-mail.
+
+## O que sai por e-mail
+
+[Seção intitulada “O que sai por e-mail”](#o-que-sai-por-e-mail)
+
+O e-mail fica para o muito grave: o Nexo parou de ler ou de agir, e só aquela pessoa resolve. O resto fica no sino (e no push, quando o tipo toca o celular).
+
+* **Sempre enviados, sem como desligar**: o CRM que parou de aceitar o acesso, o problema de integração que trava o Nexo, a agenda ou a gravação nativa que parou, o seu WhatsApp que caiu e a franquia de IA que acabou. A preferência de e-mail antiga não vale para eles. Também sai sempre, por sino, push e e-mail, o aviso ao vendedor da IA de atendimento (`attendance_agent.seller_notice`): reunião marcada, ou conversa passada com o lead criado. Não tem interruptor e não some ao desligar a categoria Meus negócios.
+* **Só para quem liga**: a lista do dia. Começa desligada, e ligar ou desligar não muda o sino nem o push.
+* **Mantidos porque alguém pediu aquele envio**: análise com envio por e-mail, alerta de painel com e-mail escolhido por quem criou, passo de automação e andamento da negociação. A escolha guardada pela pessoa continua valendo.
+* **Que não mudam**: código para entrar, acesso (o primeiro “Você tem acesso ao Nexo” e a entrada na conta de revisão das lojas, para o time da Winning), cobrança e os avisos de WhatsApp (pedido para conectar, pedido de entrada em grupo, selo azul e modelo recategorizado).
+* **Todo o resto não tem e-mail.**
+
+O uso repetido de uma sessão antiga encerra as sessões daquela linha e fica no log, sem e-mail ([Conta e acesso](/regras/conta-e-acesso/)). Onde esta página diz “por e-mail”, vale o que está acima.
+
+## Alerta sobre negócio só nasce de dado recente
+
+[Seção intitulada “Alerta sobre negócio só nasce de dado recente”](#alerta-sobre-negócio-só-nasce-de-dado-recente)
+
+* **Algo aconteceu** (cliente respondeu, call para fechar, campos para aprovar): o fato tem de ter até 14 dias.
+* **Nada aconteceu** (commit esfriando): o negócio tem de ter uma conversa real com o cliente nos últimos 30 dias.
+* Vale a data real do fato, nunca a da importação. Nota do CRM não conta como conversa.
+* Reunião que vai acontecer não tem idade: o aviso de 10 minutos antes e o do Assistente esperando não são cortados.
+* **Lista do dia**: o aviso do dia é a lista do Hoje lida na hora, o mesmo número do menu. Se nada sobrar, o aviso do dia não sai.
+
+O item continua no Hoje e nas listas: só o alerta muda.
+
+## Carência de entrada de uma empresa nova
+
+[Seção intitulada “Carência de entrada de uma empresa nova”](#carência-de-entrada-de-uma-empresa-nova)
+
+Uma empresa nova entra sem um sino cheio de alarme sobre dado que acabou de chegar:
+
+* **Quanto dura**: até a primeira carga inicial do CRM terminar e, no mínimo, 2 dias úteis desde a primeira conexão, contados no fuso da empresa (quem conecta na segunda fica em carência até o fim da quarta). Uma carga que termina com falha também encerra a espera, para a empresa não ficar calada para sempre.
+* **O que não nasce**: meta, forecast, “Quem precisa de você”, alertas de negócio, lista do dia, relatório do mês, pendências de Configurações e os avisos sobre pessoas (quem não entrou, quem veio ou foi desativado no CRM). Nem no sino, nem por e-mail, nem no push.
+* **O que passa**: o operacional (CRM recusou o acesso, problema de integração, agenda, franquia de IA, automação parada, Assistente esperando) e o que alguém pediu (documento, relatório, alerta de painel, passo de automação, pedido de WhatsApp, lead novo).
+* **Nada é guardado**: ao fim da carência não sai nada atrasado. A primeira avaliação depois dela só enxerga o que for novo pelas regras normais, e a primeira foto de “Quem precisa de você” serve de base, sem avisar.
+* **Empresa que já existia não muda**: a regra olha a primeira carga da empresa, conexões antigas incluídas, e não a conexão mais nova. Reconectar o CRM não põe ninguém em carência. Empresa que nunca conectou um CRM também não fica.
+
+## O que avisa quem
+
+[Seção intitulada “O que avisa quem”](#o-que-avisa-quem)
+
+Quem tem acesso e ainda não entrou não vira aviso: aparece em Equipe (“nunca entrou”) e em Pendências.
+
+| Aviso        | Quem recebe        | Quando some        |
+| -------------------- | -------------------- | -------------------- |
+| Campos aguardando revisão antes de subir para o CRM        | Cada pessoa, só os dos negócios dela, inclusive administradores e líderes        | Quando não houver mais nada pendente para a pessoa        |
+| O cliente respondeu e espera resposta: entrou uma pendência nova no seu dia (`task.new`)        | O vendedor dono do negócio        | Quando o vendedor responde o cliente ou marca Feito no Hoje        |
+| Uma reunião sua começa em 10 minutos (`meeting.today`)        | O vendedor dono da reunião        | Quando a reunião começa, é cancelada ou muda de hora        |
+| Uma call sua terminou e tem passos para fechar: o próximo passo, os compromissos que esperam o sim e os campos que esperam para subir ao CRM conectado (`meeting.closure`, no sino, uma vez por call)        | O dono do negócio da call; quem conduziu a call, quando o dono não tem acesso ao Nexo        | Quando a call fecha, por qualquer caminho        |
+
+### Quando saem
+
+[Seção intitulada “Quando saem”](#quando-saem)
+
+Os avisos do líder saem em dois momentos: às 7h no fuso da empresa (a varredura do dia, que também lê os desvios de alinhamento) e a cada recomputação dos indicadores, que acontece cada vez que o Nexo põe em dia a cópia do CRM e pelo menos uma vez por hora (só os números, sem os desvios). Nunca saem por causa de uma visita à tela — abrir o painel não gera nem atualiza nenhum aviso.
+
+Enquanto o problema continua de pé, o aviso é um só, no sino, sem e-mail: o número dentro dele é atualizado a cada varredura. Se o número volta ao limite e torna a sair, o aviso reaparece no sino.
+
+## Lida e não lida
+
+[Seção intitulada “Lida e não lida”](#lida-e-não-lida)
+
+Abrir um aviso marca aquele aviso como lido. “Marcar todas como lidas” marca todos os da pessoa. O número no ícone é o de avisos não lidos.
+
+

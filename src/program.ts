@@ -143,7 +143,7 @@ function addDocsCommands(program: Command, context: CliContext): void {
             await docsList(context, command.optsWithGlobals());
         });
     docs.command('search')
-        .description('Busca nas páginas')
+        .description('Busca nas páginas, inclusive nas regras de negócio, e aponta a seção: página#seção, para o docs show')
         .argument('<termos...>', 'palavras a buscar')
         .option('--online', 'lê a versão do ar, não a embutida')
         .option('-n, --limit <n>', 'quantos resultados', '8')
@@ -151,8 +151,10 @@ function addDocsCommands(program: Command, context: CliContext): void {
             await docsSearch(context, terms.join(' '), command.optsWithGlobals());
         });
     docs.command('show')
-        .description('Mostra uma página inteira, em Markdown')
-        .argument('<página>', 'nome da página (de docs list) ou parte do título')
+        .description(
+            'Mostra uma página em Markdown, ou só uma seção com página#seção (ex.: notificacoes#lida-e-nao-lida). Página ou seção grande demais para uma resposta vem com o índice das partes'
+        )
+        .argument('<página>', 'nome da página (de docs list) ou parte do título; com #seção, só aquela seção (o nome ou parte do título)')
         .option('--online', 'lê a versão do ar, não a embutida')
         .action(async (name: string, _options: DocsOptions, command: Command) => {
             await docsShow(context, name, command.optsWithGlobals());

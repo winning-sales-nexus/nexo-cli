@@ -1,8 +1,11 @@
 import { normalized } from './pages.js';
 import type { DocPage } from './pages.js';
+import { bodyLines, sectionsOf } from './sections.js';
+import type { DocSection } from './sections.js';
 
 export interface SearchHit {
     readonly page: DocPage;
+    readonly section: DocSection | null;
     readonly score: number;
     readonly snippet: string;
 }
@@ -41,9 +44,31 @@ function scoreOf(page: DocPage, terms: readonly string[]): number {
     return score;
 }
 
-function snippetOf(page: DocPage, terms: readonly string[]): string {
+function sectionScore(lines: readonly string[], section: DocSection, terms: readonly string[]): number {
+    const title: string = normalized(section.title);
+    const own: string = normalized(lines.slice(section.line + 1, section.ownEnd).join('\n'));
+    return terms.reduce((total: number, term: string) => total + (title.includes(term) ? 10 : 0) + occurrences(own, term), 0);
+}
+
+function bestSection(page: DocPage, terms: readonly string[]): DocSection | null {
+    const lines: readonly string[] = bodyLines(page);
+    let best: DocSection | null = null;
+    let bestScore: number = 0;
+    for (const section of sectionsOf(page)) {
+        const score: number = sectionScore(lines, section, terms);
+        if (score > bestScore) {
+            best = section;
+            bestScore = score;
+        }
+    }
+    return best;
+}
+
+function snippetOf(page: DocPage, section: DocSection | null, terms: readonly string[]): string {
     const first: string = terms[0] ?? '';
-    const line: string = page.body.split('\n').find((candidate: string) => normalized(candidate).includes(first)) ?? page.description;
+    const lines: readonly string[] = bodyLines(page);
+    const scope: readonly string[] = section === null ? lines : lines.slice(section.line + 1, section.ownEnd);
+    const line: string = scope.find((candidate: string) => normalized(candidate).includes(first)) ?? section?.title ?? page.description;
     const clean: string = line.replace(/\s+/g, ' ').trim();
     return clean.length > SNIPPET_LENGTH ? `${clean.slice(0, SNIPPET_LENGTH - 1)}…` : clean;
 }
@@ -54,11 +79,14 @@ export function searchPages(pages: readonly DocPage[], query: string, limit: num
         return [];
     }
     return pages
-        .map((page: DocPage) => ({ page, score: scoreOf(page, terms), snippet: '' }))
-        .filter((hit: SearchHit) => hit.score > 0)
-        .sort((left: SearchHit, right: SearchHit) => right.score - left.score)
+        .map((page: DocPage) => ({ page, score: scoreOf(page, terms) }))
+        .filter((hit: { readonly score: number }) => hit.score > 0)
+        .sort((left: { readonly score: number }, right: { readonly score: number }) => right.score - left.score)
         .slice(0, limit)
-        .map((hit: SearchHit) => ({ ...hit, snippet: snippetOf(hit.page, terms) }));
+        .map(({ page, score }: { readonly page: DocPage; readonly score: number }) => {
+            const section: DocSection | null = bestSection(page, terms);
+            return { page, section, score, snippet: snippetOf(page, section, terms) };
+        });
 }
 
 export function pageNamed(pages: readonly DocPage[], name: string): DocPage | null {
