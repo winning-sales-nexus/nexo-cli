@@ -58,11 +58,14 @@ nexo logout                      # remove o perfil desta máquina
 ```sh
 nexo docs search escopo connectors:hosts
 nexo docs show referencia-do-manifesto
+nexo docs search "forecast" --online
+nexo docs show notificacoes#lida-e-nao-lida --online
 nexo skills install
 nexo mcp setup --claude
 ```
 
 - `nexo docs` lê a documentação do [site](https://docs.nexo.winningsales.com.br), embutida na versão da CLI, sem internet. `--online` lê a versão do ar.
+- As **regras de negócio do Nexo** (como cada módulo se comporta: forecast, notificações, Radar, revisão, conta e acesso…) estão no `nexo docs`, como páginas da seção "Regras do produto"; `nexo docs show regras-de-negocio` traz o índice. A busca aponta a seção certa no formato `página#seção`, e `nexo docs show <página>#<seção>` devolve só aquela seção (o nome da seção, como a busca mostra, ou uma parte única do título). Página ou seção grande demais para uma resposta da sua IA (mais de 28 mil caracteres) vem com o começo e o índice das partes, para pedir uma de cada vez. Use `--online` para a versão mais nova das regras; a versão embutida que ainda não as tem avisa e manda repetir com `--online`.
 - `nexo skills install` grava as skills de produto (API, Connect, painéis) no projeto, para o Claude Code (`.claude/skills`), o Cursor (`.cursor/skills`) e o Codex e outros (`AGENTS.md` com `.nexo/skills`). Sem opção, detecta o que o projeto usa; `--all` grava nos três. Rode de novo depois de atualizar a CLI.
 - Com login, `nexo skills install` também traz as skills da sua empresa, área e time (as mesmas que o copiloto mostra para você), **para a sua pasta** (`~/.claude/skills`, `~/.cursor/skills` ou `~/.codex/skills`) e nunca para o projeto, onde seriam commitadas. Cada skill leva o perfil no nome da pasta (`nexo-<perfil>-<skill>`); quem usa o Cursor junto com o Claude Code recebe cada skill uma vez só, na pasta do Claude Code. A skill em teste vem marcada `em-teste` e só para quem a escreveu. O `install` é incremental: compara a versão de cada skill e só baixa e regrava a que mudou (as que não mudaram só têm a data renovada), e apaga o que saiu do seu alcance; se a rede cai no meio, a pasta fica como estava. `nexo logout` apaga as do perfil. Sem login, ou sem rede, ficam as de produto, e a CLI diz por quê.
 - Com rede, `nexo skills install` e `nexo skills list` comparam o hash das skills de produto que vêm com a CLI com o do `/docs/skills/index.json` e avisam quando estão velhas: atualize a CLI (`npm install -g @winning-sales/nexo@latest`) e rode `nexo skills install` de novo. A skill de produto também orienta a sua IA a pedir esse `install` quando as skills da sua empresa tiverem mais de um dia.
