@@ -80,9 +80,10 @@ function addPlatformCommands(program: Command, context: CliContext): void {
     program
         .command('use')
         .description(
-            'Escolhe a empresa em que a conexão de plataforma age, por id ou por um nome que case com uma só; fica valendo até a troca'
+            'Escolhe a empresa em que a conexão de plataforma age, por id ou por um nome que case com uma só, com o motivo; vale 1 hora ou até a troca'
         )
         .argument('[empresa]', 'id da empresa, ou parte do nome')
+        .option('--reason <texto>', 'motivo da visita, um chamado ou uma descrição curta (obrigatório; num terminal, a CLI pergunta)')
         .option('--none', 'sai da empresa escolhida')
         .action(async (target: string | undefined, _options: UseOptions, command: Command) => {
             await useCompany(context, target, command.optsWithGlobals());

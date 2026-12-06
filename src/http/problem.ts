@@ -68,6 +68,7 @@ const HINT_BY_STATUS: Readonly<Record<number, string>> = {
 
 const HINT_BY_TYPE: Readonly<Record<string, string | null>> = {
     'public_api.platform_company_required': 'Escolha uma empresa: `nexo companies` lista, `nexo use <empresa>` escolhe.',
+    'public_api.platform_company_expired': 'A escolha vale 1 hora: escolha de novo com `nexo use <empresa> --reason "<motivo>"`.',
     'public_api.platform_connection_only': 'Só a conexão de plataforma (login do admin da empresa do Nexo) escolhe empresa.',
     'plans.module_requires_missing': 'Libere antes o módulo exigido, ou rode de novo com --with-required para liberar os dois juntos.',
     'plans.module_has_dependents': 'Tire antes o módulo que depende deste, que vem na mensagem.',

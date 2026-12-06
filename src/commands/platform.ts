@@ -3,13 +3,20 @@ import type { CliContext, GlobalOptions } from '../context.js';
 import { usageError } from '../errors.js';
 import type { paths } from '../generated/openapi.js';
 import type { ApiResponse } from '../http/nexo-client.js';
+import { ask, isInteractive } from '../input/ask.js';
 
 export interface UseOptions extends GlobalOptions {
     readonly none?: boolean;
+    readonly reason?: string;
 }
 
 type Companies = paths['/v1/platform/companies']['get']['responses'][200]['content']['application/json'];
 export type Company = Companies['companies'][number];
+type Chosen = paths['/v1/platform/active-company']['put']['responses'][200]['content']['application/json'];
+
+/** The same bounds the API holds the reason to, as the "Entrar como" of the screen: a ticket or a short description. */
+const REASON_MIN: number = 5;
+const REASON_MAX: number = 500;
 
 const UUID: RegExp = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -87,18 +94,45 @@ async function leaveCompany(context: CliContext, options: UseOptions): Promise<v
     printLine(context, 'Nenhuma empresa escolhida.');
 }
 
+/** The reason of the visit: `--reason`, or asked on a terminal; without either, the choice does not start. */
+async function reasonOf(context: CliContext, options: UseOptions): Promise<string> {
+    const given: string | undefined =
+        options.reason ?? (isInteractive(context) ? await ask(context, 'Motivo (chamado ou descrição curta): ') : undefined);
+    const reason: string = given?.trim() ?? '';
+    if (reason === '') {
+        throw usageError(
+            'Diga o motivo: `nexo use <empresa> --reason "<chamado ou descrição curta>"`.',
+            'O motivo fica na auditoria da plataforma, como no "Entrar como" da tela.'
+        );
+    }
+    if (reason.length < REASON_MIN || reason.length > REASON_MAX) {
+        throw usageError(`O motivo precisa ter de ${String(REASON_MIN)} a ${String(REASON_MAX)} caracteres.`);
+    }
+    return reason;
+}
+
+function deadlineOf(expiresAt: string | undefined): string | null {
+    const at: Date = new Date(expiresAt ?? '');
+    return Number.isNaN(at.getTime()) ? null : at.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+}
+
 async function chooseCompany(context: CliContext, target: string, options: UseOptions): Promise<void> {
     const company: Company = await resolveCompany(context, target, options);
+    const reason: string = await reasonOf(context, options);
     const response: ApiResponse = await clientOf(context, sessionOf(context, options)).request({
         method: 'PUT',
         path: '/v1/platform/active-company',
-        body: { companyId: company.id }
+        body: { companyId: company.id, reason }
     });
     if (options.json === true) {
         printJson(context, response.body);
         return;
     }
     printLine(context, `Empresa ativa: ${company.name} (${company.id})`);
+    const deadline: string | null = deadlineOf((response.body as Partial<Chosen> | null)?.expiresAt);
+    if (deadline !== null) {
+        printLine(context, `Vale até ${deadline} (1 hora). Depois, escolha de novo com \`nexo use\`.`);
+    }
     if (company.suspended) {
         printNotice(context, 'A empresa está suspensa por cobrança: dentro dela, a conexão só lê.');
     }
@@ -108,6 +142,9 @@ export async function useCompany(context: CliContext, target: string | undefined
     const named: boolean = target !== undefined && target.trim() !== '';
     if (options.none === true && named) {
         throw usageError('Use `nexo use --none` sem empresa, ou `nexo use <empresa>`, não os dois.');
+    }
+    if (options.none === true && options.reason !== undefined) {
+        throw usageError('Sair da empresa não pede motivo: use `nexo use --none` sem --reason.');
     }
     if (options.none === true) {
         await leaveCompany(context, options);

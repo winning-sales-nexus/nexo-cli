@@ -412,14 +412,14 @@ Os comandos abaixo são **restritos exclusivamente a operadores autorizados da p
 
 ```sh
 nexo companies [busca]                                 # lista as empresas em que se pode agir
-nexo use <empresa>                                     # escolhe a empresa, por id ou nome único
+nexo use <empresa> --reason "<motivo>"                 # escolhe a empresa, por id ou nome único, por 1 hora
 nexo use --none                                        # sai da empresa escolhida
 nexo features list <empresa>                           # funções da empresa e de onde veio cada uma
 nexo features on <empresa> <função> [--with-required]  # libera uma função só para a empresa
 nexo features off <empresa> <função>                   # tira uma função da empresa
 ```
 
-Ao autenticar com login de plataforma, a sessão não age em nenhuma empresa até a seleção explícita via `nexo use <empresa>` (persistida no servidor até nova troca ou `nexo use --none`, visível em `nexo whoami`). Dentro da empresa escolhida, comandos como `nexo connect` e `nexo api` atuam sob uma conta dedicada e identificada de suporte (**suporte Nexo**). Empresas suspensas por cobrança ficam em modo somente leitura.
+Ao autenticar com login de plataforma, a sessão não age em nenhuma empresa até a seleção explícita via `nexo use <empresa> --reason "<motivo>"` (o motivo é obrigatório e, num terminal, a CLI pergunta se faltar; a escolha fica no servidor por no máximo 1 hora, como o "Entrar como" da tela, ou até nova troca ou `nexo use --none`, e aparece em `nexo whoami`). Passada a hora, a conexão volta a não ter empresa e o próximo comando que precisa de uma avisa que a escolha expirou. Dentro da empresa escolhida, comandos como `nexo connect` e `nexo api` atuam sob uma conta dedicada e identificada de suporte (**suporte Nexo**). Empresas suspensas por cobrança ficam em modo somente leitura.
 
 `nexo features list|on|off` consultam ou ajustam funções de uma empresa (por id ou nome, sem precisar do `use`) sem alterar contrato ou cobrança; a mudança sobrevive a troca de plano. Um módulo que exige outro é recusado indicando o que falta (`--with-required` libera ambos). Alterações exigem o escopo `settings:write`, já incluído no login padrão.
 

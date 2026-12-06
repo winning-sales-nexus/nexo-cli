@@ -13,6 +13,9 @@ const ACOPLAST: string = '0192b2f0-0000-7000-8000-00000000a001';
 const ACME: string = '0192b2f0-0000-7000-8000-00000000a002';
 const ACME_SUL: string = '0192b2f0-0000-7000-8000-00000000a003';
 
+const REASON: string = 'Chamado 42: conferir o funil';
+const EXPIRES_AT: string = '2026-12-06T17:16:23.569Z';
+
 const ALL: readonly unknown[] = [
     { id: ACOPLAST, name: 'Acoplast', suspended: false },
     { id: ACME, name: 'Acme', suspended: false },
@@ -42,7 +45,7 @@ interface Harness {
     readonly err: () => string;
 }
 
-function harness(answer: (call: Call) => Response): Harness {
+function harness(answer: (call: Call) => Response, stdin: CliContext['stdin'] = Readable.from([''])): Harness {
     const calls: Call[] = [];
     const stdout: PassThrough = new PassThrough();
     const stderr: PassThrough = new PassThrough();
@@ -62,7 +65,7 @@ function harness(answer: (call: Call) => Response): Harness {
     const context: CliContext = {
         store: new CredentialsStore(mkdtempSync(join(tmpdir(), 'nexo-platform-'))),
         env: { NEXO_TOKEN: `nexo_pat_${'e'.repeat(38)}` },
-        stdin: Readable.from(['']),
+        stdin,
         stdout,
         stderr,
         fetchFn,
@@ -85,10 +88,10 @@ function platformApi(call: Call): Response {
         return json(200, { companies: found });
     }
     if (call.method === 'PUT') {
-        return json(
-            200,
-            ALL.find((company) => (company as { id: string }).id === (JSON.parse(call.body ?? '{}') as { companyId: string }).companyId)
+        const chosen: unknown = ALL.find(
+            (company) => (company as { id: string }).id === (JSON.parse(call.body ?? '{}') as { companyId: string }).companyId
         );
+        return json(200, { ...(chosen as object), expiresAt: EXPIRES_AT });
     }
     return new Response(null, { status: 204 });
 }
@@ -126,36 +129,37 @@ describe('nexo use', () => {
     it('chooses by id, without searching by name', async () => {
         const h: Harness = harness(platformApi);
 
-        expect(await run(h.context, ['use', ACOPLAST])).toBe(0);
+        expect(await run(h.context, ['use', ACOPLAST, '--reason', REASON])).toBe(0);
 
         expect(h.calls.map((call: Call) => `${call.method} ${call.path}`)).toEqual([
             'GET /v1/platform/companies',
             'PUT /v1/platform/active-company'
         ]);
-        expect(JSON.parse(h.calls[1]?.body ?? '{}')).toEqual({ companyId: ACOPLAST });
+        expect(JSON.parse(h.calls[1]?.body ?? '{}')).toEqual({ companyId: ACOPLAST, reason: REASON });
         expect(h.out()).toContain(`Empresa ativa: Acoplast (${ACOPLAST})`);
+        expect(h.out()).toMatch(/Vale até \d{2}\/\d{2}\/\d{4},? \d{2}:\d{2} \(1 hora\)/);
     });
 
     it('chooses by a name that matches one company', async () => {
         const h: Harness = harness(platformApi);
 
-        expect(await run(h.context, ['use', 'acopl'])).toBe(0);
+        expect(await run(h.context, ['use', 'acopl', '--reason', REASON])).toBe(0);
 
-        expect(JSON.parse(h.calls[1]?.body ?? '{}')).toEqual({ companyId: ACOPLAST });
+        expect(JSON.parse(h.calls[1]?.body ?? '{}')).toEqual({ companyId: ACOPLAST, reason: REASON });
     });
 
     it('prefers the exact name when another name contains it', async () => {
         const h: Harness = harness(platformApi);
 
-        expect(await run(h.context, ['use', 'acme'])).toBe(0);
+        expect(await run(h.context, ['use', 'acme', '--reason', REASON])).toBe(0);
 
-        expect(JSON.parse(h.calls[1]?.body ?? '{}')).toEqual({ companyId: ACME });
+        expect(JSON.parse(h.calls[1]?.body ?? '{}')).toEqual({ companyId: ACME, reason: REASON });
     });
 
     it('lists the options and chooses none when the name is ambiguous', async () => {
         const h: Harness = harness(platformApi);
 
-        expect(await run(h.context, ['use', 'ac'])).toBe(2);
+        expect(await run(h.context, ['use', 'ac', '--reason', REASON])).toBe(2);
 
         expect(h.err()).toContain('casa com 3 empresas');
         expect(h.err()).toContain(`${ACME_SUL}  Acme Sul`);
@@ -164,18 +168,42 @@ describe('nexo use', () => {
 
     it('fails when no company matches, and when nothing is said', async () => {
         const none: Harness = harness(platformApi);
-        expect(await run(none.context, ['use', 'zzz'])).toBe(2);
+        expect(await run(none.context, ['use', 'zzz', '--reason', REASON])).toBe(2);
         expect(none.err()).toContain('Nenhuma empresa casa com "zzz"');
         expect(none.calls.some((call: Call) => call.method === 'PUT')).toBe(false);
 
         const unknownId: Harness = harness(platformApi);
-        expect(await run(unknownId.context, ['use', '0192b2f0-0000-7000-8000-00000000ffff'])).toBe(2);
+        expect(await run(unknownId.context, ['use', '0192b2f0-0000-7000-8000-00000000ffff', '--reason', REASON])).toBe(2);
         expect(unknownId.err()).toContain('Nenhuma empresa com o id');
         expect(unknownId.calls.some((call: Call) => call.method === 'PUT')).toBe(false);
 
         const empty: Harness = harness(platformApi);
         expect(await run(empty.context, ['use'])).toBe(2);
         expect(empty.calls).toHaveLength(0);
+    });
+
+    it('refuses to choose without a reason off a terminal, and a reason out of bounds, calling no PUT', async () => {
+        const missing: Harness = harness(platformApi);
+        expect(await run(missing.context, ['use', ACOPLAST])).toBe(2);
+        expect(missing.err()).toContain('Diga o motivo');
+        expect(missing.err()).toContain('--reason');
+        expect(missing.calls.some((call: Call) => call.method === 'PUT')).toBe(false);
+
+        const short: Harness = harness(platformApi);
+        expect(await run(short.context, ['use', ACOPLAST, '--reason', 'ab'])).toBe(2);
+        expect(short.err()).toContain('de 5 a 500 caracteres');
+        expect(short.calls.some((call: Call) => call.method === 'PUT')).toBe(false);
+    });
+
+    it('asks the reason on a terminal and sends it', async () => {
+        const terminal: Readable & { isTTY?: boolean } = Readable.from([`${REASON}\n`]);
+        terminal.isTTY = true;
+        const h: Harness = harness(platformApi, terminal);
+
+        expect(await run(h.context, ['use', ACOPLAST])).toBe(0);
+
+        expect(h.err()).toContain('Motivo');
+        expect(JSON.parse(h.calls[1]?.body ?? '{}')).toEqual({ companyId: ACOPLAST, reason: REASON });
     });
 
     it('goes back to no company with --none', async () => {
@@ -185,6 +213,24 @@ describe('nexo use', () => {
 
         expect(h.calls).toEqual([{ method: 'DELETE', path: '/v1/platform/active-company', body: null }]);
         expect(h.out()).toContain('Nenhuma empresa escolhida');
+    });
+});
+
+describe('the expired-choice error', () => {
+    it('says the choice lasts one hour and how to choose again', async () => {
+        const h: Harness = harness(() =>
+            json(409, {
+                type: 'public_api.platform_company_expired',
+                title: 'Conflito',
+                status: 409,
+                detail: 'A empresa escolhida nesta conexão de plataforma vale 1 hora e expirou.'
+            })
+        );
+
+        expect(await run(h.context, ['api', 'deals'])).not.toBe(0);
+
+        expect(h.err()).toContain('expirou');
+        expect(h.err()).toContain('`nexo use <empresa> --reason');
     });
 });
 
