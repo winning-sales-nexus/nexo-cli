@@ -26,8 +26,8 @@ const STYLE: string = `
 @media (prefers-color-scheme:dark){:root{--bg:#19191b;--surface:#28282b;--line:#313134;--ink:#eeeef1;--ink-2:#bebfc4;--ink-3:#a2a2a9;--logo:#ffffff;--good:#7fd0bc;--good-soft:#132722;--crit:#ef9497;--crit-soft:#2f1d1e;--code:#202023;--shadow:0 2px 4px rgba(0,0,0,.3),0 20px 44px -12px rgba(0,0,0,.6)}}
 *{box-sizing:border-box}
 html{background:var(--bg)}
-body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px 16px;background:var(--bg);color:var(--ink);font-family:Nunito,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.55;-webkit-font-smoothing:antialiased}
-main{width:100%;max-width:26rem;text-align:center;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:40px 32px 36px;box-shadow:var(--shadow)}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px 16px;background:var(--bg);color:var(--ink);font-family:Switzer,"Helvetica Neue",Arial,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-weight:390;line-height:1.55;-webkit-font-smoothing:antialiased}
+main{width:100%;max-width:26rem;text-align:center;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:40px 32px 36px;box-shadow:var(--shadow)}
 .brand{display:inline-flex;align-items:center;gap:17px;margin:0 0 32px}
 .brand svg{display:block;width:32px;height:32px}
 .brand .name{width:auto;height:20.5px;fill:var(--logo)}
@@ -37,12 +37,12 @@ main{width:100%;max-width:26rem;text-align:center;background:var(--surface);bord
 .badge svg{width:36px;height:36px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
 .success .badge{background:var(--good-soft);color:var(--good)}
 .error .badge{background:var(--crit-soft);color:var(--crit)}
-h1{margin:0 0 8px;font-size:1.75rem;line-height:1.2;font-weight:800;letter-spacing:-.02em;text-wrap:balance}
+h1{margin:0 0 8px;font-size:1.75rem;line-height:1.2;font-weight:520;letter-spacing:-.02em;text-wrap:balance}
 p{margin:0;color:var(--ink-2);font-size:1.0625rem;text-wrap:pretty}
 .hint{margin-top:20px;padding-top:20px;border-top:1px solid var(--line);font-size:.9375rem;color:var(--ink-3)}
 code{padding:2px 8px;border-radius:6px;background:var(--code);border:1px solid var(--line);color:var(--ink);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9em}
 @media (prefers-reduced-motion:no-preference){.badge{animation:pop .45s cubic-bezier(.2,.9,.3,1.2) both}@keyframes pop{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}}
-@media (max-width:420px){main{padding:32px 20px 28px;border-radius:16px}}
+@media (max-width:420px){main{padding:32px 20px 28px;border-radius:12px}}
 `
     .trim()
     .replace(/\n/g, '');
