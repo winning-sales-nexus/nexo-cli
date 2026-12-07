@@ -26,7 +26,7 @@ const STYLE: string = `
 @media (prefers-color-scheme:dark){:root{--bg:#19191b;--surface:#28282b;--line:#313134;--ink:#eeeef1;--ink-2:#bebfc4;--ink-3:#a2a2a9;--logo:#ffffff;--good:#7fd0bc;--good-soft:#132722;--crit:#ef9497;--crit-soft:#2f1d1e;--code:#202023;--shadow:0 2px 4px rgba(0,0,0,.3),0 20px 44px -12px rgba(0,0,0,.6)}}
 *{box-sizing:border-box}
 html{background:var(--bg)}
-body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px 16px;background:var(--bg);color:var(--ink);font-family:Switzer,"Helvetica Neue",Arial,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-weight:390;line-height:1.55;-webkit-font-smoothing:antialiased}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px 16px;background:var(--bg);color:var(--ink);font-family:Switzer,"Helvetica Neue",Arial,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-weight:400;line-height:1.55;-webkit-font-smoothing:antialiased}
 main{width:100%;max-width:26rem;text-align:center;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:40px 32px 36px;box-shadow:var(--shadow)}
 .brand{display:inline-flex;align-items:center;gap:17px;margin:0 0 32px}
 .brand svg{display:block;width:32px;height:32px}
