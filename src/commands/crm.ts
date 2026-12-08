@@ -3,10 +3,10 @@ import type { CliContext, GlobalOptions } from '../context.js';
 import { usageError } from '../errors.js';
 import type { ApiResponse } from '../http/nexo-client.js';
 
-export const PIPELINE_ROLES: readonly string[] = ['pre_sales', 'sales', 'out'];
+export const PIPELINE_ROLES: readonly string[] = ['pre_sales', 'sales', 'post_sales', 'out'];
 const OBJECT_TYPES: readonly string[] = ['deal', 'lead'];
 
-type PipelineRole = 'pre_sales' | 'sales' | 'out';
+type PipelineRole = 'pre_sales' | 'sales' | 'post_sales' | 'out';
 
 export interface CrmPipelinesOptions extends GlobalOptions {
     readonly type?: string;
@@ -23,7 +23,12 @@ interface PipelineRoleView {
     readonly openDeals: number | null;
 }
 
-const ROLE_LABELS: Readonly<Record<PipelineRole, string>> = { pre_sales: 'pré-vendas', sales: 'vendas', out: 'fora' };
+const ROLE_LABELS: Readonly<Record<PipelineRole, string>> = {
+    pre_sales: 'pré-vendas',
+    sales: 'vendas',
+    post_sales: 'pós-venda',
+    out: 'fora'
+};
 
 function describe(pipeline: PipelineRoleView): string {
     const source: string = pipeline.chosenByAdmin
@@ -59,7 +64,7 @@ export async function pipelinesList(context: CliContext, options: CrmPipelinesOp
 
 export async function pipelinesRole(context: CliContext, pipelineId: string, role: string, options: GlobalOptions): Promise<void> {
     if (!PIPELINE_ROLES.includes(role)) {
-        throw usageError(`Papel inválido: ${role}.`, 'Use pre_sales, sales ou out.');
+        throw usageError(`Papel inválido: ${role}.`, 'Use pre_sales, sales, post_sales ou out.');
     }
     const response: ApiResponse = await clientOf(context, sessionOf(context, options)).request({
         method: 'PUT',

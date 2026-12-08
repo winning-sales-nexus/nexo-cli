@@ -71,6 +71,15 @@ describe('nexo crm pipelines', () => {
         expect(h.out()).toContain('papel pré-vendas (fora da análise)');
     });
 
+    it('sets the post-sales role, out of the analysis', async () => {
+        const h: Harness = harness({ ...PIPELINE, name: 'Renovação', role: 'post_sales', isAnalyzed: false, chosenByAdmin: true });
+
+        expect(await run(h.context, ['crm', 'pipelines', 'role', ID, 'post_sales'])).toBe(0);
+
+        expect(JSON.parse(h.calls[0]?.body ?? '{}')).toEqual({ role: 'post_sales' });
+        expect(h.out()).toContain('Funil Renovação: papel pós-venda (fora da análise)');
+    });
+
     it('refuses an unknown role without calling the API', async () => {
         const h: Harness = harness({});
 

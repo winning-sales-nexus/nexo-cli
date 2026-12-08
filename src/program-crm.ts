@@ -20,7 +20,7 @@ export function addCrmCommands(program: Command, context: CliContext): void {
         .command('role')
         .description('Escolhe o papel de um funil; só o de vendas entra na análise (só admin, escopo crm:schema)')
         .argument('<id>', 'id do funil (nexo crm pipelines list)')
-        .argument('<papel>', 'pre_sales, sales ou out')
+        .argument('<papel>', 'pre_sales, sales, post_sales ou out')
         .action(async (pipelineId: string, role: string, _options: GlobalOptions, command: Command) => {
             await pipelinesRole(context, pipelineId, role, command.optsWithGlobals());
         });
