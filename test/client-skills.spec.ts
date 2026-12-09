@@ -12,14 +12,13 @@ import { bundledSkills } from '../src/skills/skill-files.js';
 interface Served {
     readonly name: string;
     readonly level: string;
-    readonly status?: string;
+    readonly status?: string | null;
     readonly version?: string;
     readonly body: string;
 }
 
 const COMPANY_SKILL: Served = { name: 'regra-da-empresa', level: 'company', body: 'Procedimento secreto da empresa.' };
 const TEAM_SKILL: Served = { name: 'time-meu', level: 'team', body: 'Procedimento do time.' };
-const TEST_SKILL: Served = { name: 'time-novo', level: 'team', status: 'tentative', body: 'Ainda em teste.' };
 
 interface Harness {
     readonly context: CliContext;
@@ -78,7 +77,7 @@ function harness(options: { readonly login?: boolean; readonly offline?: boolean
                     skills: state.served.map((skill: Served) => ({
                         name: skill.name,
                         level: skill.level,
-                        status: skill.status ?? 'active',
+                        ...(skill.status === null ? {} : { status: skill.status ?? 'active' }),
                         description: `Quando usar: ${skill.name}`,
                         version: skill.version ?? 'v1'
                     })),
@@ -93,7 +92,7 @@ function harness(options: { readonly login?: boolean; readonly offline?: boolean
                 : respond({
                       name: found.name,
                       level: found.level,
-                      status: found.status ?? 'active',
+                      ...(found.status === null ? {} : { status: found.status ?? 'active' }),
                       description: 'd',
                       version: found.version ?? 'v1',
                       body: found.body
@@ -196,15 +195,32 @@ describe('nexo skills install with a login', () => {
         expect(foldersIn(join(h.home, '.claude/skills'))).toEqual(['nexo-default-regra-da-empresa']);
     });
 
-    it('marks a skill in test in the name of the folder', async () => {
+    it('ignores tentative status when installing or listing skills', async () => {
         const h: Harness = harness();
-        h.served = [TEST_SKILL];
+        h.served = [{ name: 'time-novo', level: 'team', status: 'tentative', body: 'Procedimento ativo.' }];
         mkdirSync(join(h.project, '.claude'));
 
         await run(h.context, ['skills', 'install', '--dir', h.project]);
+        await run(h.context, ['skills', 'list', '--dir', h.project]);
 
-        expect(foldersIn(join(h.home, '.claude/skills'))).toEqual(['nexo-default-em-teste-time-novo']);
-        expect(readFileSync(join(h.home, '.claude/skills/nexo-default-em-teste-time-novo/SKILL.md'), 'utf8')).toContain('em teste');
+        expect(foldersIn(join(h.home, '.claude/skills'))).toEqual(['nexo-default-time-novo']);
+        expect(readFileSync(join(h.home, '.claude/skills/nexo-default-time-novo/SKILL.md'), 'utf8')).not.toContain('em teste');
+        expect(h.out()).toContain('time-novo [time]');
+        expect(h.out()).not.toContain('em teste');
+    });
+
+    it('accepts skills when the API omits status', async () => {
+        const h: Harness = harness();
+        h.served = [{ name: 'sem-status', level: 'company', status: null, body: 'Corpo sem status.' }];
+        mkdirSync(join(h.project, '.claude'));
+
+        expect(await run(h.context, ['skills', 'install', '--dir', h.project])).toBe(0);
+        expect(await run(h.context, ['skills', 'list', '--dir', h.project])).toBe(0);
+        expect(await run(h.context, ['skills', 'show', 'sem-status'])).toBe(0);
+
+        expect(foldersIn(join(h.home, '.claude/skills'))).toEqual(['nexo-default-sem-status']);
+        expect(h.out()).toContain('sem-status [empresa]');
+        expect(h.out()).toContain('Corpo sem status.');
     });
 });
 

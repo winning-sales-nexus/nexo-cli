@@ -72,23 +72,6 @@ const ITEM: Record<string, unknown> = {
 };
 
 describe('nexo knowledge', () => {
-    it('moves many items to a theme in one call', async () => {
-        const h: Harness = harness({ 'POST /v1/knowledge/items/move': { body: { themeId: THEME, moved: 2, items: [] } } });
-
-        const code: number = await run(h.context, ['knowledge', 'items', 'move', '--theme', THEME, ID, ID2]);
-
-        expect(code).toBe(0);
-        expect(h.calls[0]?.body).toEqual({ itemIds: [ID, ID2], themeId: THEME });
-        expect(h.out()).toContain('2 item(ns)');
-    });
-
-    it('refuses a move without a theme before calling the API', async () => {
-        const h: Harness = harness({});
-
-        expect(await run(h.context, ['knowledge', 'items', 'move', ID])).not.toBe(0);
-        expect(h.calls).toEqual([]);
-    });
-
     it('edits type and theme and refuses an unknown type or an empty edit', async () => {
         const h: Harness = harness({ [`PATCH /v1/knowledge/items/${ID}`]: { body: ITEM } });
 
@@ -115,36 +98,6 @@ describe('nexo knowledge', () => {
 
         expect(await run(h.context, ['knowledge', 'items', 'list', '--type', 'rule'])).toBe(0);
         expect(h.out()).toContain('Nexo: licença e contrato');
-    });
-
-    it('lists, creates, renames and removes themes', async () => {
-        const theme: Record<string, unknown> = { id: THEME, name: 'Preços', itemCount: 3, materialCount: 1, webSourceCount: 0 };
-        const h: Harness = harness({
-            'GET /v1/knowledge/themes': { body: { data: [theme] } },
-            'POST /v1/knowledge/themes': { status: 201, body: theme },
-            [`PATCH /v1/knowledge/themes/${THEME}`]: { body: theme },
-            [`DELETE /v1/knowledge/themes/${THEME}`]: { status: 204, body: null }
-        });
-
-        expect(await run(h.context, ['knowledge', 'themes', 'list'])).toBe(0);
-        expect(h.out()).toContain('3 itens');
-        expect(await run(h.context, ['knowledge', 'themes', 'create', 'Preços'])).toBe(0);
-        expect(h.calls[1]?.body).toEqual({ name: 'Preços' });
-        expect(await run(h.context, ['knowledge', 'themes', 'rename', THEME, 'Preços'])).toBe(0);
-        expect(await run(h.context, ['knowledge', 'themes', 'remove', THEME, '--yes'])).toBe(0);
-        expect(h.calls.map((call: Call) => call.method)).toEqual(['GET', 'POST', 'PATCH', 'DELETE']);
-    });
-
-    it('shows the API refusal of a theme with content', async () => {
-        const h: Harness = harness({
-            [`DELETE /v1/knowledge/themes/${THEME}`]: {
-                status: 409,
-                body: { title: 'O tema ainda tem conteúdo', code: 'knowledge.theme_not_empty' }
-            }
-        });
-
-        expect(await run(h.context, ['knowledge', 'themes', 'remove', THEME, '--yes'])).not.toBe(0);
-        expect(h.err()).toContain('O tema ainda tem conteúdo');
     });
 
     it('sends the rule fields on create and edit, with nulls for what is not given', async () => {
@@ -306,12 +259,24 @@ describe('nexo knowledge', () => {
         expect(h.out()).toContain('Troca desfeita');
     });
 
-    it('no longer has resolve or --needs-you, and does not remove without the yes', async () => {
+    it('no longer has resolve, --needs-you, themes or items move, and does not remove without the yes', async () => {
         const h: Harness = harness({});
 
         expect(await run(h.context, ['knowledge', 'items', 'resolve', ID, '--action', 'use'])).not.toBe(0);
         expect(await run(h.context, ['knowledge', 'items', 'list', '--needs-you'])).not.toBe(0);
+        expect(await run(h.context, ['knowledge', 'items', 'move', '--theme', THEME, ID])).not.toBe(0);
+        expect(await run(h.context, ['knowledge', 'themes', 'list'])).not.toBe(0);
+        expect(await run(h.context, ['knowledge', 'themes', 'create', 'Preços'])).not.toBe(0);
+        expect(await run(h.context, ['knowledge', 'themes', 'rename', THEME, 'Preços'])).not.toBe(0);
+        expect(await run(h.context, ['knowledge', 'themes', 'remove', THEME, '--yes'])).not.toBe(0);
         await run(h.context, ['knowledge', 'items', 'remove', ID]);
         expect(h.calls).toEqual([]);
+
+        const help: Harness = harness({});
+        await run(help.context, ['knowledge', '--help']);
+        await run(help.context, ['knowledge', 'items', '--help']);
+        await run(help.context, ['knowledge', 'items', 'edit', '--help']);
+        expect(help.out()).not.toContain('themes');
+        expect(help.out()).not.toMatch(/\bmove\b/);
     });
 });

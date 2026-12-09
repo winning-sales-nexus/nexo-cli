@@ -12,6 +12,7 @@ interface Served {
     readonly kind: string;
     readonly title: string;
     readonly level: string;
+    readonly status?: string | null;
     readonly body: string;
     readonly hidden?: boolean;
 }
@@ -83,7 +84,7 @@ function harness(login: boolean = true): Harness {
         kind: item.kind,
         title: item.title,
         level: item.level,
-        status: 'active',
+        ...(item.status === null ? {} : { status: item.status ?? 'active' }),
         description: `Quando usar: ${item.title}`,
         version: 'v1'
     });
@@ -98,10 +99,10 @@ function harness(login: boolean = true): Harness {
             const sent: Served[] = state.served.filter((item: Served) => item.hidden !== true && (!OLD_API || item.kind === 'skill'));
             return Promise.resolve(respond({ skills: sent.map(viewOf), reachVersion: 'r' }));
         }
-        const found: Served | undefined = state.served.find((item: Served) => path === `/v1/skills/${item.name}`);
+        const found: Served | undefined = state.served.find((item: Served) => path === `/v1/skills/${encodeURIComponent(item.name)}`);
         return Promise.resolve(
             found === undefined
-                ? respond({ title: 'Skill não encontrada', status: 404 }, 404)
+                ? respond({ title: 'Skill não encontrada', detail: 'CORPO_INDEVIDO_404', status: 404 }, 404)
                 : respond({ ...viewOf(found), body: found.body })
         );
     };
@@ -181,10 +182,64 @@ describe('nexo skills show with units of context', () => {
     it('answers that a unit out of reach does not exist, as the API does', async () => {
         const h: Harness = harness();
 
-        expect(await run(h.context, ['skills', 'show', 'u-alheia'])).not.toBe(0);
+        expect(await run(h.context, ['skills', 'show', 'u-alheia'])).toBe(5);
 
         expect(h.err()).toContain('Não achei');
         expect(h.out()).toBe('');
+    });
+
+    it('returns a clean not-found error with no body when showing a lente: id that answers 404', async () => {
+        const h: Harness = harness();
+
+        expect(await run(h.context, ['skills', 'show', 'lente:qualificacao'])).toBe(5);
+        expect(h.out()).toBe('');
+        expect(h.err()).toContain('Não achei a skill ou a unidade de contexto lente:qualificacao.');
+        expect(h.err()).not.toContain('CORPO_INDEVIDO_404');
+
+        const json: Harness = harness();
+        expect(await run(json.context, ['skills', 'show', 'lente:qualificacao', '--json'])).toBe(5);
+        expect(json.out()).toBe('');
+        expect(json.err()).toContain('Não achei a skill ou a unidade de contexto lente:qualificacao.');
+        expect(json.err()).not.toContain('CORPO_INDEVIDO_404');
+    });
+
+    it('returns a clean not-found error with no body even when an indexed entry answers 404 on fetch', async () => {
+        const h: Harness = harness();
+        const blocked: CliContext = {
+            ...h.context,
+            fetchFn: (input: string, init: RequestInit) => {
+                const path: string = new URL(input).pathname;
+                if (path === '/v1/skills/lente%3Aqualificacao') {
+                    return Promise.resolve(respond({ title: 'Não encontrada', detail: 'CORPO_WINNING', status: 404 }, 404));
+                }
+                return h.context.fetchFn(input, init);
+            }
+        };
+        h.served = [...h.served, { name: 'lente:qualificacao', kind: 'contexto', title: 'Lente', level: 'product', body: 'CORPO_WINNING' }];
+
+        expect(await run(blocked, ['skills', 'show', 'lente:qualificacao'])).toBe(5);
+        expect(h.out()).toBe('');
+        expect(h.err()).toContain('Não achei a skill ou a unidade de contexto lente:qualificacao.');
+        expect(h.err()).not.toContain('CORPO_WINNING');
+    });
+
+    it('keeps exit code 2 when the skills index was not reached (logged out, 401, 500 or network error)', async () => {
+        const loggedOut: Harness = harness(false);
+        expect(await run(loggedOut.context, ['skills', 'show', 'lente:qualificacao'])).toBe(2);
+        expect(loggedOut.out()).toBe('');
+        expect(loggedOut.err()).toContain('Sem login');
+
+        for (const reply of [
+            () => Promise.resolve(respond({ title: 'Credencial inválida', status: 401 }, 401)),
+            () => Promise.resolve(respond({ title: 'Erro interno', status: 500 }, 500)),
+            () => Promise.reject(new Error('sem rede'))
+        ]) {
+            const h: Harness = harness();
+            const failed: CliContext = { ...h.context, fetchFn: () => reply() };
+            expect(await run(failed, ['skills', 'show', 'lente:qualificacao'])).toBe(2);
+            expect(h.out()).toBe('');
+            expect(h.err()).toContain('Não consegui ler as skills da empresa');
+        }
     });
 });
 
@@ -318,5 +373,31 @@ describe('nexo skills with the includeContext parameter and the notes of the rev
         novel.served = [{ name: 'u-novo', kind: 'base', title: 'Novo', level: 'galaxy', body: 'CORPO NOVO' }];
         expect(await run(novel.context, ['skills', 'show', 'u-novo'])).toBe(0);
         expect(novel.out()).toContain('CORPO NOVO');
+    });
+
+    it('ignores tentative status on context units in list and index, and accepts entries without status', async () => {
+        const h: Harness = harness();
+        mkdirSync(join(h.project, '.claude'));
+        h.served = [
+            { ...SKILL, status: null },
+            { ...UNIT, status: 'tentative' },
+            { ...NOTE, status: null }
+        ];
+
+        expect(await run(h.context, ['skills', 'install', '--dir', h.project])).toBe(0);
+        expect(await run(h.context, ['skills', 'list', '--dir', h.project])).toBe(0);
+
+        const index: string = readFileSync(join(h.home, '.claude/skills/nexo-default-indice-do-cerebro/SKILL.md'), 'utf8');
+        expect(index).toContain('`u-123` (preferencia, empresa): Tom de voz.');
+        expect(index).toContain('`u-999` (nota_do_caso, registro): Caso Acme.');
+        expect(index).not.toContain('em teste');
+        expect(h.out()).toContain('u-123 [contexto: preferencia, empresa] Tom de voz');
+        expect(h.out()).not.toContain('em teste');
+
+        const json: Harness = harness();
+        json.served = [{ ...UNIT, status: 'tentative' }];
+        expect(await run(json.context, ['skills', 'list', '--json', '--dir', json.project])).toBe(0);
+        const rows: { name: string; level: string }[] = parsed(json.out());
+        expect(rows.find((row) => row.name === 'u-123')?.level).toBe('empresa');
     });
 });
