@@ -71,6 +71,42 @@ describe('nexo crm pipelines', () => {
         expect(h.out()).toContain('papel pré-vendas (fora da análise)');
     });
 
+    it('sets the post-sales role and sends it to the API', async () => {
+        const h: Harness = harness({ ...PIPELINE, name: 'Renovação', role: 'post_sales', isAnalyzed: false, chosenByAdmin: true });
+
+        expect(await run(h.context, ['crm', 'pipelines', 'role', ID, 'post_sales'])).toBe(0);
+
+        expect(h.calls[0]).toMatchObject({ method: 'PUT', path: `/v1/crm/pipelines/${ID}/role` });
+        expect(JSON.parse(h.calls[0]?.body ?? '{}')).toEqual({ role: 'post_sales' });
+        expect(h.out()).toContain('Funil Renovação: papel pós-venda (fora da análise)');
+    });
+
+    it('lists a post-sales pipeline and a suggestion of post-sales with their label', async () => {
+        const postSales: Record<string, unknown> = { ...PIPELINE, name: 'Sucesso do cliente', role: 'post_sales', suggestedRole: 'sales' };
+        const suggested: Record<string, unknown> = { ...PIPELINE, name: 'Funil SDR', role: 'sales', suggestedRole: 'post_sales' };
+        const h: Harness = harness([postSales, suggested]);
+
+        expect(await run(h.context, ['crm', 'pipelines', 'list'])).toBe(0);
+
+        const lines: string[] = h.out().trim().split('\n');
+        expect(lines[0]).toMatch(/deal\s+pós-venda\s+Sucesso do cliente/);
+        expect(lines[0]).toContain('sugestão do Nexo: vendas');
+        expect(lines[1]).toContain('sugestão do Nexo: pós-venda');
+    });
+
+    it('does not break on a role the CLI does not know yet', async () => {
+        const future: Record<string, unknown> = { ...PIPELINE, name: 'Novo funil', role: 'papel_novo', suggestedRole: 'outro_papel' };
+        const listing: Harness = harness([future]);
+        const changing: Harness = harness(future);
+
+        expect(await run(listing.context, ['crm', 'pipelines', 'list'])).toBe(0);
+        expect(await run(changing.context, ['crm', 'pipelines', 'role', ID, 'sales'])).toBe(0);
+
+        expect(listing.out()).toContain('papel_novo');
+        expect(listing.out()).toContain('sugestão do Nexo: outro_papel');
+        expect(changing.out()).toContain('Funil Novo funil: papel papel_novo');
+    });
+
     it('refuses an unknown role without calling the API', async () => {
         const h: Harness = harness({});
 
