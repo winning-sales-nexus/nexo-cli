@@ -1,5 +1,5 @@
 import type { Command } from 'commander';
-import { contextAdd, contextConfirm, contextRemove, contextSet, contextShow } from './commands/context-company.js';
+import { contextAdd, contextBrand, contextConfirm, contextRemove, contextSet, contextShow } from './commands/context-company.js';
 import type { ContextOptions } from './commands/context-company.js';
 import type { CliContext } from './context.js';
 
@@ -76,6 +76,13 @@ export function addContextCommands(program: Command, context: CliContext): void 
         .argument('[bloco]', `só um bloco: ${BLOCK_HELP}`)
         .action(async (block: string | undefined, _options: ContextOptions, command: Command) => {
             await contextShow(context, block, command.optsWithGlobals());
+        });
+    group
+        .command('brand')
+        .alias('marca')
+        .description('Lê a identidade visual da empresa (cores, fontes, guia da marca e logos disponíveis) — aberto a qualquer membro')
+        .action(async (_options: ContextOptions, command: Command) => {
+            await contextBrand(context, command.optsWithGlobals());
         });
     addValueCommands(group, context);
     addRemoveCommands(group, context);
