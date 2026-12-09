@@ -3,10 +3,8 @@ import type { CliContext, GlobalOptions } from '../context.js';
 import { usageError } from '../errors.js';
 import type { ApiResponse } from '../http/nexo-client.js';
 
-export const PIPELINE_ROLES: readonly string[] = ['pre_sales', 'sales', 'out'];
+export const PIPELINE_ROLES: readonly string[] = ['pre_sales', 'sales', 'post_sales', 'out'];
 const OBJECT_TYPES: readonly string[] = ['deal', 'lead'];
-
-type PipelineRole = 'pre_sales' | 'sales' | 'out';
 
 export interface CrmPipelinesOptions extends GlobalOptions {
     readonly type?: string;
@@ -16,22 +14,31 @@ interface PipelineRoleView {
     readonly id: string;
     readonly objectType: 'deal' | 'lead';
     readonly name: string;
-    readonly role: PipelineRole;
-    readonly suggestedRole: PipelineRole;
+    readonly role: string;
+    readonly suggestedRole: string;
     readonly isAnalyzed: boolean;
     readonly chosenByAdmin: boolean;
     readonly openDeals: number | null;
 }
 
-const ROLE_LABELS: Readonly<Record<PipelineRole, string>> = { pre_sales: 'pré-vendas', sales: 'vendas', out: 'fora' };
+const ROLE_LABELS: ReadonlyMap<string, string> = new Map([
+    ['pre_sales', 'pré-vendas'],
+    ['sales', 'vendas'],
+    ['post_sales', 'pós-venda'],
+    ['out', 'fora']
+]);
+
+function roleLabelOf(role: string): string {
+    return ROLE_LABELS.get(role) ?? role;
+}
 
 function describe(pipeline: PipelineRoleView): string {
     const source: string = pipeline.chosenByAdmin
         ? 'escolhido por um admin'
-        : `sugestão do Nexo${pipeline.suggestedRole === pipeline.role ? '' : `: ${ROLE_LABELS[pipeline.suggestedRole]}`}`;
+        : `sugestão do Nexo${pipeline.suggestedRole === pipeline.role ? '' : `: ${roleLabelOf(pipeline.suggestedRole)}`}`;
     const open: string = pipeline.openDeals === null ? '' : `, ${String(pipeline.openDeals)} abertos`;
     const analyzed: string = pipeline.isAnalyzed ? 'entra na análise' : 'fora da análise';
-    return `${pipeline.id}  ${pipeline.objectType.padEnd(4)}  ${ROLE_LABELS[pipeline.role].padEnd(10)}  ${pipeline.name}  (${source}; ${analyzed}${open})`;
+    return `${pipeline.id}  ${pipeline.objectType.padEnd(4)}  ${roleLabelOf(pipeline.role).padEnd(10)}  ${pipeline.name}  (${source}; ${analyzed}${open})`;
 }
 
 export async function pipelinesList(context: CliContext, options: CrmPipelinesOptions): Promise<void> {
@@ -59,7 +66,7 @@ export async function pipelinesList(context: CliContext, options: CrmPipelinesOp
 
 export async function pipelinesRole(context: CliContext, pipelineId: string, role: string, options: GlobalOptions): Promise<void> {
     if (!PIPELINE_ROLES.includes(role)) {
-        throw usageError(`Papel inválido: ${role}.`, 'Use pre_sales, sales ou out.');
+        throw usageError(`Papel inválido: ${role}.`, 'Use pre_sales, sales, post_sales ou out.');
     }
     const response: ApiResponse = await clientOf(context, sessionOf(context, options)).request({
         method: 'PUT',
@@ -73,6 +80,6 @@ export async function pipelinesRole(context: CliContext, pipelineId: string, rol
     }
     printLine(
         context,
-        `Funil ${pipeline.name}: papel ${ROLE_LABELS[pipeline.role]}${pipeline.isAnalyzed ? ' (entra na análise)' : ' (fora da análise)'}.`
+        `Funil ${pipeline.name}: papel ${roleLabelOf(pipeline.role)}${pipeline.isAnalyzed ? ' (entra na análise)' : ' (fora da análise)'}.`
     );
 }
