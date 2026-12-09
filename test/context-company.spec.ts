@@ -160,4 +160,68 @@ describe('nexo context', () => {
         expect(await run(h.context, ['context', 'set', 'vendas', 'x', 'y'])).not.toBe(0);
         expect(h.calls).toEqual([]);
     });
+
+    it('reads configured company visual identity via context brand and alias marca in human and --json modes', async () => {
+        const brand: Record<string, unknown> = {
+            configured: true,
+            primaryColor: '#0b6e4f',
+            secondaryColor: '#f59e0b',
+            textColor: '#1f2937',
+            titleFont: 'Montserrat',
+            bodyFont: 'Open Sans',
+            brandGuide: {
+                radius: 8,
+                shadow: 'light',
+                titleWeight: 700,
+                titleUppercase: false,
+                style: 'Visual limpo e executivo.',
+                motifs: ['filetes finos'],
+                avoid: ['neon'],
+                mutedColor: '#6b7280',
+                surfaceColor: '#f8fafc',
+                darkColor: '#0f172a'
+            },
+            logos: {
+                light: { available: true, contentType: 'image/png' },
+                dark: { available: false, contentType: null }
+            }
+        };
+        const h1: Harness = harness({ 'GET /v1/company/brand-identity': { body: brand } });
+        const code1: number = await run(h1.context, ['context', 'brand']);
+
+        expect(code1).toBe(0);
+        expect(h1.calls).toEqual([{ method: 'GET', path: '/v1/company/brand-identity', body: undefined }]);
+        expect(h1.out()).toContain('Identidade visual: configurada');
+        expect(h1.out()).toContain('primaria=#0b6e4f');
+        expect(h1.out()).toContain('titulo=Montserrat');
+        expect(h1.out()).toContain('light=image/png, dark=ausente');
+        expect(h1.out()).toContain('Visual limpo e executivo.');
+
+        const h2: Harness = harness({ 'GET /v1/company/brand-identity': { body: brand } });
+        const code2: number = await run(h2.context, ['contexto', 'marca', '--json']);
+
+        expect(code2).toBe(0);
+        expect(JSON.parse(h2.out())).toEqual(brand);
+    });
+
+    it('reports unconfigured company visual identity cleanly for any authenticated member', async () => {
+        const empty: Record<string, unknown> = {
+            configured: false,
+            primaryColor: null,
+            secondaryColor: null,
+            textColor: null,
+            titleFont: null,
+            bodyFont: null,
+            brandGuide: null,
+            logos: {
+                light: { available: false, contentType: null },
+                dark: { available: false, contentType: null }
+            }
+        };
+        const h: Harness = harness({ 'GET /v1/company/brand-identity': { body: empty } });
+        const code: number = await run(h.context, ['context', 'brand']);
+
+        expect(code).toBe(0);
+        expect(h.out()).toContain('Identidade visual: não configurada');
+    });
 });
