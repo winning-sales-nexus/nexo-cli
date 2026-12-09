@@ -98,10 +98,10 @@ function harness(login: boolean = true): Harness {
             const sent: Served[] = state.served.filter((item: Served) => item.hidden !== true && (!OLD_API || item.kind === 'skill'));
             return Promise.resolve(respond({ skills: sent.map(viewOf), reachVersion: 'r' }));
         }
-        const found: Served | undefined = state.served.find((item: Served) => path === `/v1/skills/${item.name}`);
+        const found: Served | undefined = state.served.find((item: Served) => path === `/v1/skills/${encodeURIComponent(item.name)}`);
         return Promise.resolve(
             found === undefined
-                ? respond({ title: 'Skill não encontrada', status: 404 }, 404)
+                ? respond({ title: 'Skill não encontrada', detail: 'CORPO_INDEVIDO_404', status: 404 }, 404)
                 : respond({ ...viewOf(found), body: found.body })
         );
     };
@@ -181,10 +181,45 @@ describe('nexo skills show with units of context', () => {
     it('answers that a unit out of reach does not exist, as the API does', async () => {
         const h: Harness = harness();
 
-        expect(await run(h.context, ['skills', 'show', 'u-alheia'])).not.toBe(0);
+        expect(await run(h.context, ['skills', 'show', 'u-alheia'])).toBe(5);
 
         expect(h.err()).toContain('Não achei');
         expect(h.out()).toBe('');
+    });
+
+    it('returns a clean not-found error with no body when showing a lente: id that answers 404', async () => {
+        const h: Harness = harness();
+
+        expect(await run(h.context, ['skills', 'show', 'lente:qualificacao'])).toBe(5);
+        expect(h.out()).toBe('');
+        expect(h.err()).toContain('Não achei a skill ou a unidade de contexto lente:qualificacao.');
+        expect(h.err()).not.toContain('CORPO_INDEVIDO_404');
+
+        const json: Harness = harness();
+        expect(await run(json.context, ['skills', 'show', 'lente:qualificacao', '--json'])).toBe(5);
+        expect(json.out()).toBe('');
+        expect(json.err()).toContain('Não achei a skill ou a unidade de contexto lente:qualificacao.');
+        expect(json.err()).not.toContain('CORPO_INDEVIDO_404');
+    });
+
+    it('returns a clean not-found error with no body even when an indexed entry answers 404 on fetch', async () => {
+        const h: Harness = harness();
+        const blocked: CliContext = {
+            ...h.context,
+            fetchFn: (input: string, init: RequestInit) => {
+                const path: string = new URL(input).pathname;
+                if (path === '/v1/skills/lente%3Aqualificacao') {
+                    return Promise.resolve(respond({ title: 'Não encontrada', detail: 'CORPO_WINNING', status: 404 }, 404));
+                }
+                return h.context.fetchFn(input, init);
+            }
+        };
+        h.served = [...h.served, { name: 'lente:qualificacao', kind: 'contexto', title: 'Lente', level: 'product', body: 'CORPO_WINNING' }];
+
+        expect(await run(blocked, ['skills', 'show', 'lente:qualificacao'])).toBe(5);
+        expect(h.out()).toBe('');
+        expect(h.err()).toContain('Não achei a skill ou a unidade de contexto lente:qualificacao.');
+        expect(h.err()).not.toContain('CORPO_WINNING');
     });
 });
 

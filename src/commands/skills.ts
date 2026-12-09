@@ -5,6 +5,7 @@ import type { Session } from '../config/session.js';
 import { clientOf, printJson, printLine, printNotice } from '../context.js';
 import type { CliContext, GlobalOptions } from '../context.js';
 import { CliError, usageError } from '../errors.js';
+import { EXIT_CODES } from '../exit-codes.types.js';
 import type { NexoClient } from '../http/nexo-client.js';
 import { NexoApiError } from '../http/problem.js';
 import { LEVEL_LABELS, SKILL_KIND, clientLevelOnly, contextUnits, remoteIndex, remoteSkill } from '../skills/remote-skills.js';
@@ -225,7 +226,7 @@ function clientRows(context: CliContext, state: RemoteState): readonly ListRow[]
         name: entry.name,
         kind: entry.kind,
         title: entry.title,
-        level: entry.status === 'tentative' ? `${LEVEL_LABELS[entry.level]}, em teste` : LEVEL_LABELS[entry.level],
+        level: LEVEL_LABELS[entry.level],
         description: entry.description,
         installed: []
     }));
@@ -233,7 +234,7 @@ function clientRows(context: CliContext, state: RemoteState): readonly ListRow[]
         name: entry.name,
         kind: entry.kind,
         title: entry.title,
-        level: entry.status === 'tentative' ? `${LEVEL_LABELS[entry.level]}, em teste` : LEVEL_LABELS[entry.level],
+        level: LEVEL_LABELS[entry.level],
         description: entry.description,
         installed: installedUserTools(home, state.session.profile, entry)
     }));
@@ -266,8 +267,8 @@ function bundledNamed(name: string): Skill | undefined {
 
 const NOT_FOUND: number = 404;
 
-/** The index the CLI gets is cut to the budget of the channel, so a unit may be open although it is not listed: the API decides. */
-async function openedOutsideIndex(context: CliContext, state: OkState, name: string): Promise<RemoteSkill | null> {
+/** Reads a remote skill or unit of context from the API; a 404 yields null so the CLI reports a clean not-found error with no body. */
+async function fetchRemoteSkill(context: CliContext, state: OkState, name: string): Promise<RemoteSkill | null> {
     try {
         return await remoteSkill(clientOf(context, state.session), name);
     } catch (error: unknown) {
@@ -288,9 +289,9 @@ async function remoteToShow(
 ): Promise<RemoteSkill | null> {
     if (entry !== undefined) {
         const bundledProduct: boolean = entry.level === 'product' && entry.kind === SKILL_KIND && bundled !== undefined;
-        return bundledProduct ? null : remoteSkill(clientOf(context, state.session), name);
+        return bundledProduct ? null : fetchRemoteSkill(context, state, name);
     }
-    return bundled === undefined ? openedOutsideIndex(context, state, name) : null;
+    return bundled === undefined ? fetchRemoteSkill(context, state, name) : null;
 }
 
 /** Prints one skill and writes nothing: the body of a skill of the client is read with the token at the time of use. */
@@ -306,7 +307,11 @@ export async function skillsShow(context: CliContext, name: string, options: Ski
     }
     if (bundled === undefined) {
         remoteNotice(context, state);
-        throw usageError(`Não achei a skill ou a unidade de contexto ${name}.`, 'Veja os nomes com `nexo skills list`.');
+        throw new CliError(
+            `Não achei a skill ou a unidade de contexto ${name}.`,
+            EXIT_CODES.notFound,
+            'Veja os nomes com `nexo skills list`.'
+        );
     }
     printLine(context, options.json === true ? JSON.stringify({ name, level: 'product', body: bundled.body }, null, 2) : bundled.content);
     remoteNotice(context, state);

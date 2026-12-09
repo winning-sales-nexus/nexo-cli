@@ -116,19 +116,6 @@ describe('nexo brain', () => {
         expect(h.calls[0]?.body).not.toHaveProperty('areaId');
     });
 
-    it('sends agentRole only for attendance_agent_turn and refuses other values', async () => {
-        const h: Harness = harness({ 'POST /v1/brain/company-skills': { status: 201, body: SKILL } });
-        const base: string[] = ['brain', 'create', 'company', '--objective', 'x', '--never', 'n', '--example', 'y'];
-
-        expect(await run(h.context, [...base, '--moment', 'attendance_agent_turn', '--agent-role', 'cs'])).toBe(0);
-        expect(h.calls[0]?.body).toMatchObject({ moment: 'attendance_agent_turn', agentRole: 'cs' });
-        expect(await run(h.context, [...base, '--moment', 'attendance_agent_turn'])).toBe(0);
-        expect(h.calls[1]?.body).not.toHaveProperty('agentRole');
-        expect(await run(h.context, [...base, '--moment', 'attendance_agent_turn', '--agent-role', 'x'])).not.toBe(0);
-        expect(await run(h.context, [...base, '--moment', 'follow_up_draft', '--agent-role', 'cs'])).not.toBe(0);
-        expect(h.calls).toHaveLength(2);
-    });
-
     it('edits by item and sends confirmShrink only when asked', async () => {
         const h: Harness = harness({ [`PUT /v1/brain/team-skills/${ID}`]: { body: { ...SKILL, version: 2 } } });
 
@@ -225,18 +212,15 @@ describe('nexo brain', () => {
         expect(h.out()).not.toContain('30%');
     });
 
-    it('lists the moments offered, the areas and the skills of a level', async () => {
+    it('lists the areas and the skills of a level', async () => {
         const h: Harness = harness({
             'GET /v1/brain/area-skills': { body: { skills: [SKILL] } },
-            'GET /v1/brain/skills/moments': { body: { moments: ['follow_up_draft'] } },
             'GET /v1/brain/areas': { body: { areas: [{ id: AREA, name: 'Vendas' }] } }
         });
 
-        expect(await run(h.context, ['brain', 'moments'])).toBe(0);
         expect(await run(h.context, ['brain', 'areas'])).toBe(0);
         expect(await run(h.context, ['brain', 'list', 'area'])).toBe(0);
 
-        expect(h.out()).toContain('follow_up_draft');
         expect(h.out()).toContain('Vendas');
         expect(h.out()).toContain('area-vendas-follow-up');
     });
@@ -292,54 +276,24 @@ describe('nexo brain', () => {
         expect(h.out()).toContain('30 dias');
     });
 
-    it('lists the templates and creates a personal skill from one with the answers', async () => {
-        const h: Harness = harness({
-            'GET /v1/brain/person-skills/templates': {
-                body: {
-                    templates: [
-                        {
-                            id: 'tpl-1',
-                            title: 'Follow-up',
-                            moment: 'follow_up_draft',
-                            available: true,
-                            fields: [{ key: 'tom', label: 'Tom' }],
-                            cases: []
-                        }
-                    ]
-                }
-            },
-            'POST /v1/brain/person-skills/from-template': { status: 201, body: SKILL }
-        });
-
-        expect(await run(h.context, ['brain', 'templates'])).toBe(0);
-        expect(h.out()).toContain('tpl-1');
-        expect(await run(h.context, ['brain', 'from-template', 'tpl-1'])).not.toBe(0);
-        expect(await run(h.context, ['brain', 'from-template', 'tpl-1', '--answer', 'tom=direto'])).toBe(0);
-        expect(h.calls[1]?.body).toEqual({ templateId: 'tpl-1', answers: { tom: 'direto' } });
-    });
-
     it('sends acceptVerdict=true on every skill write and confirmReplace only when asked', async () => {
         const h: Harness = harness({
             'POST /v1/brain/area-skills': { status: 201, body: SKILL },
-            [`PUT /v1/brain/team-skills/${ID}`]: { body: SKILL },
-            'POST /v1/brain/person-skills/from-template': { status: 201, body: SKILL }
+            [`PUT /v1/brain/team-skills/${ID}`]: { body: SKILL }
         });
 
         expect(await run(h.context, ['brain', 'create', 'area', '--area', AREA, '--body', 'x'])).toBe(0);
         expect(await run(h.context, ['brain', 'create', 'area', '--area', AREA, '--body', 'x', '--confirm-replace'])).toBe(0);
         expect(await run(h.context, ['brain', 'edit', 'team', ID, '--add-never', 'z', '--confirm-replace'])).toBe(0);
-        expect(await run(h.context, ['brain', 'from-template', 'tpl-1', '--answer', 'tom=direto'])).toBe(0);
 
         expect(h.calls.map((call: Call) => call.path)).toEqual([
             '/v1/brain/area-skills?acceptVerdict=true',
             '/v1/brain/area-skills?acceptVerdict=true',
-            `/v1/brain/team-skills/${ID}?acceptVerdict=true`,
-            '/v1/brain/person-skills/from-template?acceptVerdict=true'
+            `/v1/brain/team-skills/${ID}?acceptVerdict=true`
         ]);
         expect(h.calls[0]?.body).not.toHaveProperty('confirmReplace');
         expect(h.calls[1]?.body).toMatchObject({ confirmReplace: true });
         expect(h.calls[2]?.body).toMatchObject({ confirmReplace: true });
-        expect(h.calls[3]?.body).not.toHaveProperty('confirmReplace');
     });
 
     it('shows what a contradiction below means when the skill was saved', async () => {
@@ -393,18 +347,23 @@ describe('nexo brain', () => {
         expect(JSON.parse(h.out())).toEqual(held);
     });
 
-    it('no longer has blind-test or choose', async () => {
+    it('no longer has blind-test, choose, moments, templates, from-template or --agent-role', async () => {
         const h: Harness = harness({});
 
         expect(await run(h.context, ['brain', 'blind-test', ID])).not.toBe(0);
         expect(await run(h.context, ['brain', 'choose', ID, 'a'])).not.toBe(0);
+        expect(await run(h.context, ['brain', 'moments'])).not.toBe(0);
+        expect(await run(h.context, ['brain', 'templates'])).not.toBe(0);
+        expect(await run(h.context, ['brain', 'from-template', 'tpl-1'])).not.toBe(0);
+        expect(await run(h.context, ['brain', 'create', 'company', '--body', 'x', '--agent-role', 'cs'])).not.toBe(0);
         expect(h.calls).toEqual([]);
-    });
 
-    it('reads the moments from the skills/moments route', async () => {
-        const h: Harness = harness({ 'GET /v1/brain/skills/moments': { body: { moments: ['follow_up_draft'] } } });
-
-        expect(await run(h.context, ['brain', 'moments'])).toBe(0);
-        expect(h.out()).toContain('follow_up_draft');
+        const help: Harness = harness({});
+        await run(help.context, ['brain', '--help']);
+        await run(help.context, ['brain', 'create', '--help']);
+        expect(help.out()).not.toContain('moments');
+        expect(help.out()).not.toContain('templates');
+        expect(help.out()).not.toContain('from-template');
+        expect(help.out()).not.toContain('--agent-role');
     });
 });

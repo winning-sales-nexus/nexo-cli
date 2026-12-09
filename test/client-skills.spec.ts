@@ -19,7 +19,6 @@ interface Served {
 
 const COMPANY_SKILL: Served = { name: 'regra-da-empresa', level: 'company', body: 'Procedimento secreto da empresa.' };
 const TEAM_SKILL: Served = { name: 'time-meu', level: 'team', body: 'Procedimento do time.' };
-const TEST_SKILL: Served = { name: 'time-novo', level: 'team', status: 'tentative', body: 'Ainda em teste.' };
 
 interface Harness {
     readonly context: CliContext;
@@ -196,15 +195,17 @@ describe('nexo skills install with a login', () => {
         expect(foldersIn(join(h.home, '.claude/skills'))).toEqual(['nexo-default-regra-da-empresa']);
     });
 
-    it('marks a skill in test in the name of the folder', async () => {
+    it('does not add tentative markers when installing or listing skills', async () => {
         const h: Harness = harness();
-        h.served = [TEST_SKILL];
+        h.served = [{ name: 'time-novo', level: 'team', status: 'active', body: 'Procedimento ativo.' }];
         mkdirSync(join(h.project, '.claude'));
 
         await run(h.context, ['skills', 'install', '--dir', h.project]);
+        await run(h.context, ['skills', 'list', '--dir', h.project]);
 
-        expect(foldersIn(join(h.home, '.claude/skills'))).toEqual(['nexo-default-em-teste-time-novo']);
-        expect(readFileSync(join(h.home, '.claude/skills/nexo-default-em-teste-time-novo/SKILL.md'), 'utf8')).toContain('em teste');
+        expect(foldersIn(join(h.home, '.claude/skills'))).toEqual(['nexo-default-time-novo']);
+        expect(readFileSync(join(h.home, '.claude/skills/nexo-default-time-novo/SKILL.md'), 'utf8')).not.toContain('em teste');
+        expect(h.out()).not.toContain('em teste');
     });
 });
 

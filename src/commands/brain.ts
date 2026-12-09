@@ -15,7 +15,6 @@ export interface BrainOptions extends GlobalOptions {
     readonly body?: string;
     readonly objective?: string;
     readonly moment?: string;
-    readonly agentRole?: string;
     readonly always?: readonly string[];
     readonly never?: readonly string[];
     readonly example?: string;
@@ -25,7 +24,6 @@ export interface BrainOptions extends GlobalOptions {
     readonly removeNever?: readonly string[];
     readonly updateAlways?: readonly string[];
     readonly updateNever?: readonly string[];
-    readonly answer?: readonly string[];
     readonly confirmShrink?: boolean;
     readonly confirmReplace?: boolean;
     readonly yes?: boolean;
@@ -65,14 +63,6 @@ interface SkillList {
     readonly maxSkills?: number;
     readonly maxIndexChars?: number;
     readonly indexChars?: number;
-}
-
-interface Template {
-    readonly id: string;
-    readonly title: string;
-    readonly moment: string;
-    readonly available: boolean;
-    readonly fields: readonly { readonly key: string; readonly label: string }[];
 }
 
 interface AreaList {
@@ -193,21 +183,6 @@ function required(value: string | undefined, flag: string): string {
     return value;
 }
 
-const AGENT_ROLE_MOMENT: string = 'attendance_agent_turn';
-
-function agentRoleOf(value: string | undefined, moment: string | undefined): { readonly agentRole?: string } {
-    if (value === undefined) {
-        return {};
-    }
-    if (value !== 'sdr' && value !== 'cs') {
-        throw usageError('--agent-role aceita sdr (o padrão) ou cs.');
-    }
-    if (moment !== AGENT_ROLE_MOMENT) {
-        throw usageError(`--agent-role só vale com --moment ${AGENT_ROLE_MOMENT}.`);
-    }
-    return { agentRole: value };
-}
-
 function ideaOf(options: BrainOptions): Record<string, unknown> {
     const always: readonly string[] = listOf(options.always);
     const never: readonly string[] = listOf(options.never);
@@ -217,7 +192,6 @@ function ideaOf(options: BrainOptions): Record<string, unknown> {
         ...(options.body === undefined ? {} : { body: options.body }),
         ...(options.objective === undefined ? {} : { objective: options.objective }),
         ...(options.moment === undefined ? {} : { moment: options.moment }),
-        ...agentRoleOf(options.agentRole, options.moment),
         ...(always.length + never.length === 0 ? {} : { always, never }),
         ...(options.example === undefined ? {} : { example: options.example })
     };
@@ -237,18 +211,6 @@ export async function brainAreas(context: CliContext, options: BrainOptions): Pr
     for (const area of list.areas) {
         printLine(context, `${area.id}  ${area.name}`);
     }
-}
-
-export async function brainMoments(context: CliContext, options: BrainOptions): Promise<void> {
-    const list: { readonly moments?: readonly string[] } = (await call(context, options, 'GET', '/v1/brain/skills/moments')) as {
-        readonly moments?: readonly string[];
-    };
-    const moments: readonly string[] = list.moments ?? [];
-    if (options.json === true) {
-        printJson(context, { moments });
-        return;
-    }
-    printLine(context, moments.length === 0 ? 'Nenhuma situação aceita skill nova por enquanto.' : moments.join('\n'));
 }
 
 export async function brainList(context: CliContext, rawLevel: string, options: BrainOptions): Promise<void> {
@@ -312,46 +274,4 @@ export async function brainRemove(context: CliContext, rawLevel: string, skillId
     }
     await call(context, options, 'DELETE', skillPath(level, skillId));
     printLine(context, level === 'person' ? 'Skill apagada. Dá para restaurar em 30 dias, pelo app.' : 'Skill apagada.');
-}
-
-export async function brainTemplates(context: CliContext, options: BrainOptions): Promise<void> {
-    const list: { readonly templates: readonly Template[] } = (await call(context, options, 'GET', `${PATHS.person}/templates`)) as {
-        readonly templates: readonly Template[];
-    };
-    if (options.json === true) {
-        printJson(context, list);
-        return;
-    }
-    for (const template of list.templates) {
-        const keys: string = template.fields.map((field) => `${field.key} (${field.label})`).join(', ');
-        printLine(context, `${template.id}  ${template.title}  [${template.moment}${template.available ? '' : ', indisponível'}]`);
-        printLine(context, `  campos: ${keys}`);
-    }
-}
-
-function answersOf(values: readonly string[] | undefined): Record<string, string> {
-    const answers: Record<string, string> = {};
-    for (const value of listOf(values)) {
-        const at: number = value.indexOf('=');
-        const key: string = at < 0 ? '' : value.slice(0, at).trim();
-        const text: string = at < 0 ? '' : value.slice(at + 1).trim();
-        if (key === '' || text === '') {
-            throw usageError(`Use --answer "campo=texto" (recebi "${value}").`);
-        }
-        answers[key] = text;
-    }
-    if (Object.keys(answers).length === 0) {
-        throw usageError('Falta --answer "campo=texto" (um por campo do modelo; veja `nexo brain templates`).');
-    }
-    return answers;
-}
-
-export async function brainFromTemplate(context: CliContext, templateId: string, options: BrainOptions): Promise<void> {
-    const body: unknown = { templateId, answers: answersOf(options.answer), ...replaceOf(options) };
-    const skill: Skill & SkillVerdict = await write(context, options, 'POST', `${PATHS.person}/from-template`, body);
-    if (options.json === true) {
-        printJson(context, skill);
-        return;
-    }
-    printWrite(context, skill, 'Skill pessoal criada a partir do modelo. Ela nasce em teste e já vale para você.');
 }

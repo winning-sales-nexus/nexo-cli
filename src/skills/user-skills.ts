@@ -55,9 +55,8 @@ function slugOf(text: string): string {
         .replace(/^-+|-+$/g, '');
 }
 
-export function folderNameOf(profile: string, skill: Pick<RemoteSkill, 'name' | 'status'>): string {
-    const test: string = skill.status === 'tentative' ? 'em-teste-' : '';
-    return `nexo-${slugOf(profile)}-${test}${slugOf(skill.name)}`;
+export function folderNameOf(profile: string, skill: Pick<RemoteSkill, 'name'>): string {
+    return `nexo-${slugOf(profile)}-${slugOf(skill.name)}`;
 }
 
 function oneLine(text: string): string {
@@ -65,11 +64,10 @@ function oneLine(text: string): string {
 }
 
 export function userSkillFileOf(profile: string, skill: RemoteSkill, now: Date): string {
-    const test: string = skill.status === 'tentative' ? '[em teste, só nesta máquina] ' : '';
     return [
         '---',
         `name: ${folderNameOf(profile, skill)}`,
-        `description: ${JSON.stringify(`${test}${oneLine(skill.description)}`)}`,
+        `description: ${JSON.stringify(oneLine(skill.description))}`,
         'metadata:',
         `  nexo-profile: ${JSON.stringify(profile)}`,
         `  nexo-level: ${skill.level}`,
@@ -94,7 +92,6 @@ function inlineText(text: string): string {
 }
 
 function unitLine(unit: RemoteSkillEntry): string {
-    const test: string = unit.status === 'tentative' ? ', em teste' : '';
     const kind: string = unit.kind.replace(/[^\w.-]/g, '_');
     const id: string = oneLine(unit.name).replaceAll('`', "'");
     const title: string = inlineText(unit.title);
@@ -102,7 +99,7 @@ function unitLine(unit: RemoteSkillEntry): string {
     const text: string = [title === '' ? 'sem título' : title, description === '' ? '' : description]
         .filter((part: string) => part !== '')
         .join('. ');
-    return `- \`${id}\` (${kind}, ${LEVEL_LABELS[unit.level]}${test}): ${text}${/[.!?:]$/.test(text) ? '' : '.'}`;
+    return `- \`${id}\` (${kind}, ${LEVEL_LABELS[unit.level]}): ${text}${/[.!?:]$/.test(text) ? '' : '.'}`;
 }
 
 /**
@@ -282,7 +279,7 @@ export async function syncUserSkills(
     return { written: [...written, ...indexed], upToDate, removed };
 }
 
-export function installedUserTools(home: string, profile: string, skill: Pick<RemoteSkill, 'name' | 'status'>): readonly UserTool[] {
+export function installedUserTools(home: string, profile: string, skill: Pick<RemoteSkill, 'name'>): readonly UserTool[] {
     return USER_TOOLS.filter((tool: UserTool) =>
         existsSync(join(userSkillsDirectory(home, tool), folderNameOf(profile, skill), 'SKILL.md'))
     );

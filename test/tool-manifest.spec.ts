@@ -55,8 +55,8 @@ describe('COMMAND_TOOLS', () => {
         expect(Object.keys(COMMAND_TOOLS).filter((path) => !paths.has(path))).toEqual([]);
     });
 
-    it('covers the 149 commands and only uses known keys or a non-empty reason', () => {
-        expect(Object.keys(COMMAND_TOOLS)).toHaveLength(149);
+    it('covers the 141 commands and only uses known keys or a non-empty reason', () => {
+        expect(Object.keys(COMMAND_TOOLS)).toHaveLength(141);
         const known: ReadonlySet<string> = new Set(TOOL_KEYS);
         for (const [path, declaration] of Object.entries(COMMAND_TOOLS)) {
             if ('none' in declaration) {
@@ -70,5 +70,24 @@ describe('COMMAND_TOOLS', () => {
                 path
             ).toEqual([]);
         }
+    });
+
+    it('excludes removed brain/knowledge legacy commands and methodology key', () => {
+        const removed: readonly string[] = [
+            'nexo brain moments',
+            'nexo brain templates',
+            'nexo brain from-template',
+            'nexo knowledge items move',
+            'nexo knowledge themes list',
+            'nexo knowledge themes create',
+            'nexo knowledge themes rename',
+            'nexo knowledge themes remove'
+        ];
+        const paths: ReadonlySet<string> = new Set(invocable(tree));
+        for (const command of removed) {
+            expect(COMMAND_TOOLS[command]).toBeUndefined();
+            expect(paths.has(command)).toBe(false);
+        }
+        expect(TOOL_KEYS).not.toContain('methodology');
     });
 });

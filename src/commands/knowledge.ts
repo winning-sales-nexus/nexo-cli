@@ -16,8 +16,6 @@ export const RULE_SUBJECTS: readonly string[] = [
 
 export const ITEM_TYPES: readonly string[] = ['rule', 'practice', 'product_fact', 'price', 'proof', 'standard'];
 
-const MAX_MOVE: number = 100;
-
 export interface KnowledgeOptions extends GlobalOptions {
     readonly theme?: string;
     readonly type?: string;
@@ -31,14 +29,6 @@ export interface KnowledgeOptions extends GlobalOptions {
     readonly page?: string;
     readonly pageSize?: string;
     readonly yes?: boolean;
-}
-
-interface Theme {
-    readonly id: string;
-    readonly name: string;
-    readonly itemCount: number;
-    readonly materialCount: number;
-    readonly webSourceCount: number;
 }
 
 interface Item {
@@ -273,77 +263,6 @@ export async function itemsEdit(context: CliContext, itemId: string, options: Kn
         return;
     }
     printEntry(context, entry, 'Item editado.');
-}
-
-export async function itemsMove(context: CliContext, itemIds: readonly string[], options: KnowledgeOptions): Promise<void> {
-    if (options.theme === undefined) {
-        throw usageError('Diga o tema de destino com --theme <id> (`nexo knowledge themes list`).');
-    }
-    if (itemIds.length === 0 || itemIds.length > MAX_MOVE) {
-        throw usageError(`Passe de 1 a ${String(MAX_MOVE)} ids de item.`);
-    }
-    const result: { readonly moved: number; readonly themeId: string } = (await call(context, options, 'POST', '/v1/knowledge/items/move', {
-        body: { itemIds, themeId: options.theme }
-    })) as { readonly moved: number; readonly themeId: string };
-    if (options.json === true) {
-        printJson(context, result);
-        return;
-    }
-    printLine(context, `${String(result.moved)} item(ns) no tema ${result.themeId}.`);
-}
-
-export async function themesList(context: CliContext, options: KnowledgeOptions): Promise<void> {
-    const list: { readonly data: readonly Theme[] } = (await call(context, options, 'GET', '/v1/knowledge/themes')) as {
-        readonly data: readonly Theme[];
-    };
-    if (options.json === true) {
-        printJson(context, list);
-        return;
-    }
-    if (list.data.length === 0) {
-        printLine(context, 'Nenhum tema.');
-    }
-    for (const theme of list.data) {
-        printLine(
-            context,
-            `${theme.id}  ${theme.name}  (${String(theme.itemCount)} itens, ${String(theme.materialCount)} arquivos, ${String(theme.webSourceCount)} fontes web)`
-        );
-    }
-}
-
-function nameOf(name: string): string {
-    if (name.trim() === '') {
-        throw usageError('O nome do tema não pode ser vazio.');
-    }
-    return name;
-}
-
-export async function themesCreate(context: CliContext, name: string, options: KnowledgeOptions): Promise<void> {
-    const theme: Theme = (await call(context, options, 'POST', '/v1/knowledge/themes', { body: { name: nameOf(name) } })) as Theme;
-    if (options.json === true) {
-        printJson(context, theme);
-        return;
-    }
-    printLine(context, `Tema criado: ${theme.id}  ${theme.name}`);
-}
-
-export async function themesRename(context: CliContext, themeId: string, name: string, options: KnowledgeOptions): Promise<void> {
-    const theme: Theme = (await call(context, options, 'PATCH', `/v1/knowledge/themes/${encodeURIComponent(themeId)}`, {
-        body: { name: nameOf(name) }
-    })) as Theme;
-    if (options.json === true) {
-        printJson(context, theme);
-        return;
-    }
-    printLine(context, `Tema renomeado: ${theme.id}  ${theme.name}`);
-}
-
-export async function themesRemove(context: CliContext, themeId: string, options: KnowledgeOptions): Promise<void> {
-    if (!(await confirmed(context, options.yes, `Apagar o tema ${themeId}? Só passa se ele estiver vazio.`))) {
-        return;
-    }
-    await call(context, options, 'DELETE', `/v1/knowledge/themes/${encodeURIComponent(themeId)}`);
-    printLine(context, 'Tema apagado.');
 }
 
 function itemPath(itemId: string, suffix: string = ''): string {

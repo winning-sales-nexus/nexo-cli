@@ -1,17 +1,5 @@
 import type { Command } from 'commander';
-import {
-    itemsCreate,
-    itemsEdit,
-    itemsList,
-    itemsMove,
-    itemsRemove,
-    itemsSwitch,
-    itemsUndoReplacement,
-    themesCreate,
-    themesList,
-    themesRemove,
-    themesRename
-} from './commands/knowledge.js';
+import { itemsCreate, itemsEdit, itemsList, itemsRemove, itemsSwitch, itemsUndoReplacement } from './commands/knowledge.js';
 import type { KnowledgeOptions } from './commands/knowledge.js';
 import type { CliContext } from './context.js';
 
@@ -61,7 +49,7 @@ function addItemCreateEdit(items: Command, context: CliContext): void {
             .argument('<item>', 'id do item')
             .option('--text <texto>', 'o texto novo')
             .option('--type <tipo>', `o tipo novo (${TYPE_HELP})`)
-            .option('--theme <id>', 'o tema novo (nexo knowledge themes list)')
+            .option('--theme <id>', 'o tema novo')
             .option('--confirmation-token <token>', 'troca o que o item contradiz, com o token que o Cérebro devolveu (dá para desfazer)')
     ).action(async (itemId: string, _options: KnowledgeOptions, command: Command) => {
         await itemsEdit(context, itemId, command.optsWithGlobals());
@@ -95,65 +83,17 @@ function addItemStates(items: Command, context: CliContext): void {
         });
 }
 
-function addItemWrites(items: Command, context: CliContext): void {
+function addItemCommands(knowledge: Command, context: CliContext): void {
+    const items: Command = knowledge.command('items').description('Os itens da Base: lista, cria, edita, liga, desliga e remove');
+    addItemReads(items, context);
     addItemCreateEdit(items, context);
     addItemStates(items, context);
-    items
-        .command('move')
-        .description('Move até 100 itens para um tema; um id que não existe recusa tudo')
-        .argument('<item...>', 'ids dos itens')
-        .option('--theme <id>', 'o tema de destino')
-        .action(async (itemIds: string[], _options: KnowledgeOptions, command: Command) => {
-            await itemsMove(context, itemIds, command.optsWithGlobals());
-        });
-}
-
-function addThemeCommands(knowledge: Command, context: CliContext): void {
-    const themes: Command = knowledge.command('themes').description('Os temas da Base');
-    themes
-        .command('list')
-        .description('Lista os temas, com o que cada um guarda')
-        .action(async (_options: KnowledgeOptions, command: Command) => {
-            await themesList(context, command.optsWithGlobals());
-        });
-    themes
-        .command('create')
-        .description('Cria um tema')
-        .argument('<nome>', 'o nome do tema')
-        .action(async (name: string, _options: KnowledgeOptions, command: Command) => {
-            await themesCreate(context, name, command.optsWithGlobals());
-        });
-    themes
-        .command('rename')
-        .description('Renomeia um tema')
-        .argument('<tema>', 'id do tema')
-        .argument('<nome>', 'o nome novo')
-        .action(async (themeId: string, name: string, _options: KnowledgeOptions, command: Command) => {
-            await themesRename(context, themeId, name, command.optsWithGlobals());
-        });
-    themes
-        .command('remove')
-        .description('Apaga um tema vazio (com conteúdo, a API recusa com 409)')
-        .argument('<tema>', 'id do tema')
-        .option('-y, --yes', 'apaga sem perguntar (só depois do sim da pessoa)')
-        .action(async (themeId: string, _options: KnowledgeOptions, command: Command) => {
-            await themesRemove(context, themeId, command.optsWithGlobals());
-        });
-}
-
-function addItemCommands(knowledge: Command, context: CliContext): void {
-    const items: Command = knowledge
-        .command('items')
-        .description('Os itens da Base: lista, cria, edita (texto, tipo, tema) e move de tema');
-    addItemReads(items, context);
-    addItemWrites(items, context);
 }
 
 export function addKnowledgeCommands(program: Command, context: CliContext): void {
     const knowledge: Command = program
         .command('knowledge')
         .alias('base')
-        .description('A Base de conhecimento: itens e temas. Só admin, com o escopo calibration:write para escrever');
+        .description('A Base de conhecimento: itens. Só admin, com o escopo calibration:write para escrever');
     addItemCommands(knowledge, context);
-    addThemeCommands(knowledge, context);
 }
