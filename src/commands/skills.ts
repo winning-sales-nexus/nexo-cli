@@ -6,6 +6,7 @@ import { clientOf, printJson, printLine, printNotice } from '../context.js';
 import type { CliContext, GlobalOptions } from '../context.js';
 import { CliError, usageError } from '../errors.js';
 import { EXIT_CODES } from '../exit-codes.types.js';
+import type { ExitCode } from '../exit-codes.types.js';
 import type { NexoClient } from '../http/nexo-client.js';
 import { NexoApiError } from '../http/problem.js';
 import { LEVEL_LABELS, SKILL_KIND, clientLevelOnly, contextUnits, remoteIndex, remoteSkill } from '../skills/remote-skills.js';
@@ -294,6 +295,11 @@ async function remoteToShow(
     return bundled === undefined ? fetchRemoteSkill(context, state, name) : null;
 }
 
+function missingSkillError(name: string, state: RemoteState): CliError {
+    const code: ExitCode = state.kind === 'ok' ? EXIT_CODES.notFound : EXIT_CODES.usage;
+    return new CliError(`Não achei a skill ou a unidade de contexto ${name}.`, code, 'Veja os nomes com `nexo skills list`.');
+}
+
 /** Prints one skill and writes nothing: the body of a skill of the client is read with the token at the time of use. */
 export async function skillsShow(context: CliContext, name: string, options: SkillsOptions): Promise<void> {
     const state: RemoteState = await remoteState(context, options);
@@ -307,11 +313,7 @@ export async function skillsShow(context: CliContext, name: string, options: Ski
     }
     if (bundled === undefined) {
         remoteNotice(context, state);
-        throw new CliError(
-            `Não achei a skill ou a unidade de contexto ${name}.`,
-            EXIT_CODES.notFound,
-            'Veja os nomes com `nexo skills list`.'
-        );
+        throw missingSkillError(name, state);
     }
     printLine(context, options.json === true ? JSON.stringify({ name, level: 'product', body: bundled.body }, null, 2) : bundled.content);
     remoteNotice(context, state);

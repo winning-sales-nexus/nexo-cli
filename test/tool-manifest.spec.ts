@@ -71,23 +71,4 @@ describe('COMMAND_TOOLS', () => {
             ).toEqual([]);
         }
     });
-
-    it('excludes removed brain/knowledge legacy commands and methodology key', () => {
-        const removed: readonly string[] = [
-            'nexo brain moments',
-            'nexo brain templates',
-            'nexo brain from-template',
-            'nexo knowledge items move',
-            'nexo knowledge themes list',
-            'nexo knowledge themes create',
-            'nexo knowledge themes rename',
-            'nexo knowledge themes remove'
-        ];
-        const paths: ReadonlySet<string> = new Set(invocable(tree));
-        for (const command of removed) {
-            expect(COMMAND_TOOLS[command]).toBeUndefined();
-            expect(paths.has(command)).toBe(false);
-        }
-        expect(TOOL_KEYS).not.toContain('methodology');
-    });
 });

@@ -16,7 +16,6 @@ export interface RemoteSkillEntry {
     readonly kind: string;
     readonly title: string;
     readonly level: SkillLevel;
-    readonly status: string;
     readonly description: string;
     readonly version: string;
 }
@@ -58,7 +57,6 @@ function isShape(value: unknown): value is Readonly<Record<string, unknown>> & {
         typeof value.name === 'string' &&
         (value.kind === undefined || typeof value.kind === 'string') &&
         (value.title === undefined || typeof value.title === 'string') &&
-        typeof value.status === 'string' &&
         typeof value.description === 'string' &&
         typeof value.version === 'string'
     );
