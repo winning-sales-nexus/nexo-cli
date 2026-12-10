@@ -13,7 +13,6 @@ import { addArtifactCommands, addDealCommands } from './program-artifacts.js';
 import { addTemplateCommands } from './program-templates.js';
 import { addBrainCommands } from './program-brain.js';
 import { addCrmCommands } from './program-crm.js';
-import { addKnowledgeCommands } from './program-knowledge.js';
 import { addErpCommands } from './program-erp.js';
 import { addAgentCommands } from './program-agents.js';
 import { addContextCommands } from './program-context.js';
@@ -243,7 +242,6 @@ function addWhatsAppCommands(program: Command, context: CliContext): void {
 
 function addCompanyBrainCommands(program: Command, context: CliContext): void {
     addBrainCommands(program, context);
-    addKnowledgeCommands(program, context);
     addCrmCommands(program, context);
     addContextCommands(program, context);
     addWhatsAppCommands(program, context);

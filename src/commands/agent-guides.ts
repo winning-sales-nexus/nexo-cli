@@ -1,9 +1,8 @@
-import { createReadStream } from 'node:fs';
 import { clientOf, printJson, printLine, sessionOf } from '../context.js';
 import type { CliContext, GlobalOptions } from '../context.js';
 import { usageError } from '../errors.js';
 import type { ApiResponse, HttpMethod } from '../http/nexo-client.js';
-import { readAll } from '../input/read-input.js';
+import { readTextOption } from '../input/read-input.js';
 import { roleOf } from './agents.js';
 
 export interface GuideOptions extends GlobalOptions {
@@ -97,23 +96,9 @@ export async function guidesShow(context: CliContext, rawRole: string, guideId: 
     printGuide(context, guide);
 }
 
-async function textOf(context: CliContext, options: GuideOptions): Promise<string | undefined> {
-    if (options.text !== undefined && options.textFile !== undefined) {
-        throw usageError('Escolha --text ou --text-file, não os dois.');
-    }
-    if (options.textFile === undefined) {
-        return options.text;
-    }
-    try {
-        return await readAll(options.textFile === '-' ? context.stdin : createReadStream(options.textFile));
-    } catch {
-        throw usageError(`Não consegui ler ${options.textFile === '-' ? 'o stdin' : options.textFile}.`);
-    }
-}
-
 export async function guidesCreate(context: CliContext, rawRole: string, options: GuideOptions): Promise<void> {
     const path: string = guidesPath(rawRole);
-    const text: string | undefined = await textOf(context, options);
+    const text: string | undefined = await readTextOption(context.stdin, options);
     if (options.name === undefined || options.description === undefined || text === undefined) {
         throw usageError('Diga o nome (--name), quando o agente abre o guia (--description) e o texto (--text ou --text-file).');
     }
@@ -138,7 +123,7 @@ function expectedVersionOf(raw: string | undefined): number | undefined {
 export async function guidesEdit(context: CliContext, rawRole: string, guideId: string, options: GuideOptions): Promise<void> {
     const path: string = guidesPath(rawRole, guideId);
     const expected: number | undefined = expectedVersionOf(options.expectedVersion);
-    const text: string | undefined = await textOf(context, options);
+    const text: string | undefined = await readTextOption(context.stdin, options);
     if (options.name === undefined && options.description === undefined && text === undefined) {
         throw usageError('Diga o que mudar: --name, --description, --text ou --text-file.');
     }

@@ -400,7 +400,7 @@ describe('nexo brain import', () => {
     });
 
     it('names the area (not its id) before asking for the yes', async () => {
-        const h: Harness = harness({ 'GET /v1/brain/areas': { body: { areas: [{ id: AREA, name: 'Financeiro' }] } } });
+        const h: Harness = harness({ 'GET /v1/brain/index': { body: { areas: [{ id: AREA, name: 'Financeiro' }] } } });
 
         expect(await run(h.context, ['brain', 'import', folder, '--scope', 'area', '--area', AREA])).toBe(0);
 

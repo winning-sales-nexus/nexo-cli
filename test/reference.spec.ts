@@ -25,5 +25,21 @@ describe('cliReference', () => {
         const push: CommandEntry | undefined = find(reference.program, 'nexo connect push');
         expect(push?.arguments[0]).toMatchObject({ name: 'pasta', required: false, default: '.' });
         expect(push?.options.find((option) => option.flags === '-m, --summary <texto>')?.required).toBe(true);
+        const brain: CommandEntry | undefined = find(reference.program, 'nexo brain');
+        expect(brain?.commands.map((command) => command.name)).toEqual([
+            'index',
+            'list',
+            'show',
+            'notices',
+            'create',
+            'edit',
+            'publish',
+            'unpublish',
+            'undo',
+            'import'
+        ]);
+        const brainList: CommandEntry | undefined = find(reference.program, 'nexo brain list');
+        expect(brainList?.options.find((option) => option.flags === '--kind <tipo>')?.choices).toEqual(['norm', 'fact', 'manner']);
+        expect(find(reference.program, 'nexo knowledge')).toBeUndefined();
     });
 });

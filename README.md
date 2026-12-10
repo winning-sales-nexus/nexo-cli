@@ -281,41 +281,30 @@ nexo crm pipelines role <id> sales            # define o papel: pre_sales, sales
 
 `role` define o papel de um funil (`pre_sales`, `sales` ou `out`); só funis de vendas (`sales`) entram na análise, e a escolha manual prevalece sobre a sugestão do Nexo. Só administrador, com o escopo restrito `crm:schema` (`nexo login --scopes <os seus>,crm:schema`). Ambos aceitam `--json`.
 
-## Cérebro: skills por texto livre, por ideia e por item
+## Cérebro: afirmações, avisos e importação de materiais
 
 ```sh
-nexo brain areas                              # as áreas da empresa (o id vai em --area)
-nexo brain import <pasta> --scope company     # sobe os documentos de uma pasta de projeto do Claude para a Base; --scope area --area <área> para uma área
+nexo brain index                                                       # contagens por camada, áreas, times, avisos e resumo das afirmações ativas
+nexo brain list                                                        # lista todas as afirmações ativas no seu alcance
+nexo brain list orcamento --kind norm --level company                  # busca híbrida (sem acento + significado) com filtros
+nexo brain show <afirmação>                                            # afirmação completa, fontes e histórico de revisões (versão, ids de revisão e rodada)
+nexo brain create --kind norm --level company --text "Desconto máximo de 10%" --rule-subject discount --rule-limit "10%" --rule-approver "Diretoria"
+nexo brain create --kind fact --level area --scope <área> --title "Prazo" --text-file nota.md --topic implantação
+nexo brain edit <afirmação> --expected-version 1 --text "Desconto máximo de 12%"   # edição com controle de versão (CAS); --status active|disabled liga/desliga
+nexo brain publish <afirmação> --expected-version 2                    # publica afirmação ativa da empresa para clientes (só administrador)
+nexo brain unpublish <afirmação> --expected-version 3                  # revoga para uso apenas interno (só administrador)
+nexo brain undo <afirmação> --expected-version 4 --revision <revisão>  # desfaz uma revisão (ou --consolidation-run <rodada> para uma rodada da consolidação)
+nexo brain notices                                                     # avisos de conflito gravados pela consolidação no seu alcance
+nexo brain import <pasta> --scope company                              # sobe os documentos de uma pasta para a Base; --scope area --area <área> para uma área
 nexo brain import <pasta> --scope company --external --topic preço --yes --json   # material também para clientes, com tópicos; sem perguntar, com o resultado cru
-nexo brain list area --scope <área>           # as skills de um nível (area, team, company ou person; a pessoal é só sua)
-nexo brain create area --area <área> --objective "Follow-up curto" --moment follow_up_draft \
-  --always "citar o último passo" --always "propor uma data" --never "prometer desconto" --example "Oi, Ana..."
-nexo brain create company --body "Quando usar: ..."    # texto livre; empresa: sem --area/--team
-nexo brain create team --team <time> ...
-nexo brain edit area <skill> --add-always "propor uma data" --update-never "prometer desconto => prometer prazo" --remove-always "..."
-nexo brain edit company <skill> --remove-never "..." --confirm-shrink
-nexo brain remove team <skill> --yes          # vale para company, area, team e person
-nexo brain create person --objective ... --moment ... --always ... --example ...   # skill pessoal, pela ideia
 ```
 
-`import` sobe cada documento da pasta (PDF, DOCX, PPTX, XLSX, MD e TXT, até 25 MB cada) como um material da Base, pelo link assinado do armazenamento, e confirma o envio: sem tema, **interno** (só o time) e, com `--external`, também para clientes (só no nível da empresa). `--topic` (repita) organiza o que o Nexo aprende do material. O Nexo lê cada material em seguida. Um arquivo numa subpasta leva o caminho relativo como nome do material (até 200 caracteres; num caminho maior, sai o começo), para que dois arquivos de mesmo nome em pastas diferentes não se confundam na Base. Cada arquivo sai em uma linha: `entrou`, `já estava` (o mesmo arquivo já está na Base) ou `ficou de fora` (com o motivo da API), e o resto continua. Só o conteúdo idêntico volta como `já estava`: um arquivo editado entra como material novo, e o antigo continua valendo até ser trocado ou removido na Base. No limite de envios da API, a CLI espera o tempo que a API pede e segue. Pastas e arquivos ocultos, links simbólicos, `node_modules` e o `SKILL.md` ficam de fora (o import leva só documentos; a skill se cria com `create`). A cota da Base e o limite de envios são da API, e uma recusa de acesso volta como a API a deu. `--json` imprime `files` (o resultado de cada arquivo) e `ignored`, também quando o import para no meio: aí `files` traz o que foi até a parada, e o erro sai no stderr.
+Os comandos consomem direto a fachada unificada `/v1/brain/*` (o mesmo contrato e o mesmo alcance da tela, do Copiloto e do MCP), sem filtragem local. Ler (`index`, `list`, `show`, `notices`) pede `context:read`; escrever (`create`, `edit`, `publish`, `unpublish`, `undo`, `import`) pede `calibration:write` e pessoa autenticada com permissão na camada (`publish` e `unpublish` exigem também perfil Administrador na camada `company`). Atende também por `nexo cerebro`.
 
-`create` aceita o texto livre (`--body`, com `--name` e `--description` opcionais; o Cérebro escreve o que faltar) ou a **ideia** (objetivo, momento — veja os valores na saída de `nexo brain list <nível> --json` —, o que fazer sempre, o que nunca fazer, um exemplo). Cada campo vai se você passar; a API diz se falta algo. A skill nasce em teste e já vale para o nível dela. A CLI sempre pede ao Cérebro o veredito (`acceptVerdict=true`): se ele segurar o texto (contradiz, repete ou guardou), a CLI mostra a nota e **não diz que gravou**; quando pode trocar o que foi contradito, `--confirm-replace` repete o pedido trocando (dá para desfazer). `edit` muda um item por vez (`--add-*`, `--update-*` com `"atual => novo"`, `--remove-*`, em `always` ou `never`) e nenhuma outra linha muda; a edição que tira item volta 409 e só passa com `--confirm-shrink`, depois do sim da pessoa. Os erros da API (hierarquia, texto recusado, nome repetido, falta de permissão) aparecem com a explicação. Só admin, com o escopo `calibration:write` para escrever. Atende também por `nexo cerebro`. Quando o Cérebro segura a escrita, a saída é 0 (ele avisa, não barra); quem automatiza lê `--json` (`saved`/`verdict`).
-
-## Base de conhecimento: itens
-
-```sh
-nexo knowledge items list --type rule         # os itens, com o tipo e o estado de cada um (--page, --page-size)
-nexo knowledge items create --type price --text "..."
-nexo knowledge items create --type rule --text "..." --subject discount --limit "10%" --approver "Ana"   # regra: --subject obrigatório; --condition, --limit, --exception, --approver opcionais
-nexo knowledge items edit <item> --text "..." --type practice
-nexo knowledge items off <item>                # tira de uso, sem apagar; `on` religa
-nexo knowledge items create --type price --text "..." --confirmation-token <token>   # troca o item contradito, com o token que o Cérebro devolveu (vale para edit também)
-nexo knowledge items undo-replacement <item>  # desfaz uma troca: o item que saiu volta e o que o trocou sai
-nexo knowledge items remove <item> --yes      # remove de vez (não volta com o mesmo material)
-```
-
-Os tipos são `rule`, `practice`, `product_fact`, `price`, `proof` e `standard`; a Base não tem mais temas. Mudar o tipo gera uma revisão e o item passa a "editado". Sair de `rule` apaga os campos da regra; item `rule` novo ou virando `rule` pede `--subject` (`discount`, `minimum_price`, `deadline`, `payment_terms`, `integration`, `scope`, `implementation`); numa edição de regra os campos que você não mandar ficam vazios, então mande todos os que valem. Só admin, com o escopo `calibration:write` para escrever. Atende também por `nexo base`.
+- **Busca e filtros.** `list [busca...]` aceita `--kind` (`norm`, `fact`, `manner`), `--level` (`company`, `area`, `team`, `person`), `--scope <id>`, `--origin` (`human`, `source`, `inferred_team`, `inferred_customer`), `--audience` (`internal`, `external`), `--status` (`active`, `disabled`, `superseded`, `expired`), `--subject-type` (`company`, `account`, `contact`, `user`), `--subject-id <id>` e `--limit <n>`. Sem termos de busca, devolve a lista inteira (e só corta se `--limit` vier); com termos, a busca híbrida da API devolve até 50, ou o `--limit`.
+- **Escrita com vigência imediata e CAS.** `create` entra em vigor na hora (`origin: human`, interna por padrão; `--external` só para admin na camada `company`). `edit`, `publish`, `unpublish` e `undo` exigem `--expected-version <n>` (a versão atual mostrada por `show`); se alguém mudou a afirmação no meio, a API devolve 409 e nada é sobrescrito. Qualquer edição incrementa a versão e tira a afirmação do atendimento externo até nova publicação com `publish`; `edit` também aceita `--clear-title`, `--clear-topics`, `--clear-rule`, `--clear-valid-until` e `--status active|disabled`.
+- **Desfazer e avisos.** `undo` aceita exatamente um entre `--revision <id>` e `--consolidation-run <id>` (os dois ids aparecem no histórico de `show`) e nunca devolve publicação externa sozinho. `notices` lista os avisos de conflito gravados pela consolidação offline no seu alcance.
+- **Importação de materiais.** `import` sobe cada documento da pasta (PDF, DOCX, PPTX, XLSX, MD e TXT, até 25 MB cada) como um material da Base, pelo link assinado do armazenamento, e confirma o envio: sem tema, **interno** (só o time) e, com `--external`, também para clientes (só no nível da empresa). `--topic` (repita) organiza o que o Nexo aprende do material. O Nexo lê cada material em seguida. Um arquivo numa subpasta leva o caminho relativo como nome do material (até 200 caracteres; num caminho maior, sai o começo), para que dois arquivos de mesmo nome em pastas diferentes não se confundam na Base. Cada arquivo sai em uma linha: `entrou`, `já estava` (o mesmo arquivo já está na Base) ou `ficou de fora` (com o motivo da API), e o resto continua. Só o conteúdo idêntico volta como `já estava`: um arquivo editado entra como material novo, e o antigo continua valendo até ser trocado ou removido na Base. No limite de envios da API, a CLI espera o tempo que a API pede e segue. Pastas e arquivos ocultos, links simbólicos, `node_modules` e o `SKILL.md` ficam de fora (o import leva só documentos). A cota da Base e o limite de envios são da API, e uma recusa de acesso volta como a API a deu. `--json` imprime `files` (o resultado de cada arquivo) e `ignored`, também quando o import para no meio: aí `files` traz o que foi até a parada, e o erro sai no stderr.
 
 ## Modelos de mensagem e o e-mail com a marca
 

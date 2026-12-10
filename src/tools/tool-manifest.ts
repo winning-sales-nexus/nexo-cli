@@ -188,19 +188,20 @@ export const COMMAND_TOOLS: Readonly<Record<string, ToolDeclaration>> = {
     'nexo agents guides edit': { key: ['attendance_guide_get', 'attendance_guide_save'] },
     'nexo agents guides on': { key: 'attendance_guide_set_status' },
     'nexo agents guides off': { key: 'attendance_guide_set_status' },
-    'nexo brain areas': { none: 'Skills do Cérebro pela ideia, em /v1/brain; ainda sem chave de ferramenta no produto' },
-    'nexo brain list': { none: 'Skills do Cérebro pela ideia, em /v1/brain; ainda sem chave de ferramenta no produto' },
-    'nexo brain create': { none: 'Skills do Cérebro pela ideia, em /v1/brain; ainda sem chave de ferramenta no produto' },
-    'nexo brain edit': { none: 'Skills do Cérebro pela ideia, em /v1/brain; ainda sem chave de ferramenta no produto' },
-    'nexo brain remove': { none: 'Skills do Cérebro pela ideia, em /v1/brain; ainda sem chave de ferramenta no produto' },
+    'nexo brain index': { none: 'Fachada do Cérebro em GET /v1/brain/index; ainda sem chave de ferramenta própria no produto' },
+    'nexo brain list': { none: 'Fachada do Cérebro em GET /v1/brain/claims; ainda sem chave de ferramenta própria no produto' },
+    'nexo brain show': { none: 'Fachada do Cérebro em GET /v1/brain/claims/:id; ainda sem chave de ferramenta própria no produto' },
+    'nexo brain create': { none: 'Fachada do Cérebro em POST /v1/brain/claims; ainda sem chave de ferramenta própria no produto' },
+    'nexo brain edit': { none: 'Fachada do Cérebro em PATCH /v1/brain/claims/:id; ainda sem chave de ferramenta própria no produto' },
+    'nexo brain publish': {
+        none: 'Fachada do Cérebro em POST /v1/brain/claims/:id/external; ainda sem chave de ferramenta própria no produto'
+    },
+    'nexo brain unpublish': {
+        none: 'Fachada do Cérebro em POST /v1/brain/claims/:id/external; ainda sem chave de ferramenta própria no produto'
+    },
+    'nexo brain undo': { none: 'Fachada do Cérebro em POST /v1/brain/claims/:id/undo; ainda sem chave de ferramenta própria no produto' },
+    'nexo brain notices': { none: 'Fachada do Cérebro em GET /v1/brain/notices; ainda sem chave de ferramenta própria no produto' },
     'nexo brain import': { key: 'knowledge_change' },
-    'nexo knowledge items list': { key: 'settings' },
-    'nexo knowledge items create': { key: 'knowledge_change' },
-    'nexo knowledge items edit': { key: 'knowledge_change' },
-    'nexo knowledge items on': { key: 'knowledge_change' },
-    'nexo knowledge items off': { key: 'knowledge_change' },
-    'nexo knowledge items undo-replacement': { key: 'knowledge_change' },
-    'nexo knowledge items remove': { key: 'knowledge_change' },
     'nexo skills install': {
         none: 'Entrega as skills (produto no projeto, empresa/área/time na pasta do usuário); não é ferramenta de produto'
     },
