@@ -66,38 +66,40 @@ const ITEM: Record<string, unknown> = {
     id: ID,
     type: 'rule',
     text: 'Licença anual',
-    status: 'in_use',
-    themeId: THEME,
-    theme: { id: THEME, name: 'Nexo: licença e contrato' }
+    status: 'in_use'
 };
 
 describe('nexo knowledge', () => {
-    it('edits type and theme and refuses an unknown type or an empty edit', async () => {
+    it('edits the type and refuses an unknown type or an empty edit', async () => {
         const h: Harness = harness({ [`PATCH /v1/knowledge/items/${ID}`]: { body: ITEM } });
 
-        expect(await run(h.context, ['knowledge', 'items', 'edit', ID, '--type', 'practice', '--theme', THEME])).toBe(0);
-        expect(h.calls[0]?.body).toEqual({ type: 'practice', themeId: THEME });
+        expect(await run(h.context, ['knowledge', 'items', 'edit', ID, '--type', 'practice'])).toBe(0);
+        expect(h.calls[0]?.body).toEqual({ type: 'practice' });
         expect(await run(h.context, ['knowledge', 'items', 'edit', ID, '--type', 'nope'])).not.toBe(0);
         expect(await run(h.context, ['knowledge', 'items', 'edit', ID])).not.toBe(0);
         expect(h.calls).toHaveLength(1);
     });
 
-    it('creates an item in a theme', async () => {
+    it('creates an item with no theme to choose', async () => {
         const h: Harness = harness({ 'POST /v1/knowledge/items': { status: 201, body: ITEM } });
 
-        const code: number = await run(h.context, ['knowledge', 'items', 'create', '--type', 'price', '--text', 'R$ 10', '--theme', THEME]);
+        const code: number = await run(h.context, ['knowledge', 'items', 'create', '--type', 'price', '--text', 'R$ 10']);
 
         expect(code).toBe(0);
-        expect(h.calls[0]?.body).toEqual({ type: 'price', text: 'R$ 10', themeId: THEME });
+        expect(h.calls[0]?.body).toEqual({ type: 'price', text: 'R$ 10' });
     });
 
-    it('lists the items with their theme', async () => {
+    it('lists the items with their type and state, passing the page to the API', async () => {
         const h: Harness = harness({
-            'GET /v1/knowledge/items?type=rule': { body: { data: [ITEM], pagination: { page: 1, totalPages: 1, totalRecords: 1 } } }
+            'GET /v1/knowledge/items?type=rule&page=2&pageSize=10': {
+                body: { data: [ITEM], pagination: { page: 2, totalPages: 3, totalRecords: 21 } }
+            }
         });
 
-        expect(await run(h.context, ['knowledge', 'items', 'list', '--type', 'rule'])).toBe(0);
-        expect(h.out()).toContain('Nexo: licença e contrato');
+        expect(await run(h.context, ['knowledge', 'items', 'list', '--type', 'rule', '--page', '2', '--page-size', '10'])).toBe(0);
+        expect(h.out()).toContain(`${ID}  rule         [in_use]`);
+        expect(h.out()).not.toContain('tema');
+        expect(h.err()).toContain('Página 2 de 3');
     });
 
     it('sends the rule fields on create and edit, with nulls for what is not given', async () => {
@@ -134,22 +136,6 @@ describe('nexo knowledge', () => {
         });
         expect(await run(h.context, ['knowledge', 'items', 'create', '--type', 'rule', '--text', 'x'])).not.toBe(0);
         expect(h.calls).toHaveLength(2);
-    });
-
-    it('filters the list by theme on the client, walking every page', async () => {
-        const other: Record<string, unknown> = { ...ITEM, id: ID2, themeId: ID, theme: { id: ID, name: 'Outro' } };
-        const h: Harness = harness({
-            'GET /v1/knowledge/items?page=1&pageSize=100': {
-                body: { data: [ITEM], pagination: { page: 1, totalPages: 2, totalRecords: 2 } }
-            },
-            'GET /v1/knowledge/items?page=2&pageSize=100': {
-                body: { data: [other], pagination: { page: 2, totalPages: 2, totalRecords: 2 } }
-            }
-        });
-
-        expect(await run(h.context, ['knowledge', 'items', 'list', '--theme', THEME, '--json'])).toBe(0);
-        expect(h.calls).toHaveLength(2);
-        expect(JSON.parse(h.out())).toMatchObject({ data: [{ id: ID }] });
     });
 
     it('turns an item on and off and removes one, asking the verdict only on the way in', async () => {
@@ -259,12 +245,15 @@ describe('nexo knowledge', () => {
         expect(h.out()).toContain('Troca desfeita');
     });
 
-    it('no longer has resolve, --needs-you, themes or items move, and does not remove without the yes', async () => {
+    it('no longer has resolve, --needs-you, themes, --theme or items move, and does not remove without the yes', async () => {
         const h: Harness = harness({});
 
         expect(await run(h.context, ['knowledge', 'items', 'resolve', ID, '--action', 'use'])).not.toBe(0);
         expect(await run(h.context, ['knowledge', 'items', 'list', '--needs-you'])).not.toBe(0);
         expect(await run(h.context, ['knowledge', 'items', 'move', '--theme', THEME, ID])).not.toBe(0);
+        expect(await run(h.context, ['knowledge', 'items', 'list', '--theme', THEME])).not.toBe(0);
+        expect(await run(h.context, ['knowledge', 'items', 'create', '--type', 'price', '--text', 'R$ 10', '--theme', THEME])).not.toBe(0);
+        expect(await run(h.context, ['knowledge', 'items', 'edit', ID2, '--theme', THEME])).not.toBe(0);
         expect(await run(h.context, ['knowledge', 'themes', 'list'])).not.toBe(0);
         expect(await run(h.context, ['knowledge', 'themes', 'create', 'Preços'])).not.toBe(0);
         expect(await run(h.context, ['knowledge', 'themes', 'rename', THEME, 'Preços'])).not.toBe(0);
@@ -276,7 +265,10 @@ describe('nexo knowledge', () => {
         await run(help.context, ['knowledge', '--help']);
         await run(help.context, ['knowledge', 'items', '--help']);
         await run(help.context, ['knowledge', 'items', 'edit', '--help']);
-        expect(help.out()).not.toContain('themes');
+        await run(help.context, ['knowledge', 'items', 'create', '--help']);
+        await run(help.context, ['knowledge', 'items', 'list', '--help']);
+        expect(help.out()).not.toContain('theme');
+        expect(help.out()).not.toContain('tema');
         expect(help.out()).not.toMatch(/\bmove\b/);
     });
 });

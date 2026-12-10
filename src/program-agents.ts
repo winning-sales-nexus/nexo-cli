@@ -1,4 +1,7 @@
+import { Option } from 'commander';
 import type { Command } from 'commander';
+import { guidesCreate, guidesEdit, guidesList, guidesShow, guidesSwitch } from './commands/agent-guides.js';
+import type { GuideOptions } from './commands/agent-guides.js';
 import { agentsHours, agentsList, agentsSet, agentsShow } from './commands/agents.js';
 import type { AgentsOptions } from './commands/agents.js';
 import type { CliContext } from './context.js';
@@ -54,6 +57,74 @@ function addHours(agents: Command, context: CliContext): void {
         });
 }
 
+const ROLE_HELP: string = 'sdr ou cs';
+
+function addGuideReads(guides: Command, context: CliContext): void {
+    guides
+        .command('list')
+        .description('Lista os guias de um agente, com o estado e quando o agente abre cada um')
+        .argument('<agente>', ROLE_HELP)
+        .addOption(new Option('--status <estado>', 'só os ligados (active) ou só os desligados (disabled)').choices(['active', 'disabled']))
+        .action(async (role: string, _options: GuideOptions, command: Command) => {
+            await guidesList(context, role, command.optsWithGlobals());
+        });
+    guides
+        .command('show')
+        .description('Abre um guia: nome, quando usar, estado, versão e o texto que o agente lê')
+        .argument('<agente>', ROLE_HELP)
+        .argument('<guia>', 'id do guia')
+        .action(async (role: string, guideId: string, _options: GuideOptions, command: Command) => {
+            await guidesShow(context, role, guideId, command.optsWithGlobals());
+        });
+}
+
+function withGuideContent(command: Command): Command {
+    return command
+        .option('--name <nome>', 'o nome do guia, em uma linha')
+        .option('--description <texto>', 'quando o agente abre o guia, em uma linha')
+        .option('--text <texto>', 'o texto que o agente lê')
+        .option('--text-file <arquivo>', 'o texto de um arquivo, ou - para o stdin');
+}
+
+function addGuideWrites(guides: Command, context: CliContext): void {
+    withGuideContent(
+        guides
+            .command('create')
+            .description('Cria um guia, já ligado: vale no próximo turno do agente (perfil que edita os agentes)')
+            .argument('<agente>', ROLE_HELP)
+    ).action(async (role: string, _options: GuideOptions, command: Command) => {
+        await guidesCreate(context, role, command.optsWithGlobals());
+    });
+    withGuideContent(
+        guides
+            .command('edit')
+            .description('Edita o nome, o quando usar ou o texto de um guia; o que não vier fica como está')
+            .argument('<agente>', ROLE_HELP)
+            .argument('<guia>', 'id do guia')
+    ).action(async (role: string, guideId: string, _options: GuideOptions, command: Command) => {
+        await guidesEdit(context, role, guideId, command.optsWithGlobals());
+    });
+    for (const on of [true, false]) {
+        guides
+            .command(on ? 'on' : 'off')
+            .description(on ? 'Liga um guia: o agente volta a abri-lo' : 'Desliga um guia: o agente deixa de abri-lo, sem apagar')
+            .argument('<agente>', ROLE_HELP)
+            .argument('<guia>', 'id do guia')
+            .action(async (role: string, guideId: string, _options: GuideOptions, command: Command) => {
+                await guidesSwitch(context, role, guideId, on, command.optsWithGlobals());
+            });
+    }
+}
+
+function addGuides(agents: Command, context: CliContext): void {
+    const guides: Command = agents
+        .command('guides')
+        .alias('guias')
+        .description('Os guias do Agente SDR e do Agente CS: lista, abre, cria, edita, liga e desliga');
+    addGuideReads(guides, context);
+    addGuideWrites(guides, context);
+}
+
 /** Commander keeps only the last of --book-meeting and --no-book-meeting, so the contradiction is read from the arguments. */
 function refuseBothBookFlags(command: Command): void {
     let root: Command = command;
@@ -70,10 +141,11 @@ export function addAgentCommands(program: Command, context: CliContext): void {
     const agents: Command = program
         .command('agents')
         .alias('agentes')
-        .description('Os Agentes de atendimento (SDR e CS): o estado, a configuração e o horário de reunião')
+        .description('Os Agentes de atendimento (SDR e CS): o estado, a configuração, os guias e o horário de reunião')
         .action(async (_options: AgentsOptions, command: Command) => {
             await agentsList(context, command.optsWithGlobals());
         });
     addShowAndSet(agents, context);
     addHours(agents, context);
+    addGuides(agents, context);
 }

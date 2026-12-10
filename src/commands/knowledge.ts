@@ -17,7 +17,6 @@ export const RULE_SUBJECTS: readonly string[] = [
 export const ITEM_TYPES: readonly string[] = ['rule', 'practice', 'product_fact', 'price', 'proof', 'standard'];
 
 export interface KnowledgeOptions extends GlobalOptions {
-    readonly theme?: string;
     readonly type?: string;
     readonly text?: string;
     readonly subject?: string;
@@ -36,8 +35,6 @@ interface Item {
     readonly type: string;
     readonly text: string;
     readonly status: string;
-    readonly themeId?: string;
-    readonly theme?: { readonly id: string; readonly name: string };
 }
 
 /** What the Cérebro answers to a write of an item: the item itself with the verdict beside it, or the verdict with nothing written. */
@@ -97,12 +94,8 @@ function ruleOf(options: KnowledgeOptions): Record<string, string | null> | unde
     };
 }
 
-function themeName(item: Item): string {
-    return item.theme?.name ?? item.themeId ?? '-';
-}
-
 function printItem(context: CliContext, item: Item): void {
-    printLine(context, `${item.id}  ${item.type.padEnd(12)} [${item.status}]  tema: ${themeName(item)}`);
+    printLine(context, `${item.id}  ${item.type.padEnd(12)} [${item.status}]`);
     printLine(context, `  ${item.text}`);
 }
 
@@ -145,56 +138,18 @@ function tokenOf(options: KnowledgeOptions): { readonly confirmationToken?: stri
     return options.confirmationToken === undefined ? {} : { confirmationToken: options.confirmationToken };
 }
 
-const MAX_LIST_PAGES: number = 200;
-
-async function listPage(context: CliContext, options: KnowledgeOptions, query: Record<string, string>): Promise<ItemPage> {
-    return (await call(context, options, 'GET', '/v1/knowledge/items', { query })) as ItemPage;
-}
-
-function inTheme(items: readonly Item[], themeId: string): readonly Item[] {
-    return items.filter((item: Item) => (item.themeId ?? item.theme?.id) === themeId);
-}
-
-/** Walks every page and keeps the items of one theme: the API has no theme filter on the list. */
-async function itemsOfTheme(
-    context: CliContext,
-    options: KnowledgeOptions,
-    base: Record<string, string>,
-    themeId: string
-): Promise<ItemPage> {
-    const kept: Item[] = [];
-    let page: number = 1;
-    let totalPages: number = 1;
-    while (page <= totalPages && page <= MAX_LIST_PAGES) {
-        const result: ItemPage = await listPage(context, options, { ...base, page: String(page), pageSize: '100' });
-        kept.push(...inTheme(result.data, themeId));
-        totalPages = result.pagination.totalPages;
-        page += 1;
-    }
-    return { data: kept, pagination: { page: 1, totalPages: 1, totalRecords: kept.length } };
-}
-
 function listQueryOf(options: KnowledgeOptions): Record<string, string> {
-    const query: Record<string, string> = {};
     const type: string | undefined = typeOf(options.type);
-    if (type !== undefined) {
-        query.type = type;
-    }
-    if (options.theme === undefined) {
-        if (options.page !== undefined) {
-            query.page = options.page;
-        }
-        if (options.pageSize !== undefined) {
-            query.pageSize = options.pageSize;
-        }
-    }
-    return query;
+    return {
+        ...(type === undefined ? {} : { type }),
+        ...(options.page === undefined ? {} : { page: options.page }),
+        ...(options.pageSize === undefined ? {} : { pageSize: options.pageSize })
+    };
 }
 
 export async function itemsList(context: CliContext, options: KnowledgeOptions): Promise<void> {
     const query: Record<string, string> = listQueryOf(options);
-    const page: ItemPage =
-        options.theme === undefined ? await listPage(context, options, query) : await itemsOfTheme(context, options, query, options.theme);
+    const page: ItemPage = (await call(context, options, 'GET', '/v1/knowledge/items', { query })) as ItemPage;
     if (options.json === true) {
         printJson(context, page);
         return;
@@ -224,9 +179,6 @@ export async function itemsCreate(context: CliContext, options: KnowledgeOptions
     if (rule !== undefined) {
         body.rule = rule;
     }
-    if (options.theme !== undefined) {
-        body.themeId = options.theme;
-    }
     const entry: ItemEntry = (await call(context, options, 'POST', '/v1/knowledge/items', { query: ACCEPT_VERDICT, body })) as ItemEntry;
     if (options.json === true) {
         printJson(context, entry);
@@ -241,9 +193,6 @@ export async function itemsEdit(context: CliContext, itemId: string, options: Kn
     if (type !== undefined) {
         body.type = type;
     }
-    if (options.theme !== undefined) {
-        body.themeId = options.theme;
-    }
     if (options.text !== undefined) {
         body.text = options.text;
     }
@@ -252,7 +201,7 @@ export async function itemsEdit(context: CliContext, itemId: string, options: Kn
         body.rule = rule;
     }
     if (Object.keys(body).length === 0) {
-        throw usageError('Nenhuma mudança: use --text, --type, --theme ou os campos da regra (--subject ...).');
+        throw usageError('Nenhuma mudança: use --text, --type ou os campos da regra (--subject ...).');
     }
     const entry: ItemEntry = (await call(context, options, 'PATCH', itemPath(itemId), {
         query: ACCEPT_VERDICT,
