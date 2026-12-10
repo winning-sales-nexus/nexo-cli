@@ -82,7 +82,8 @@ const HINT_BY_TYPE: Readonly<Record<string, string | null>> = {
     'connect.hosts_awaiting_approval': 'Aprove os hosts: `nexo connect hosts approve` abre a tela do conector, e a aprovação é da pessoa.',
     'connect.pause_before_delete': 'Só se apaga um conector pausado ou em rascunho: pause antes com `nexo connect pause`.',
     'connect.run_in_progress': 'Há uma execução em andamento: espere terminar (veja `nexo connect runs`) e tente de novo.',
-    'agents.template_required': 'Diga o modelo da versão nova com --template <id>.'
+    'agents.template_required': 'Diga o modelo da versão nova com --template <id>.',
+    'skills.not_found': 'Veja as skills no seu alcance com `nexo skills list`.'
 };
 
 function planHint(problem: Problem): string {

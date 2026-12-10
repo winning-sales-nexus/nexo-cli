@@ -1,15 +1,26 @@
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { RemoteSkill, RemoteSkillEntry } from './remote-skills.js';
-import { LEVEL_LABELS } from './remote-skills.js';
 import type { SkillTarget } from './skill-targets.types.js';
 
 /**
- * The skills of the company, area, team and person live in the folder of the user, never in the project's: in the project they would
- * be committed, and a personal skill would leak into the repository. Each file carries the profile in the folder name and a marker.
+ * The active Cérebro skills of the company, area, team and person live in the user folder, never in the project:
+ * in the project they would be committed and personal skills would leak into the repository. Each folder carries
+ * the profile in its name and a marker file.
  */
 export type UserTool = 'claude' | 'cursor' | 'codex';
+
+export type UserSkillLevel = 'company' | 'area' | 'team' | 'person';
+
+export interface UserSkill {
+    readonly id: string;
+    readonly name: string;
+    readonly level: UserSkillLevel;
+    readonly description: string;
+    readonly body: string;
+    readonly version: number;
+}
 
 export const USER_TOOLS: readonly UserTool[] = ['claude', 'cursor', 'codex'];
 
@@ -17,6 +28,13 @@ const USER_DIRECTORIES: Readonly<Record<UserTool, readonly string[]>> = {
     claude: ['.claude', 'skills'],
     cursor: ['.cursor', 'skills'],
     codex: ['.codex', 'skills']
+};
+
+const LEVEL_LABELS: Readonly<Record<UserSkillLevel, string>> = {
+    company: 'empresa',
+    area: 'área',
+    team: 'time',
+    person: 'pessoal'
 };
 
 const CURSOR_READS: readonly UserTool[] = ['claude', 'codex'];
@@ -34,8 +52,8 @@ export function userSkillsDirectory(home: string, tool: UserTool): string {
 }
 
 /**
- * The tools that receive the skills of the client. Cursor also reads the folders of Claude Code and of Codex, so whoever uses Cursor with
- * one of them gets each skill in a single folder (the one of Claude Code, when it is there), or Cursor would load it twice.
+ * The tools that receive the client skills. Cursor also reads the folders of Claude Code and Codex, so whoever
+ * uses Cursor with one of them gets each skill in a single folder (Claude Code when present), avoiding duplicates.
  */
 export function userToolsFor(home: string, targets: readonly SkillTarget[]): readonly UserTool[] {
     const chosen: ReadonlySet<UserTool> = new Set(targets.map((target: SkillTarget) => TOOL_OF_TARGET[target]));
@@ -48,112 +66,58 @@ export function userToolsFor(home: string, targets: readonly SkillTarget[]): rea
     return [reader ?? 'cursor'];
 }
 
-function slugOf(text: string): string {
-    return text
+function slugOf(text: string, fallback: string = 'skill'): string {
+    const slug: string = text
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-+|-+$/g, '');
+    return slug === '' ? fallback : slug;
 }
 
-export function folderNameOf(profile: string, skill: Pick<RemoteSkill, 'name'>): string {
-    return `nexo-${slugOf(profile)}-${slugOf(skill.name)}`;
+/** Uses the random tail of the id (safe for UUIDv7, whose prefix is a timestamp), falling back to a SHA-256 prefix. */
+function idSuffixOf(id: string): string {
+    const tail: string = id
+        .replace(/[^a-z0-9]/gi, '')
+        .toLowerCase()
+        .slice(-8);
+    if (tail.length === 8) {
+        return tail;
+    }
+    return createHash('sha256').update(id).digest('hex').slice(0, 8);
+}
+
+function versionTagOf(version: number): string {
+    return `v${String(version)}`;
+}
+
+export function folderNameOf(profile: string, skill: Pick<UserSkill, 'id' | 'level' | 'name'>, disambiguate: boolean = false): string {
+    const base: string = `nexo-${slugOf(profile, 'default')}-${slugOf(skill.name, 'skill')}`;
+    return disambiguate ? `${base}-${skill.level}-${idSuffixOf(skill.id)}` : base;
 }
 
 function oneLine(text: string): string {
     return text.replace(/\s+/g, ' ').trim();
 }
 
-export function userSkillFileOf(profile: string, skill: RemoteSkill, now: Date): string {
+export function userSkillFileOf(profile: string, folderName: string, skill: UserSkill, now: Date): string {
     return [
         '---',
-        `name: ${folderNameOf(profile, skill)}`,
+        `name: ${folderName}`,
         `description: ${JSON.stringify(oneLine(skill.description))}`,
         'metadata:',
         `  nexo-profile: ${JSON.stringify(profile)}`,
+        `  nexo-id: ${JSON.stringify(skill.id)}`,
         `  nexo-level: ${skill.level}`,
         `  nexo-level-label: ${LEVEL_LABELS[skill.level]}`,
-        `  nexo-version: ${JSON.stringify(skill.version)}`,
+        `  nexo-version: ${JSON.stringify(versionTagOf(skill.version))}`,
         `  nexo-installed-at: ${now.toISOString()}`,
         '---',
         '',
         skill.body.trim(),
         ''
     ].join('\n');
-}
-
-/** The folder of the index of the Cérebro: one skill per tool whose body is the list of descriptions, never the bodies. */
-export function contextIndexFolderName(profile: string): string {
-    return `nexo-${slugOf(profile)}-indice-do-cerebro`;
-}
-
-/** One line of the index: markdown and line breaks of a title or description cannot open a heading, a list or a block of the file. */
-function inlineText(text: string): string {
-    return oneLine(text).replace(/[\\`*_[\]<>|#]/g, (char: string) => `\\${char}`);
-}
-
-function unitLine(unit: RemoteSkillEntry): string {
-    const kind: string = unit.kind.replace(/[^\w.-]/g, '_');
-    const id: string = oneLine(unit.name).replaceAll('`', "'");
-    const title: string = inlineText(unit.title);
-    const description: string = inlineText(unit.description);
-    const text: string = [title === '' ? 'sem título' : title, description === '' ? '' : description]
-        .filter((part: string) => part !== '')
-        .join('. ');
-    return `- \`${id}\` (${kind}, ${LEVEL_LABELS[unit.level]}): ${text}${/[.!?:]$/.test(text) ? '' : '.'}`;
-}
-
-/**
- * The index of the Cérebro for the AI of the person: name, type, level and description of each unit of context, plus the instruction to open
- * one with `nexo skills show`. It carries no body and no date, so an index that did not change is not rewritten.
- */
-export function contextIndexFileOf(profile: string, units: readonly RemoteSkillEntry[]): string {
-    return [
-        '---',
-        `name: ${contextIndexFolderName(profile)}`,
-        'description: "Índice do Cérebro da empresa: contexto que o Nexo guarda (regras, preferências, notas, identidade visual). Consulte antes de responder sobre a empresa, os clientes ou como trabalhar aqui."',
-        'metadata:',
-        `  nexo-profile: ${JSON.stringify(profile)}`,
-        '  nexo-index: context',
-        '---',
-        '',
-        '# Índice do Cérebro',
-        '',
-        'Este arquivo só lista o que existe, com a descrição de cada unidade. O texto de uma unidade não está aqui: quando uma descrição servir ao que você está fazendo, abra a unidade com o comando abaixo e leia o conteúdo na hora.',
-        '',
-        '```',
-        'nexo skills show <id>',
-        '```',
-        '',
-        ...units.map(unitLine),
-        ''
-    ].join('\n');
-}
-
-function indexFolders(home: string, tools: readonly UserTool[], profile: string, units: readonly RemoteSkillEntry[]): readonly string[] {
-    return units.length === 0 ? [] : tools.map((tool: UserTool) => join(userSkillsDirectory(home, tool), contextIndexFolderName(profile)));
-}
-
-function syncContextIndex(
-    home: string,
-    tools: readonly UserTool[],
-    profile: string,
-    units: readonly RemoteSkillEntry[]
-): readonly string[] {
-    if (units.length === 0) {
-        return [];
-    }
-    const content: string = contextIndexFileOf(profile, units);
-    return tools.flatMap((tool: UserTool) => {
-        const folder: string = join(userSkillsDirectory(home, tool), contextIndexFolderName(profile));
-        const file: string = join(folder, 'SKILL.md');
-        if (existsSync(file) && existsSync(join(folder, MARKER)) && readFileSync(file, 'utf8') === content) {
-            return [];
-        }
-        mkdirSync(folder, { recursive: true });
-        writeFileSync(join(folder, MARKER), `${profile}\n`);
-        writeFileSync(file, content);
-        return [file];
-    });
 }
 
 function foldersOf(directory: string, profile: string): readonly string[] {
@@ -169,7 +133,7 @@ function foldersOf(directory: string, profile: string): readonly string[] {
         });
 }
 
-/** Removes what this profile left in the three folders of the user; the product skills of the project and other profiles stay. */
+/** Removes what this profile left in the three user folders; the product skills of the project and other profiles stay. */
 export function removeUserSkills(home: string, profile: string): readonly string[] {
     const removed: string[] = USER_TOOLS.flatMap((tool: UserTool) => foldersOf(userSkillsDirectory(home, tool), profile));
     for (const folder of removed) {
@@ -181,39 +145,35 @@ export function removeUserSkills(home: string, profile: string): readonly string
 export interface UserSkillsSync {
     /** Files written: skills that were new or whose version changed. */
     readonly written: readonly string[];
-    /** Skills already in every folder at the version the API lists: not downloaded and not rewritten, only their date refreshed. */
+    /** Skills already in every folder at the version the API lists: not rewritten, only their date refreshed. */
     readonly upToDate: readonly string[];
-    /** Folders of this profile that are no longer in the reach (skill excluded, team left, no longer active). */
+    /** Folders of this profile that are no longer active in the reach (disabled, removed, or legacy index folders). */
     readonly removed: readonly string[];
 }
 
-export type LoadSkill = (entry: RemoteSkillEntry) => Promise<RemoteSkill>;
-
+const ID_LINE: RegExp = /^ {2}nexo-id: (.*)$/m;
 const VERSION_LINE: RegExp = /^ {2}nexo-version: (.*)$/m;
 const LEVEL_LINE: RegExp = /^ {2}nexo-level: (.*)$/m;
 const INSTALLED_AT_LINE: RegExp = /^( {2}nexo-installed-at: ).*$/m;
 
-function isCurrent(folder: string, profile: string, entry: RemoteSkillEntry): boolean {
+function isCurrent(folder: string, profile: string, skill: UserSkill): boolean {
     const marker: string = join(folder, MARKER);
     const file: string = join(folder, 'SKILL.md');
     if (!existsSync(marker) || !existsSync(file) || readFileSync(marker, 'utf8').trim() !== profile) {
         return false;
     }
     const content: string = readFileSync(file, 'utf8');
+    const id: string | undefined = ID_LINE.exec(content)?.[1];
     const version: string | undefined = VERSION_LINE.exec(content)?.[1];
     const level: string | undefined = LEVEL_LINE.exec(content)?.[1];
-    return version === JSON.stringify(entry.version) && level === entry.level;
+    return id === JSON.stringify(skill.id) && version === JSON.stringify(versionTagOf(skill.version)) && level === skill.level;
 }
 
-function folderOf(home: string, tool: UserTool, profile: string, entry: RemoteSkillEntry): string {
-    return join(userSkillsDirectory(home, tool), folderNameOf(profile, entry));
-}
-
-function writeSkill(folder: string, profile: string, fresh: RemoteSkill, now: Date): string {
+function writeSkill(folder: string, folderName: string, profile: string, skill: UserSkill, now: Date): string {
     mkdirSync(folder, { recursive: true });
     writeFileSync(join(folder, MARKER), `${profile}\n`);
     const file: string = join(folder, 'SKILL.md');
-    writeFileSync(file, userSkillFileOf(profile, fresh, now));
+    writeFileSync(file, userSkillFileOf(profile, folderName, skill, now));
     return file;
 }
 
@@ -224,8 +184,18 @@ function refreshDate(folder: string, now: Date): void {
 
 interface Slot {
     readonly folder: string;
-    readonly entry: RemoteSkillEntry;
+    readonly folderName: string;
+    readonly skill: UserSkill;
     readonly current: boolean;
+}
+
+function slugCountsOf(skills: readonly UserSkill[]): ReadonlyMap<string, number> {
+    const counts: Map<string, number> = new Map();
+    for (const skill of skills) {
+        const slug: string = slugOf(skill.name, 'skill');
+        counts.set(slug, (counts.get(slug) ?? 0) + 1);
+    }
+    return counts;
 }
 
 function removeUnwanted(profile: string, wanted: ReadonlySet<string>, home: string): readonly string[] {
@@ -239,48 +209,35 @@ function removeUnwanted(profile: string, wanted: ReadonlySet<string>, home: stri
 }
 
 /**
- * Brings the folders of the user to what the API lists for the profile, comparing versions instead of wiping and rewriting: a skill whose
- * version did not change is neither downloaded nor rewritten (only its date is refreshed, which is what the "older than a day" rule reads),
- * a new or changed one is written, and what left the reach is removed. Every body is downloaded before anything is touched, so a network
- * failure in the middle leaves the folders as they were.
+ * Syncs the user folders with the active Cérebro skills returned by `GET /v1/brain/skills?status=active`,
+ * comparing id, level and version so unchanged skills only refresh their date, new or changed ones are written,
+ * and disabled, removed or legacy folders leave the machine.
  */
-export async function syncUserSkills(
+export function syncUserSkills(
     home: string,
     tools: readonly UserTool[],
     profile: string,
-    entries: readonly RemoteSkillEntry[],
-    load: LoadSkill,
-    now: Date = new Date(),
-    units: readonly RemoteSkillEntry[] = []
-): Promise<UserSkillsSync> {
+    skills: readonly UserSkill[],
+    now: Date = new Date()
+): UserSkillsSync {
+    const counts: ReadonlyMap<string, number> = slugCountsOf(skills);
     const slots: readonly Slot[] = tools.flatMap((tool: UserTool) =>
-        entries.map((entry: RemoteSkillEntry) => {
-            const folder: string = folderOf(home, tool, profile, entry);
-            return { folder, entry, current: isCurrent(folder, profile, entry) };
+        skills.map((skill: UserSkill) => {
+            const folderName: string = folderNameOf(profile, skill, (counts.get(slugOf(skill.name, 'skill')) ?? 0) > 1);
+            const folder: string = join(userSkillsDirectory(home, tool), folderName);
+            return { folder, folderName, skill, current: isCurrent(folder, profile, skill) };
         })
     );
-    const stale: ReadonlySet<RemoteSkillEntry> = new Set(slots.filter((slot: Slot) => !slot.current).map((slot: Slot) => slot.entry));
-    const loaded: readonly RemoteSkill[] = await Promise.all([...stale].map(load));
-    const bodies: ReadonlyMap<string, RemoteSkill> = new Map(loaded.map((skill: RemoteSkill) => [skill.name, skill]));
-    const wanted: ReadonlySet<string> = new Set([...slots.map((slot: Slot) => slot.folder), ...indexFolders(home, tools, profile, units)]);
+    const staleIds: ReadonlySet<string> = new Set(slots.filter((slot: Slot) => !slot.current).map((slot: Slot) => slot.skill.id));
+    const wanted: ReadonlySet<string> = new Set(slots.map((slot: Slot) => slot.folder));
     const removed: readonly string[] = removeUnwanted(profile, wanted, home);
-    const indexed: readonly string[] = syncContextIndex(home, tools, profile, units);
     const written: readonly string[] = slots.flatMap((slot: Slot) => {
-        const fresh: RemoteSkill | undefined = bodies.get(slot.entry.name);
-        if (slot.current || fresh === undefined) {
+        if (slot.current) {
             refreshDate(slot.folder, now);
             return [];
         }
-        return [writeSkill(slot.folder, profile, fresh, now)];
+        return [writeSkill(slot.folder, slot.folderName, profile, slot.skill, now)];
     });
-    const upToDate: readonly string[] = entries
-        .filter((entry: RemoteSkillEntry) => !stale.has(entry))
-        .map((entry: RemoteSkillEntry) => entry.name);
-    return { written: [...written, ...indexed], upToDate, removed };
-}
-
-export function installedUserTools(home: string, profile: string, skill: Pick<RemoteSkill, 'name'>): readonly UserTool[] {
-    return USER_TOOLS.filter((tool: UserTool) =>
-        existsSync(join(userSkillsDirectory(home, tool), folderNameOf(profile, skill), 'SKILL.md'))
-    );
+    const upToDate: readonly string[] = skills.filter((skill: UserSkill) => !staleIds.has(skill.id)).map((skill: UserSkill) => skill.name);
+    return { written, upToDate, removed };
 }

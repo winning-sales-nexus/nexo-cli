@@ -46,6 +46,7 @@ export const TOOL_KEYS: readonly string[] = [
     'automation_change',
     'automations',
     'billing',
+    'brain_skills',
     'catalog_change',
     'catalog_products',
     'change_apply',
@@ -203,10 +204,13 @@ export const COMMAND_TOOLS: Readonly<Record<string, ToolDeclaration>> = {
     'nexo brain notices': { none: 'Fachada do Cérebro em GET /v1/brain/notices; ainda sem chave de ferramenta própria no produto' },
     'nexo brain import': { key: 'knowledge_change' },
     'nexo skills install': {
-        none: 'Entrega as skills (produto no projeto, empresa/área/time na pasta do usuário); não é ferramenta de produto'
+        none: 'Entrega as skills (produto no projeto, empresa/área/time/pessoal na pasta do usuário); não é ferramenta de produto'
     },
-    'nexo skills list': { none: 'Lista as skills com o nível de cada uma; lê GET /v1/skills, não é ferramenta de produto' },
-    'nexo skills show': { none: 'Mostra uma skill (GET /v1/skills/{nome}); não é ferramenta de produto' },
+    'nexo skills list': { key: 'brain_skills' },
+    'nexo skills show': { key: 'brain_skills' },
+    'nexo skills create': { key: 'brain_skills' },
+    'nexo skills edit': { key: 'brain_skills' },
+    'nexo skills remove': { key: 'brain_skills' },
     'nexo mcp setup': { none: 'Configura o MCP no cliente de IA' },
     'nexo connect systems': { key: 'connect_systems' },
     'nexo connect list': { key: 'connectors_list' },
