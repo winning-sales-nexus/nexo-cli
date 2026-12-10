@@ -381,8 +381,8 @@ describe('nexo brain writes', () => {
         expect(edited.calls[0]?.body).toEqual({ expectedVersion: 1, text: 'Texto pelo stdin' });
     });
 
-    it('edits a claim with expectedVersion (CAS), clear flags and status toggle, and notes when external publication drops', async () => {
-        const updated: Record<string, unknown> = {
+    it('edits a claim with expectedVersion (CAS), clear flags and status toggle, and tells to re-enable before publishing when disabled', async () => {
+        const disabled: Record<string, unknown> = {
             ...CLAIM,
             audience: 'external',
             externalPublished: false,
@@ -390,7 +390,7 @@ describe('nexo brain writes', () => {
             version: 2,
             status: 'disabled'
         };
-        const h: Harness = harness({ [`PATCH /v1/brain/claims/${ID}`]: { body: updated } });
+        const h: Harness = harness({ [`PATCH /v1/brain/claims/${ID}`]: { body: disabled } });
 
         expect(
             await run(h.context, [
@@ -407,20 +407,78 @@ describe('nexo brain writes', () => {
                 'disabled'
             ])
         ).toBe(0);
-        expect(h.calls[0]).toEqual({
-            method: 'PATCH',
-            path: `/v1/brain/claims/${ID}`,
-            body: {
-                expectedVersion: 1,
-                title: null,
-                topics: [],
-                rule: null,
-                validUntil: null,
-                status: 'disabled'
+        expect(h.calls).toEqual([
+            {
+                method: 'PATCH',
+                path: `/v1/brain/claims/${ID}`,
+                body: {
+                    expectedVersion: 1,
+                    title: null,
+                    topics: [],
+                    rule: null,
+                    validUntil: null,
+                    status: 'disabled'
+                }
+            }
+        ]);
+        expect(h.out()).toContain('Afirmação atualizada: versão 2.');
+        expect(h.out()).toContain('desligada');
+        expect(h.out()).toContain('--status active');
+        expect(h.out()).toContain('nexo brain publish');
+
+        const activeEdit: Harness = harness({
+            [`PATCH /v1/brain/claims/${ID}`]: {
+                body: {
+                    ...CLAIM,
+                    audience: 'external',
+                    externalPublished: false,
+                    externalPublishedVersion: 1,
+                    version: 3,
+                    status: 'active'
+                }
             }
         });
-        expect(h.out()).toContain('Afirmação atualizada: versão 2.');
-        expect(h.out()).toContain('nexo brain publish');
+        expect(await run(activeEdit.context, ['brain', 'edit', ID, '--expected-version', '2', '--text', 'Texto novo'])).toBe(0);
+        expect(activeEdit.out()).toContain('Saiu do atendimento externo até nova publicação (`nexo brain publish`).');
+        expect(activeEdit.out()).not.toContain('--status active');
+    });
+
+    it('merges partial --rule-* edits over current.rule from GET while keeping the caller expectedVersion', async () => {
+        const h: Harness = harness({
+            [`GET /v1/brain/claims/${ID}`]: { body: { ...DETAIL, claim: { ...CLAIM, version: 4 } } },
+            [`PATCH /v1/brain/claims/${ID}`]: {
+                body: { ...CLAIM, version: 5, rule: { ...(CLAIM.rule as Record<string, unknown>), limit: '12%' } }
+            }
+        });
+
+        expect(await run(h.context, ['brain', 'edit', ID, '--expected-version', '1', '--rule-limit', '12%'])).toBe(0);
+        expect(h.calls).toEqual([
+            { method: 'GET', path: `/v1/brain/claims/${ID}`, body: undefined },
+            {
+                method: 'PATCH',
+                path: `/v1/brain/claims/${ID}`,
+                body: {
+                    expectedVersion: 1,
+                    rule: {
+                        subject: 'discount',
+                        condition: 'plano anual',
+                        limit: '12%',
+                        exception: null,
+                        approver: 'Diretoria'
+                    }
+                }
+            }
+        ]);
+
+        const fromNull: Harness = harness({
+            [`GET /v1/brain/claims/${ID}`]: { body: { ...DETAIL, claim: { ...CLAIM, rule: null } } },
+            [`PATCH /v1/brain/claims/${ID}`]: { body: { ...CLAIM, version: 2 } }
+        });
+        expect(await run(fromNull.context, ['brain', 'edit', ID, '--expected-version', '1', '--rule-subject', 'deadline'])).toBe(0);
+        expect(fromNull.calls[1]?.body).toEqual({
+            expectedVersion: 1,
+            rule: { subject: 'deadline', condition: null, limit: null, exception: null, approver: null }
+        });
     });
 
     it('publishes and unpublishes a claim with POST /v1/brain/claims/:id/external and expectedVersion', async () => {

@@ -1,9 +1,8 @@
-import { createReadStream } from 'node:fs';
 import { clientOf, printJson, printLine, sessionOf } from '../context.js';
 import type { CliContext, GlobalOptions } from '../context.js';
 import { usageError } from '../errors.js';
 import type { ApiResponse, HttpMethod } from '../http/nexo-client.js';
-import { readAll } from '../input/read-input.js';
+import { readTextOption } from '../input/read-input.js';
 
 export type ClaimKind = 'norm' | 'fact' | 'manner';
 export type ClaimLevel = 'company' | 'area' | 'team' | 'person';
@@ -258,20 +257,6 @@ function expectedVersionOf(raw: string | undefined): number {
     return positiveIntOf(raw, '--expected-version <n>', 'Veja a versão atual em `nexo brain show <id>`.');
 }
 
-async function textOf(context: CliContext, options: { readonly text?: string; readonly textFile?: string }): Promise<string | undefined> {
-    if (options.text !== undefined && options.textFile !== undefined) {
-        throw usageError('Escolha --text ou --text-file, não os dois.');
-    }
-    if (options.textFile === undefined) {
-        return options.text;
-    }
-    try {
-        return await readAll(options.textFile === '-' ? context.stdin : createReadStream(options.textFile));
-    } catch {
-        throw usageError(`Não consegui ler ${options.textFile === '-' ? 'o stdin' : options.textFile}.`);
-    }
-}
-
 function definedEntries(pairs: readonly (readonly [string, unknown])[]): Record<string, unknown> {
     const result: Record<string, unknown> = {};
     for (const [key, value] of pairs) {
@@ -496,7 +481,7 @@ export async function brainShow(context: CliContext, claimId: string, options: G
 
 /** Creates a claim with immediate effect (`POST /v1/brain/claims`). */
 export async function brainCreate(context: CliContext, options: BrainCreateOptions): Promise<void> {
-    const text: string | undefined = await textOf(context, options);
+    const text: string | undefined = await readTextOption(context.stdin, options);
     if (options.kind === undefined || options.level === undefined || text === undefined || text.trim() === '') {
         throw usageError('Diga o tipo (--kind), a camada (--level) e o texto (--text ou --text-file).');
     }
@@ -535,42 +520,83 @@ function assertNoClearConflicts(options: BrainEditOptions, rule: Record<string, 
     }
 }
 
-function editPatchOf(options: BrainEditOptions, text: string | undefined): Record<string, unknown> {
-    const rule: Record<string, unknown> | undefined = ruleInputOf(options);
-    assertNoClearConflicts(options, rule);
+function mergedRule(current: ClaimRule | null, changes: Readonly<Record<string, unknown>>): ClaimRule {
+    const pick = (key: keyof ClaimRule): string | null =>
+        changes[key] === undefined ? (current?.[key] ?? null) : (changes[key] as string);
+    return {
+        subject: pick('subject'),
+        condition: pick('condition'),
+        limit: pick('limit'),
+        exception: pick('exception'),
+        approver: pick('approver')
+    };
+}
+
+/** The API replaces the whole `rule` object on PATCH, so a partial `--rule-*` edit merges over the current rule while keeping the caller's CAS version. */
+async function resolveRulePatch(
+    context: CliContext,
+    claimId: string,
+    options: BrainEditOptions,
+    ruleChanges: Readonly<Record<string, unknown>> | undefined
+): Promise<ClaimRule | null | undefined> {
+    if (options.clearRule === true) {
+        return null;
+    }
+    if (ruleChanges === undefined) {
+        return undefined;
+    }
+    const detail: BrainClaimDetailView = (await call(context, options, {
+        method: 'GET',
+        path: claimPath(claimId)
+    })) as BrainClaimDetailView;
+    return mergedRule(detail.claim.rule, ruleChanges);
+}
+
+function editPatchOf(options: BrainEditOptions, text: string | undefined, rule: ClaimRule | null | undefined): Record<string, unknown> {
     const topics: readonly string[] | undefined =
         options.clearTopics === true ? [] : options.topic !== undefined && options.topic.length > 0 ? options.topic : undefined;
     return definedEntries([
         ['title', options.clearTitle === true ? null : options.title],
         ['text', text],
         ['topics', topics],
-        ['rule', options.clearRule === true ? null : rule],
+        ['rule', rule],
         ['pin', options.pin],
         ['validUntil', options.clearValidUntil === true ? null : options.validUntil],
         ['status', options.status]
     ]);
 }
 
+function editExternalNote(claim: BrainClaimView): string {
+    if (claim.audience !== 'external' || claim.externalPublished) {
+        return '';
+    }
+    if (claim.status === 'disabled') {
+        return ' Ficou desligada e fora do atendimento externo; reative com `--status active` antes de publicar (`nexo brain publish`).';
+    }
+    return ' Saiu do atendimento externo até nova publicação (`nexo brain publish`).';
+}
+
 /** Edits a claim with required CAS `expectedVersion` (`PATCH /v1/brain/claims/:id`). */
 export async function brainEdit(context: CliContext, claimId: string, options: BrainEditOptions): Promise<void> {
     const expectedVersion: number = expectedVersionOf(options.expectedVersion);
-    const text: string | undefined = await textOf(context, options);
-    const patch: Record<string, unknown> = editPatchOf(options, text);
-    if (Object.keys(patch).length === 0) {
+    const text: string | undefined = await readTextOption(context.stdin, options);
+    const ruleChanges: Record<string, unknown> | undefined = ruleInputOf(options);
+    assertNoClearConflicts(options, ruleChanges);
+    const hasFields: boolean =
+        Object.keys(editPatchOf(options, text, options.clearRule === true ? null : (ruleChanges as ClaimRule | undefined))).length > 0;
+    if (!hasFields) {
         throw usageError(
             'Nenhuma mudança: informe --title, --text, --text-file, --topic, --rule-*, --pin, --valid-until, --status ou --clear-*.'
         );
     }
+    const rule: ClaimRule | null | undefined = await resolveRulePatch(context, claimId, options, ruleChanges);
+    const patch: Record<string, unknown> = editPatchOf(options, text, rule);
     const claim: BrainClaimView = (await call(context, options, {
         method: 'PATCH',
         path: claimPath(claimId),
         body: { expectedVersion, ...patch }
     })) as BrainClaimView;
-    const extra: string =
-        claim.audience === 'external' && !claim.externalPublished
-            ? ' Saiu do atendimento externo até nova publicação (`nexo brain publish`).'
-            : '';
-    printSaved(context, options, claim, `Afirmação atualizada: versão ${String(claim.version)}.${extra}`);
+    printSaved(context, options, claim, `Afirmação atualizada: versão ${String(claim.version)}.${editExternalNote(claim)}`);
 }
 
 /** Publishes or revokes a company claim for external customer-facing use (`POST /v1/brain/claims/:id/external`). */
