@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
@@ -10,7 +10,13 @@ import { run } from '../src/run.js';
 
 const API: string = 'https://mcp-nexo.winningsales.com.br';
 const ID: string = '0192b2f0-0000-7000-8000-0000000000b1';
+const ID2: string = '0192b2f0-0000-7000-8000-0000000000b2';
 const AREA: string = '0192b2f0-0000-7000-8000-0000000000a1';
+const TEAM: string = '0192b2f0-0000-7000-8000-0000000000t1';
+const ACCOUNT: string = '0192b2f0-0000-7000-8000-0000000000c1';
+const REV: string = '0192b2f0-0000-7000-8000-0000000000r1';
+const RUN: string = '0192b2f0-0000-7000-8000-0000000000e1';
+const NOTICE: string = '0192b2f0-0000-7000-8000-0000000000n1';
 
 interface Call {
     readonly method: string;
@@ -25,7 +31,7 @@ interface Harness {
     readonly err: () => string;
 }
 
-function harness(routes: Readonly<Record<string, { status?: number; body: unknown }>>): Harness {
+function harness(routes: Readonly<Record<string, { status?: number; body: unknown }>>, stdin: string = ''): Harness {
     const calls: Call[] = [];
     const stdout: PassThrough = new PassThrough();
     const stderr: PassThrough = new PassThrough();
@@ -37,9 +43,9 @@ function harness(routes: Readonly<Record<string, { status?: number; body: unknow
         const path: string = url.replace(API, '');
         const method: string = init?.method ?? 'GET';
         calls.push({ method, path, body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined });
-        const route: { status?: number; body: unknown } = routes[`${method} ${path.replace(/[?&]acceptVerdict=true/, '')}`] ?? {
+        const route: { status?: number; body: unknown } = routes[`${method} ${path}`] ?? {
             status: 404,
-            body: { title: 'Não encontrado' }
+            body: { title: 'Não encontrado', status: 404 }
         };
         const status: number = route.status ?? 200;
         return Promise.resolve(
@@ -52,7 +58,7 @@ function harness(routes: Readonly<Record<string, { status?: number; body: unknow
     const context: CliContext = {
         store: new CredentialsStore(mkdtempSync(join(tmpdir(), 'nexo-brain-'))),
         env: { NEXO_TOKEN: `nexo_pat_${'d'.repeat(38)}` },
-        stdin: Readable.from(['']),
+        stdin: Readable.from([stdin]),
         stdout,
         stderr,
         fetchFn,
@@ -61,309 +67,509 @@ function harness(routes: Readonly<Record<string, { status?: number; body: unknow
     return { context, calls, out: () => out, err: () => err };
 }
 
-const SKILL: Record<string, unknown> = {
+const CLAIM: Record<string, unknown> = {
     id: ID,
-    name: 'area-vendas-follow-up',
-    description: 'Quando escrever o follow-up',
-    status: 'tentative',
+    subjectType: 'company',
+    subjectId: null,
+    kind: 'norm',
+    level: 'company',
+    scopeId: null,
+    scopeName: null,
+    taskScope: null,
+    audience: 'internal',
+    origin: 'human',
+    externalPublishedVersion: null,
+    externalPublished: false,
+    title: 'Desconto anual',
+    text: 'Desconto máximo de 10% no plano anual.',
+    topics: ['preço', 'desconto'],
+    rule: { subject: 'discount', condition: 'plano anual', limit: '10%', exception: null, approver: 'Diretoria' },
+    status: 'active',
+    pin: 'auto',
+    supersededByClaimId: null,
+    validUntil: null,
     version: 1,
-    saved: true,
-    contradictsBelow: []
+    createdByUserId: '0192b2f0-0000-7000-8000-0000000000u1',
+    createdAt: '2026-12-09T10:00:00.000Z',
+    updatedAt: '2026-12-09T10:00:00.000Z'
 };
 
-describe('nexo brain', () => {
-    it('creates an area skill from the idea and sends the old fields and no name, description or body', async () => {
-        const h: Harness = harness({ 'POST /v1/brain/area-skills': { status: 201, body: SKILL } });
+const INDEX: Record<string, unknown> = {
+    company: { id: null, name: null, claimCount: 2, normCount: 1, factCount: 1, mannerCount: 0, externalCount: 1 },
+    areas: [{ id: AREA, name: 'Vendas', claimCount: 1, normCount: 0, factCount: 1, mannerCount: 0, externalCount: 0 }],
+    teams: [{ id: TEAM, name: 'Enterprise', claimCount: 0, normCount: 0, factCount: 0, mannerCount: 0, externalCount: 0 }],
+    person: {
+        id: '0192b2f0-0000-7000-8000-0000000000u1',
+        name: null,
+        claimCount: 1,
+        normCount: 0,
+        factCount: 0,
+        mannerCount: 1,
+        externalCount: 0
+    },
+    noticesCount: 1,
+    claims: [
+        {
+            id: ID,
+            title: 'Desconto anual',
+            kind: 'norm',
+            level: 'company',
+            scopeId: null,
+            scopeName: null,
+            origin: 'human',
+            audience: 'internal',
+            externalPublished: false,
+            status: 'active',
+            version: 1,
+            updatedAt: '2026-12-09T10:00:00.000Z'
+        }
+    ]
+};
 
-        const code: number = await run(h.context, [
-            'brain',
-            'create',
-            'area',
-            '--area',
-            AREA,
-            '--objective',
-            'Follow-up curto',
-            '--moment',
-            'follow_up_draft',
-            '--always',
-            'citar o último passo',
-            '--always',
-            'propor data',
-            '--never',
-            'prometer desconto',
-            '--example',
-            'Oi, Ana'
-        ]);
+const DETAIL: Record<string, unknown> = {
+    claim: CLAIM,
+    sources: [
+        {
+            id: '0192b2f0-0000-7000-8000-0000000000s1',
+            claimId: ID,
+            claimVersion: 1,
+            sourceKind: 'human',
+            stance: 'supports',
+            materialVersionId: null,
+            pageIndex: null,
+            pageLabel: null,
+            webPageId: null,
+            conversationChannel: null,
+            conversationId: null,
+            excerpt: 'Definido em reunião de diretoria.',
+            answeredByUserId: null,
+            occurredAt: '2026-12-09T09:00:00.000Z',
+            createdAt: '2026-12-09T10:00:00.000Z'
+        }
+    ],
+    revisions: [
+        {
+            id: REV,
+            claimId: ID,
+            version: 1,
+            event: 'created',
+            actorType: 'human',
+            actorUserId: '0192b2f0-0000-7000-8000-0000000000u1',
+            consolidationRunId: null,
+            title: 'Desconto anual',
+            text: 'Desconto máximo de 10% no plano anual.',
+            audience: 'internal',
+            status: 'active',
+            rule: CLAIM.rule,
+            reason: null,
+            createdAt: '2026-12-09T10:00:00.000Z'
+        },
+        {
+            id: '0192b2f0-0000-7000-8000-0000000000r2',
+            claimId: ID,
+            version: 2,
+            event: 'edited',
+            actorType: 'consolidation',
+            actorUserId: null,
+            consolidationRunId: RUN,
+            title: 'Desconto anual',
+            text: 'Desconto máximo de 10%.',
+            audience: 'internal',
+            status: 'active',
+            rule: CLAIM.rule,
+            reason: 'consolidation_merge',
+            createdAt: '2026-12-10T03:00:00.000Z'
+        }
+    ]
+};
 
-        expect(code).toBe(0);
-        expect(h.calls[0]?.body).toEqual({
-            areaId: AREA,
-            objective: 'Follow-up curto',
-            moment: 'follow_up_draft',
-            always: ['citar o último passo', 'propor data'],
-            never: ['prometer desconto'],
-            example: 'Oi, Ana'
-        });
-        expect(h.out()).toContain('Skill criada');
+describe('nexo brain reads', () => {
+    it('shows the index with company, areas, teams, person, notices count and active claims, and prints raw JSON with --json', async () => {
+        const h: Harness = harness({ 'GET /v1/brain/index': { body: INDEX } });
+
+        expect(await run(h.context, ['brain', 'index'])).toBe(0);
+        expect(h.out()).toContain('Empresa: 2 afirmações (1 normas, 1 fatos, 0 preferências, 1 para clientes)');
+        expect(h.out()).toContain(`${AREA}  Vendas`);
+        expect(h.out()).toContain(`${TEAM}  Enterprise`);
+        expect(h.out()).toContain('Avisos de conflito: 1 (veja com `nexo brain notices`)');
+        expect(h.out()).toContain(`${ID}  [norma, empresa, interno, v1]  Desconto anual`);
+
+        const json: Harness = harness({ 'GET /v1/brain/index': { body: INDEX } });
+        expect(await run(json.context, ['brain', 'index', '--json'])).toBe(0);
+        expect(JSON.parse(json.out())).toEqual(INDEX);
     });
 
-    it('creates a company skill with no place field and the same body as before for the old fields', async () => {
-        const h: Harness = harness({ 'POST /v1/brain/company-skills': { status: 201, body: SKILL } });
-        const base: string[] = ['brain', 'create', 'company', '--objective', 'x', '--moment', 'follow_up_draft', '--example', 'y'];
-
-        expect(await run(h.context, [...base, '--never', 'inventar'])).toBe(0);
-        expect(h.calls[0]?.body).toMatchObject({ never: ['inventar'], always: [] });
-        expect(h.calls[0]?.body).not.toHaveProperty('areaId');
-    });
-
-    it('edits by item and sends confirmShrink only when asked', async () => {
-        const h: Harness = harness({ [`PUT /v1/brain/team-skills/${ID}`]: { body: { ...SKILL, version: 2 } } });
-
-        const code: number = await run(h.context, [
-            'brain',
-            'edit',
-            'team',
-            ID,
-            '--add-always',
-            'novo',
-            '--update-never',
-            'velho => novo',
-            '--remove-always',
-            'tirar',
-            '--confirm-shrink'
-        ]);
-
-        expect(code).toBe(0);
-        expect(h.calls[0]?.body).toEqual({
-            changes: [
-                { op: 'add', list: 'sempre', item: 'novo' },
-                { op: 'update', list: 'nunca', item: 'velho', to: 'novo' },
-                { op: 'remove', list: 'sempre', item: 'tirar' }
-            ],
-            confirmShrink: true
-        });
-        expect(h.out()).toContain('versão 2');
-    });
-
-    it('shows the shrink confirmation as a readable message', async () => {
+    it('lists and searches claims sending only the provided query parameters with no local filtering or default limit', async () => {
+        const filteredPath: string =
+            `/v1/brain/claims?q=orcamento+anual&kind=norm&level=area&scopeId=${AREA}` +
+            `&origin=human&audience=external&status=disabled&subjectType=account&subjectId=${ACCOUNT}&limit=15`;
         const h: Harness = harness({
-            [`PUT /v1/brain/company-skills/${ID}`]: {
-                status: 409,
-                body: {
-                    type: 'brain.skill_shrink_needs_confirmation',
-                    title: 'Conflito',
-                    detail: 'A edição tira item da skill',
-                    status: 409
+            'GET /v1/brain/claims': { body: { items: [CLAIM] } },
+            [`GET ${filteredPath}`]: { body: { items: [] } }
+        });
+
+        expect(await run(h.context, ['brain', 'list'])).toBe(0);
+        expect(h.out()).toContain(`${ID}  [norma, empresa, ativa, humano, interno, v1]  Desconto anual`);
+        expect(h.out()).toContain('Desconto máximo de 10% no plano anual.');
+        expect(h.out()).toContain('assunto: discount | condição: plano anual | limite: 10% | aprovador: Diretoria');
+
+        expect(
+            await run(h.context, [
+                'brain',
+                'list',
+                'orcamento',
+                'anual',
+                '--kind',
+                'norm',
+                '--level',
+                'area',
+                '--scope',
+                AREA,
+                '--origin',
+                'human',
+                '--audience',
+                'external',
+                '--status',
+                'disabled',
+                '--subject-type',
+                'account',
+                '--subject-id',
+                ACCOUNT,
+                '--limit',
+                '15'
+            ])
+        ).toBe(0);
+        expect(h.out()).toContain('Nenhuma afirmação.');
+        expect(h.calls.map((call: Call) => call.path)).toEqual(['/v1/brain/claims', filteredPath]);
+    });
+
+    it('shows one claim with its metadata, sources and revision history (including consolidationRunId) and supports --json', async () => {
+        const h: Harness = harness({ [`GET /v1/brain/claims/${ID}`]: { body: DETAIL } });
+
+        expect(await run(h.context, ['brain', 'show', ID])).toBe(0);
+        expect(h.out()).toContain('Desconto máximo de 10% no plano anual.');
+        expect(h.out()).toContain('tópicos: preço, desconto');
+        expect(h.out()).toContain('Fontes (1):');
+        expect(h.out()).toContain('Definido em reunião de diretoria.');
+        expect(h.out()).toContain('Histórico (2):');
+        expect(h.out()).toContain(`${REV}  v1  created`);
+        expect(h.out()).toContain(`rodada:${RUN}`);
+
+        const json: Harness = harness({ [`GET /v1/brain/claims/${ID}`]: { body: DETAIL } });
+        expect(await run(json.context, ['brain', 'show', ID, '--json'])).toBe(0);
+        expect(JSON.parse(json.out())).toEqual(DETAIL);
+    });
+
+    it('lists consolidation conflict notices and handles an empty list', async () => {
+        const noticeBody: Record<string, unknown> = {
+            items: [
+                {
+                    id: NOTICE,
+                    claimId: ID,
+                    claimVersion: 1,
+                    summary: 'Conflita com o desconto de 15% citado no manual.',
+                    occurredAt: '2026-12-10T04:00:00.000Z',
+                    createdAt: '2026-12-10T04:00:00.000Z',
+                    updatedAt: '2026-12-10T04:00:00.000Z',
+                    claim: CLAIM
                 }
-            }
-        });
+            ]
+        };
+        const h: Harness = harness({ 'GET /v1/brain/notices': { body: noticeBody } });
+        expect(await run(h.context, ['brain', 'notices'])).toBe(0);
+        expect(h.out()).toContain(`${NOTICE}  afirmação ${ID} (v1)`);
+        expect(h.out()).toContain('conflito: Conflita com o desconto de 15% citado no manual.');
 
-        const code: number = await run(h.context, ['brain', 'edit', 'company', ID, '--remove-never', 'x']);
+        const empty: Harness = harness({ 'GET /v1/brain/notices': { body: { items: [] } } });
+        expect(await run(empty.context, ['brain', 'notices'])).toBe(0);
+        expect(empty.out()).toContain('Nenhum aviso de conflito.');
 
-        expect(code).not.toBe(0);
-        expect(h.err()).toContain('tira item da skill');
-        expect(h.err()).toContain('--confirm-shrink');
-        expect(h.err()).not.toContain('30%');
+        const json: Harness = harness({ 'GET /v1/brain/notices': { body: noticeBody } });
+        expect(await run(json.context, ['brain', 'notices', '--json'])).toBe(0);
+        expect(JSON.parse(json.out())).toEqual(noticeBody);
     });
+});
 
-    it('rejects an update with no arrow and an edit with no change', async () => {
-        const h: Harness = harness({});
-
-        expect(await run(h.context, ['brain', 'edit', 'area', ID, '--update-always', 'sem seta'])).not.toBe(0);
-        expect(await run(h.context, ['brain', 'edit', 'area', ID])).not.toBe(0);
-        expect(h.calls).toEqual([]);
-    });
-
-    it('creates a skill from free text with name, description and body only', async () => {
-        const h: Harness = harness({ 'POST /v1/brain/company-skills': { status: 201, body: SKILL } });
-
-        const code: number = await run(h.context, [
-            'brain',
-            'create',
-            'company',
-            '--name',
-            'follow-up',
-            '--description',
-            'Quando escrever o follow-up',
-            '--body',
-            'Quando usar: follow-up.\nSeja curto.'
-        ]);
-
-        expect(code).toBe(0);
-        expect(h.calls[0]?.body).toEqual({
-            name: 'follow-up',
-            description: 'Quando escrever o follow-up',
-            body: 'Quando usar: follow-up.\nSeja curto.'
-        });
-    });
-
-    it('sends only the body when only --body is given', async () => {
-        const h: Harness = harness({ 'POST /v1/brain/company-skills': { status: 201, body: SKILL } });
-
-        expect(await run(h.context, ['brain', 'create', 'company', '--body', 'Quando usar: follow-up.'])).toBe(0);
-        expect(h.calls[0]?.body).toEqual({ body: 'Quando usar: follow-up.' });
-    });
-
-    it('describes the shrink confirmation with no percentage', async () => {
-        const h: Harness = harness({});
-
-        await run(h.context, ['brain', 'edit', '--help']);
-        expect(h.out()).toContain('confirma a edição que tira item');
-        expect(h.out()).not.toContain('30%');
-    });
-
-    it('lists the areas and the skills of a level', async () => {
-        const h: Harness = harness({
-            'GET /v1/brain/area-skills': { body: { skills: [SKILL] } },
-            'GET /v1/brain/areas': { body: { areas: [{ id: AREA, name: 'Vendas' }] } }
-        });
-
-        expect(await run(h.context, ['brain', 'areas'])).toBe(0);
-        expect(await run(h.context, ['brain', 'list', 'area'])).toBe(0);
-
-        expect(h.out()).toContain('Vendas');
-        expect(h.out()).toContain('area-vendas-follow-up');
-    });
-
-    it('removes a team skill only with --yes', async () => {
-        const h: Harness = harness({ [`DELETE /v1/brain/team-skills/${ID}`]: { status: 204, body: null } });
-
-        expect(await run(h.context, ['brain', 'remove', 'team', ID])).toBe(0);
-        expect(h.calls).toEqual([]);
-        expect(await run(h.context, ['brain', 'remove', 'team', ID, '--yes'])).toBe(0);
-        expect(h.calls[0]?.method).toBe('DELETE');
-    });
-    it('lists and deletes company skills now that the API has the routes', async () => {
-        const h: Harness = harness({
-            'GET /v1/brain/company-skills': { body: { skills: [SKILL] } },
-            [`DELETE /v1/brain/company-skills/${ID}`]: { status: 204, body: null }
-        });
-
-        expect(await run(h.context, ['brain', 'list', 'company'])).toBe(0);
-        expect(h.out()).toContain('area-vendas-follow-up');
-        expect(await run(h.context, ['brain', 'remove', 'company', ID, '--yes'])).toBe(0);
-        expect(h.calls[1]?.method).toBe('DELETE');
-    });
-
-    it('creates, edits, lists and deletes a personal skill', async () => {
-        const h: Harness = harness({
-            'POST /v1/brain/person-skills': { status: 201, body: SKILL },
-            [`PUT /v1/brain/person-skills/${ID}`]: { body: { ...SKILL, version: 2 } },
-            'GET /v1/brain/person-skills': { body: { skills: [SKILL], maxSkills: 10, maxIndexChars: 100, indexChars: 5 } },
-            [`DELETE /v1/brain/person-skills/${ID}`]: { status: 204, body: null }
-        });
+describe('nexo brain writes', () => {
+    it('creates a claim with immediate effect, no acceptVerdict, internal by default and external only with --external', async () => {
+        const h: Harness = harness({ 'POST /v1/brain/claims': { status: 201, body: CLAIM } });
 
         expect(
             await run(h.context, [
                 'brain',
                 'create',
-                'person',
-                '--objective',
-                'x',
-                '--moment',
-                'follow_up_draft',
-                '--always',
-                'a',
-                '--example',
-                'y'
+                '--kind',
+                'norm',
+                '--level',
+                'company',
+                '--title',
+                'Desconto anual',
+                '--text',
+                'Desconto máximo de 10% no plano anual.',
+                '--topic',
+                'preço',
+                '--topic',
+                'desconto',
+                '--rule-subject',
+                'discount',
+                '--rule-condition',
+                'plano anual',
+                '--rule-limit',
+                '10%',
+                '--rule-approver',
+                'Diretoria',
+                '--pin',
+                'always'
             ])
         ).toBe(0);
-        expect(h.calls[0]?.body).toEqual({ objective: 'x', moment: 'follow_up_draft', always: ['a'], never: [], example: 'y' });
-        expect(await run(h.context, ['brain', 'edit', 'person', ID, '--add-never', 'z'])).toBe(0);
-        expect(await run(h.context, ['brain', 'list', 'person'])).toBe(0);
-        expect(h.out()).toContain('1 de 10 skills pessoais');
-        expect(await run(h.context, ['brain', 'remove', 'person', ID, '--yes'])).toBe(0);
-        expect(h.out()).toContain('30 dias');
+        expect(h.calls[0]).toEqual({
+            method: 'POST',
+            path: '/v1/brain/claims',
+            body: {
+                kind: 'norm',
+                level: 'company',
+                title: 'Desconto anual',
+                text: 'Desconto máximo de 10% no plano anual.',
+                topics: ['preço', 'desconto'],
+                rule: { subject: 'discount', condition: 'plano anual', limit: '10%', approver: 'Diretoria' },
+                pin: 'always'
+            }
+        });
+        expect(h.out()).toContain('Afirmação criada; já está em vigor.');
+
+        const ext: Harness = harness({
+            'POST /v1/brain/claims': { status: 201, body: { ...CLAIM, audience: 'external', externalPublished: true } }
+        });
+        expect(
+            await run(ext.context, [
+                'brain',
+                'create',
+                '--kind',
+                'fact',
+                '--level',
+                'company',
+                '--text',
+                'Garantia de 30 dias.',
+                '--external'
+            ])
+        ).toBe(0);
+        expect(ext.calls[0]?.body).toEqual({
+            kind: 'fact',
+            level: 'company',
+            audience: 'external',
+            text: 'Garantia de 30 dias.'
+        });
     });
 
-    it('sends acceptVerdict=true on every skill write and confirmReplace only when asked', async () => {
-        const h: Harness = harness({
-            'POST /v1/brain/area-skills': { status: 201, body: SKILL },
-            [`PUT /v1/brain/team-skills/${ID}`]: { body: SKILL }
+    it('reads claim text from --text-file and stdin (-) on create and edit', async () => {
+        const file: string = join(mkdtempSync(join(tmpdir(), 'nexo-claim-')), 'afirmacao.txt');
+        writeFileSync(file, 'Prazo padrão de implantação: 15 dias.');
+        const created: Harness = harness({ 'POST /v1/brain/claims': { status: 201, body: CLAIM } });
+
+        expect(
+            await run(created.context, ['brain', 'create', '--kind', 'fact', '--level', 'area', '--scope', AREA, '--text-file', file])
+        ).toBe(0);
+        expect(created.calls[0]?.body).toEqual({
+            kind: 'fact',
+            level: 'area',
+            scopeId: AREA,
+            text: 'Prazo padrão de implantação: 15 dias.'
         });
 
-        expect(await run(h.context, ['brain', 'create', 'area', '--area', AREA, '--body', 'x'])).toBe(0);
-        expect(await run(h.context, ['brain', 'create', 'area', '--area', AREA, '--body', 'x', '--confirm-replace'])).toBe(0);
-        expect(await run(h.context, ['brain', 'edit', 'team', ID, '--add-never', 'z', '--confirm-replace'])).toBe(0);
-
-        expect(h.calls.map((call: Call) => call.path)).toEqual([
-            '/v1/brain/area-skills?acceptVerdict=true',
-            '/v1/brain/area-skills?acceptVerdict=true',
-            `/v1/brain/team-skills/${ID}?acceptVerdict=true`
-        ]);
-        expect(h.calls[0]?.body).not.toHaveProperty('confirmReplace');
-        expect(h.calls[1]?.body).toMatchObject({ confirmReplace: true });
-        expect(h.calls[2]?.body).toMatchObject({ confirmReplace: true });
+        const edited: Harness = harness({ [`PATCH /v1/brain/claims/${ID}`]: { body: { ...CLAIM, version: 2 } } }, 'Texto pelo stdin');
+        expect(await run(edited.context, ['brain', 'edit', ID, '--expected-version', '1', '--text-file', '-'])).toBe(0);
+        expect(edited.calls[0]?.body).toEqual({ expectedVersion: 1, text: 'Texto pelo stdin' });
     });
 
-    it('shows what a contradiction below means when the skill was saved', async () => {
-        const saved: Record<string, unknown> = { ...SKILL, contradictsBelow: [{ kind: 'skill', level: 'team', name: 'time-vendas' }] };
-        const h: Harness = harness({ 'POST /v1/brain/company-skills': { status: 201, body: saved } });
-
-        expect(await run(h.context, ['brain', 'create', 'company', '--body', 'x'])).toBe(0);
-
-        expect(h.out()).toContain('Skill criada');
-        expect(h.out()).toContain('contradiz skill de nível team: time-vendas');
-    });
-
-    it('never says created when the Cérebro held the skill, and offers the swap only when it can', async () => {
-        const item: Record<string, unknown> = { kind: 'skill', level: 'area', name: 'Vendas', claim: 'Sempre cite preço' };
-        const contradicts: Record<string, unknown> = {
-            saved: false,
-            verdict: 'contradicts',
-            item,
-            canReplace: true,
-            note: 'Contradiz "Vendas".'
+    it('edits a claim with expectedVersion (CAS), clear flags and status toggle, and notes when external publication drops', async () => {
+        const updated: Record<string, unknown> = {
+            ...CLAIM,
+            audience: 'external',
+            externalPublished: false,
+            externalPublishedVersion: 1,
+            version: 2,
+            status: 'disabled'
         };
-        const h: Harness = harness({ 'POST /v1/brain/company-skills': { status: 201, body: contradicts } });
+        const h: Harness = harness({ [`PATCH /v1/brain/claims/${ID}`]: { body: updated } });
 
-        expect(await run(h.context, ['brain', 'create', 'company', '--body', 'x'])).toBe(0);
-        expect(h.out()).not.toContain('Skill criada');
-        expect(h.out()).toContain('Nada foi gravado: Contradiz "Vendas".');
-        expect(h.out()).toContain('--confirm-replace');
-
-        const repeats: Harness = harness({
-            'POST /v1/brain/company-skills': { body: { ...contradicts, verdict: 'repeats', canReplace: false, note: 'Já existe.' } }
+        expect(
+            await run(h.context, [
+                'brain',
+                'edit',
+                ID,
+                '--expected-version',
+                '1',
+                '--clear-title',
+                '--clear-topics',
+                '--clear-rule',
+                '--clear-valid-until',
+                '--status',
+                'disabled'
+            ])
+        ).toBe(0);
+        expect(h.calls[0]).toEqual({
+            method: 'PATCH',
+            path: `/v1/brain/claims/${ID}`,
+            body: {
+                expectedVersion: 1,
+                title: null,
+                topics: [],
+                rule: null,
+                validUntil: null,
+                status: 'disabled'
+            }
         });
-        expect(await run(repeats.context, ['brain', 'create', 'company', '--body', 'x'])).toBe(0);
-        expect(repeats.out()).toContain('Nada foi gravado: Já existe.');
-        expect(repeats.out()).not.toContain('--confirm-replace');
-
-        const held: Harness = harness({
-            'POST /v1/brain/company-skills': { status: 202, body: { saved: false, verdict: 'held', heldId: ID, note: 'IA fora do ar.' } }
-        });
-        expect(await run(held.context, ['brain', 'create', 'company', '--body', 'x'])).toBe(0);
-        expect(held.out()).toContain('Nada entrou em uso: IA fora do ar.');
-        expect(held.out()).toContain(`Guardada fora de uso (${ID})`);
-        expect(held.out()).not.toContain('Skill criada');
+        expect(h.out()).toContain('Afirmação atualizada: versão 2.');
+        expect(h.out()).toContain('nexo brain publish');
     });
 
-    it('prints the union as it came with --json', async () => {
-        const held: Record<string, unknown> = { saved: false, verdict: 'held', heldId: ID, note: 'IA fora do ar.' };
-        const h: Harness = harness({ 'POST /v1/brain/company-skills': { body: held } });
+    it('publishes and unpublishes a claim with POST /v1/brain/claims/:id/external and expectedVersion', async () => {
+        const published: Record<string, unknown> = {
+            ...CLAIM,
+            audience: 'external',
+            externalPublished: true,
+            externalPublishedVersion: 2,
+            version: 2
+        };
+        const revoked: Record<string, unknown> = {
+            ...CLAIM,
+            audience: 'internal',
+            externalPublished: false,
+            externalPublishedVersion: null,
+            version: 3
+        };
+        const h: Harness = harness({ [`POST /v1/brain/claims/${ID}/external`]: { body: published } });
+        expect(await run(h.context, ['brain', 'publish', ID, '--expected-version', '1'])).toBe(0);
+        expect(h.calls[0]).toEqual({
+            method: 'POST',
+            path: `/v1/brain/claims/${ID}/external`,
+            body: { publish: true, expectedVersion: 1 }
+        });
+        expect(h.out()).toContain('Afirmação publicada para clientes: versão 2.');
 
-        expect(await run(h.context, ['brain', 'create', 'company', '--body', 'x', '--json'])).toBe(0);
-
-        expect(JSON.parse(h.out())).toEqual(held);
+        const unpub: Harness = harness({ [`POST /v1/brain/claims/${ID}/external`]: { body: revoked } });
+        expect(await run(unpub.context, ['brain', 'unpublish', ID, '--expected-version', '2'])).toBe(0);
+        expect(unpub.calls[0]).toEqual({
+            method: 'POST',
+            path: `/v1/brain/claims/${ID}/external`,
+            body: { publish: false, expectedVersion: 2 }
+        });
+        expect(unpub.out()).toContain('Afirmação revogada para uso interno: versão 3.');
     });
 
-    it('no longer has blind-test, choose, moments, templates, from-template or --agent-role', async () => {
-        const h: Harness = harness({});
+    it('undoes by revisionId or consolidationRunId with expectedVersion and shows all restored claim ids', async () => {
+        const revUndo: Harness = harness({
+            [`POST /v1/brain/claims/${ID}/undo`]: { body: { claim: { ...CLAIM, version: 3 }, restoredClaimIds: [ID] } }
+        });
+        expect(await run(revUndo.context, ['brain', 'undo', ID, '--expected-version', '2', '--revision', REV])).toBe(0);
+        expect(revUndo.calls[0]).toEqual({
+            method: 'POST',
+            path: `/v1/brain/claims/${ID}/undo`,
+            body: { expectedVersion: 2, revisionId: REV }
+        });
+        expect(revUndo.out()).toContain('Desfeito: afirmação na versão 3.');
+        expect(revUndo.out()).not.toContain('Também restauradas');
 
-        expect(await run(h.context, ['brain', 'blind-test', ID])).not.toBe(0);
-        expect(await run(h.context, ['brain', 'choose', ID, 'a'])).not.toBe(0);
-        expect(await run(h.context, ['brain', 'moments'])).not.toBe(0);
-        expect(await run(h.context, ['brain', 'templates'])).not.toBe(0);
-        expect(await run(h.context, ['brain', 'from-template', 'tpl-1'])).not.toBe(0);
-        expect(await run(h.context, ['brain', 'create', 'company', '--body', 'x', '--agent-role', 'cs'])).not.toBe(0);
-        expect(h.calls).toEqual([]);
+        const runUndo: Harness = harness({
+            [`POST /v1/brain/claims/${ID}/undo`]: { body: { claim: { ...CLAIM, version: 4 }, restoredClaimIds: [ID, ID2] } }
+        });
+        expect(await run(runUndo.context, ['brain', 'undo', ID, '--expected-version', '3', '--consolidation-run', RUN])).toBe(0);
+        expect(runUndo.calls[0]).toEqual({
+            method: 'POST',
+            path: `/v1/brain/claims/${ID}/undo`,
+            body: { expectedVersion: 3, consolidationRunId: RUN }
+        });
+        expect(runUndo.out()).toContain(`Também restauradas: ${ID2}.`);
+
+        const json: Harness = harness({
+            [`POST /v1/brain/claims/${ID}/undo`]: { body: { claim: { ...CLAIM, version: 4 }, restoredClaimIds: [ID, ID2] } }
+        });
+        expect(await run(json.context, ['brain', 'undo', ID, '--expected-version', '3', '--consolidation-run', RUN, '--json'])).toBe(0);
+        expect(JSON.parse(json.out())).toEqual({ claim: { ...CLAIM, version: 4 }, restoredClaimIds: [ID, ID2] });
+    });
+
+    it('propagates API CAS 409 and permission 403/422 errors cleanly', async () => {
+        const conflict: Harness = harness({
+            [`PATCH /v1/brain/claims/${ID}`]: {
+                status: 409,
+                body: {
+                    type: 'brain.claim_changed',
+                    title: 'Conflito',
+                    status: 409,
+                    detail: 'Isto mudou desde que você abriu: abra de novo para ver como está.'
+                }
+            }
+        });
+        expect(await run(conflict.context, ['brain', 'edit', ID, '--expected-version', '1', '--text', 'Novo'])).toBe(1);
+        expect(conflict.err()).toContain('Isto mudou desde que você abriu');
+
+        const forbidden: Harness = harness({
+            [`POST /v1/brain/claims/${ID}/external`]: {
+                status: 403,
+                body: { type: 'brain.claim_permission_denied', title: 'Sem permissão', status: 403, detail: 'Exige perfil Administrador.' }
+            }
+        });
+        expect(await run(forbidden.context, ['brain', 'publish', ID, '--expected-version', '1'])).toBe(4);
+        expect(forbidden.err()).toContain('Exige perfil Administrador.');
+    });
+
+    it('rejects missing or conflicting CLI options with exit 2 and no API call', async () => {
+        const cases: string[][] = [
+            ['brain', 'list', '--limit', '0'],
+            ['brain', 'list', '--limit', 'abc'],
+            ['brain', 'create', '--kind', 'norm', '--level', 'company'],
+            ['brain', 'create', '--kind', 'norm', '--level', 'company', '--text', 'a', '--text-file', '-'],
+            ['brain', 'edit', ID, '--text', 'a'],
+            ['brain', 'edit', ID, '--expected-version', '0', '--text', 'a'],
+            ['brain', 'edit', ID, '--expected-version', '1'],
+            ['brain', 'edit', ID, '--expected-version', '1', '--title', 'a', '--clear-title'],
+            ['brain', 'edit', ID, '--expected-version', '1', '--topic', 'a', '--clear-topics'],
+            ['brain', 'edit', ID, '--expected-version', '1', '--rule-limit', '10%', '--clear-rule'],
+            ['brain', 'edit', ID, '--expected-version', '1', '--valid-until', '2026-12-31T00:00:00Z', '--clear-valid-until'],
+            ['brain', 'publish', ID],
+            ['brain', 'unpublish', ID, '--expected-version', 'dois'],
+            ['brain', 'undo', ID, '--expected-version', '1'],
+            ['brain', 'undo', ID, '--expected-version', '1', '--revision', REV, '--consolidation-run', RUN]
+        ];
+        for (const args of cases) {
+            const h: Harness = harness({});
+            expect(await run(h.context, args), args.join(' ')).toBe(2);
+            expect(h.calls, args.join(' ')).toEqual([]);
+        }
+    });
+});
+
+describe('nexo brain legacy removal', () => {
+    it('no longer exposes legacy brain skill commands, knowledge commands, acceptVerdict, held, tentative or blocking curator flags', async () => {
+        const removed: string[][] = [
+            ['brain', 'areas'],
+            ['brain', 'remove', 'company', ID],
+            ['brain', 'blind-test', ID],
+            ['brain', 'choose', ID, 'a'],
+            ['brain', 'moments'],
+            ['brain', 'templates'],
+            ['brain', 'from-template', 'tpl-1'],
+            ['brain', 'create', '--kind', 'norm', '--level', 'company', '--text', 'x', '--confirm-replace'],
+            ['brain', 'edit', ID, '--expected-version', '1', '--text', 'x', '--confirm-shrink'],
+            ['knowledge', 'items', 'list'],
+            ['knowledge', 'items', 'create', '--type', 'price', '--text', 'x'],
+            ['base', 'items', 'list']
+        ];
+        for (const args of removed) {
+            const h: Harness = harness({});
+            expect(await run(h.context, args), args.join(' ')).not.toBe(0);
+            expect(h.calls, args.join(' ')).toEqual([]);
+        }
 
         const help: Harness = harness({});
         await run(help.context, ['brain', '--help']);
         await run(help.context, ['brain', 'create', '--help']);
-        expect(help.out()).not.toContain('moments');
-        expect(help.out()).not.toContain('templates');
-        expect(help.out()).not.toContain('from-template');
-        expect(help.out()).not.toContain('--agent-role');
+        await run(help.context, ['brain', 'edit', '--help']);
+        expect(help.out()).not.toContain('acceptVerdict');
+        expect(help.out()).not.toContain('confirm-replace');
+        expect(help.out()).not.toContain('confirm-shrink');
+        expect(help.out()).not.toContain('tentative');
+        expect(help.out()).not.toContain('em teste');
+        expect(help.out()).not.toContain('held');
     });
 });

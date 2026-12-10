@@ -71,7 +71,7 @@ interface AreaChoice {
 }
 
 interface AreaList {
-    readonly areas: readonly { readonly id: string; readonly name: string }[];
+    readonly areas: readonly { readonly id: string | null; readonly name: string | null }[];
 }
 
 interface Material {
@@ -110,7 +110,7 @@ function classify(root: string, path: string, name: string): LocalFile | Ignored
         return { fileName, reason: 'formato que o Nexo não lê' };
     }
     if (SKILL_FILE.test(name)) {
-        return { fileName, reason: 'skill: o import leva só documentos; crie a skill com `nexo brain create`' };
+        return { fileName, reason: 'skill: o import leva só documentos' };
     }
     if (sizeInBytes === 0) {
         return { fileName, reason: 'arquivo vazio' };
@@ -217,9 +217,9 @@ async function areaNamed(context: CliContext, options: ImportOptions, id: string
         return { id };
     }
     try {
-        const list: AreaList = (await call(context, options, { method: 'GET', path: '/v1/brain/areas' })) as AreaList;
-        const found: { readonly name: string } | undefined = list.areas.find((area) => area.id === id);
-        return found === undefined ? { id } : { id, name: found.name };
+        const list: AreaList = (await call(context, options, { method: 'GET', path: '/v1/brain/index' })) as AreaList;
+        const found: { readonly name: string | null } | undefined = list.areas.find((area) => area.id === id);
+        return found?.name === undefined || found.name === null ? { id } : { id, name: found.name };
     } catch {
         return { id };
     }
@@ -230,17 +230,20 @@ async function areaChosen(context: CliContext, options: ImportOptions): Promise<
         return areaNamed(context, options, options.area);
     }
     if (!isInteractive(context)) {
-        throw usageError('Falta --area <id> (o nível é a área).', 'Veja as áreas com `nexo brain areas`.');
+        throw usageError('Falta --area <id> (o nível é a área).', 'Veja as áreas com `nexo brain index`.');
     }
-    const list: AreaList = (await call(context, options, { method: 'GET', path: '/v1/brain/areas' })) as AreaList;
-    if (list.areas.length === 0) {
+    const list: AreaList = (await call(context, options, { method: 'GET', path: '/v1/brain/index' })) as AreaList;
+    const named: readonly { readonly id: string; readonly name: string }[] = list.areas.filter(
+        (area): area is { readonly id: string; readonly name: string } => area.id !== null && area.name !== null
+    );
+    if (named.length === 0) {
         throw usageError('A empresa não tem áreas: importe no nível da empresa (--scope company).');
     }
-    list.areas.forEach((area, index: number) => {
+    named.forEach((area, index: number) => {
         printNotice(context, `  ${String(index + 1)}. ${area.name}`);
     });
     const answer: string = await ask(context, 'Qual área? (número) ');
-    const chosen: { readonly id: string; readonly name: string } | undefined = list.areas[Number(answer) - 1];
+    const chosen: { readonly id: string; readonly name: string } | undefined = named[Number(answer) - 1];
     if (chosen === undefined) {
         throw usageError(`Área "${answer}" não está na lista.`);
     }
@@ -263,7 +266,7 @@ async function askedTarget(context: CliContext, options: ImportOptions): Promise
     if (!isInteractive(context)) {
         throw usageError(
             'Diga em que nível o import vale: --scope company (a empresa toda) ou --scope area --area <id>.',
-            'Veja as áreas com `nexo brain areas`.'
+            'Veja as áreas com `nexo brain index`.'
         );
     }
     const answer: string = (await ask(context, 'Importar para a empresa toda ou para uma área? (empresa/area) ')).toLowerCase();
