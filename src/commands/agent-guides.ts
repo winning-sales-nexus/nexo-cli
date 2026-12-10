@@ -123,21 +123,21 @@ export async function guidesCreate(context: CliContext, rawRole: string, options
 }
 
 /** The version the person read (`--expected-version`), passed to the API so it refuses the edit if the guide changed since then. */
-function expectedVersionOf(raw: string | undefined): { readonly expectedVersion?: number } {
+function expectedVersionOf(raw: string | undefined): number | undefined {
     if (raw === undefined) {
-        return {};
+        return undefined;
     }
     const version: number = Number(raw);
     if (raw.trim() === '' || !Number.isInteger(version)) {
         throw usageError(`--expected-version pede o número da versão que \`show\` mostrou (recebi "${raw}").`);
     }
-    return { expectedVersion: version };
+    return version;
 }
 
-/** The API saves the whole guide, so the fields not given come from the current one. */
+/** The API saves the whole guide, so the fields not given come from the current one, and the version read guards that merge unless the person gave hers. */
 export async function guidesEdit(context: CliContext, rawRole: string, guideId: string, options: GuideOptions): Promise<void> {
     const path: string = guidesPath(rawRole, guideId);
-    const expected: { readonly expectedVersion?: number } = expectedVersionOf(options.expectedVersion);
+    const expected: number | undefined = expectedVersionOf(options.expectedVersion);
     const text: string | undefined = await textOf(context, options);
     if (options.name === undefined && options.description === undefined && text === undefined) {
         throw usageError('Diga o que mudar: --name, --description, --text ou --text-file.');
@@ -147,7 +147,7 @@ export async function guidesEdit(context: CliContext, rawRole: string, guideId: 
         name: options.name ?? current.name,
         description: options.description ?? current.description,
         text: text ?? current.text,
-        ...expected
+        expectedVersion: expected ?? current.version
     };
     const guide: Guide = (await call(context, options, { method: 'PUT', path, body })) as Guide;
     const done: string = guide.status === 'active' ? 'Guia editado: vale no próximo turno do agente.' : 'Guia editado; segue desligado.';

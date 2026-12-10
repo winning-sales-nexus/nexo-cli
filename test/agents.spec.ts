@@ -375,7 +375,7 @@ describe('nexo agents guides', () => {
         expect(h.out()).toContain('Guia criado e ligado');
     });
 
-    it('edits only what is given, keeping the rest, with no version lock unless --expected-version comes', async () => {
+    it('edits only what is given, keeping the rest, and sends the version it read to guard the merge', async () => {
         const h: Harness = harness({
             [`GET ${GUIDES}/${GUIDE_ID}`]: { body: GUIDE },
             [`PUT ${GUIDES}/${GUIDE_ID}`]: { body: { ...GUIDE, description: 'Lead acha caro', version: 4 } }
@@ -386,9 +386,25 @@ describe('nexo agents guides', () => {
         expect(h.calls[1]?.body).toEqual({
             name: 'Objeção de preço',
             description: 'Lead acha caro',
-            text: 'Pergunte com o que ele comparou antes de falar de desconto.'
+            text: 'Pergunte com o que ele comparou antes de falar de desconto.',
+            expectedVersion: 3
         });
         expect(h.out()).toContain('Guia editado: vale no próximo turno do agente.');
+    });
+
+    it('refuses the edit (409) when someone else saved the guide between the GET and the PUT, saving nothing', async () => {
+        const h: Harness = harness({
+            [`GET ${GUIDES}/${GUIDE_ID}`]: { body: GUIDE },
+            [`PUT ${GUIDES}/${GUIDE_ID}`]: {
+                status: 409,
+                body: { title: 'Conflito', detail: 'O guia está na versão 4, não na 3: abra de novo.' }
+            }
+        });
+
+        expect(await run(h.context, ['agents', 'guides', 'edit', 'sdr', GUIDE_ID, '--description', 'Lead acha caro'])).toBe(1);
+        expect(h.calls[1]?.body).toMatchObject({ description: 'Lead acha caro', expectedVersion: 3 });
+        expect(h.err()).toContain('O guia está na versão 4, não na 3: abra de novo.');
+        expect(h.out()).not.toContain('Guia editado');
     });
 
     it('passes --expected-version to the API as the version the person read, not the one it reads now', async () => {
