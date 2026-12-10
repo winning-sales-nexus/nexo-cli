@@ -224,20 +224,44 @@ describe('nexo skills install with a login', () => {
         expect(foldersIn(join(h.home, '.claude/skills'))).toEqual(['nexo-default-regra-da-empresa']);
     });
 
-    it('disambiguates folder names when two active skills in different layers share the same name', async () => {
+    it('disambiguates folder names using the id tail even for same-layer skills sharing a UUIDv7 prefix', async () => {
         const h: Harness = harness();
         h.served = [
-            { id: '11111111-0000-7000-8000-000000000001', name: 'follow-up', level: 'company', body: 'Da empresa.' },
-            { id: '22222222-0000-7000-8000-000000000002', name: 'follow-up', level: 'team', body: 'Do time.' }
+            { id: '0192b2f0-0000-7000-8000-0000a1b2c3d4', name: 'Follow up', level: 'area', body: 'Área A.' },
+            { id: '0192b2f0-0000-7000-8000-0000e5f60708', name: 'Follow-up', level: 'area', body: 'Área B.' }
         ];
         mkdirSync(join(h.project, '.claude'));
 
         expect(await run(h.context, ['skills', 'install', '--dir', h.project])).toBe(0);
 
         expect(foldersIn(join(h.home, '.claude/skills'))).toEqual([
-            'nexo-default-follow-up-company-11111111',
-            'nexo-default-follow-up-team-22222222'
+            'nexo-default-follow-up-area-a1b2c3d4',
+            'nexo-default-follow-up-area-e5f60708'
         ]);
+        expect(readFileSync(join(h.home, '.claude/skills/nexo-default-follow-up-area-a1b2c3d4/SKILL.md'), 'utf8')).toContain('Área A.');
+        expect(readFileSync(join(h.home, '.claude/skills/nexo-default-follow-up-area-e5f60708/SKILL.md'), 'utf8')).toContain('Área B.');
+
+        expect(await run(h.context, ['skills', 'install', '--dir', h.project])).toBe(0);
+        expect(h.out()).toContain('0 novas ou atualizadas, 2 já em dia, 0 removidas');
+    });
+
+    it('normalizes diacritics with NFD and uses a valid fallback when the name slug would be empty', async () => {
+        const h: Harness = harness();
+        h.served = [
+            { id: '0192b2f0-0000-7000-8000-000000000301', name: 'Follow-up pós-demo', level: 'company', body: 'Pós-demo.' },
+            { id: '0192b2f0-0000-7000-8000-000000000302', name: 'Ação', level: 'company', body: 'Ação.' },
+            { id: '0192b2f0-0000-7000-8000-000000000303', name: 'Aço', level: 'company', body: 'Aço.' },
+            { id: '0192b2f0-0000-7000-8000-000000000304', name: '---', level: 'company', body: 'Símbolos.' }
+        ];
+        mkdirSync(join(h.project, '.claude'));
+
+        expect(await run(h.context, ['skills', 'install', '--dir', h.project])).toBe(0);
+
+        const folders: string[] = foldersIn(join(h.home, '.claude/skills'));
+        expect(folders).toEqual(['nexo-default-acao', 'nexo-default-aco', 'nexo-default-follow-up-pos-demo', 'nexo-default-skill']);
+        for (const folder of folders) {
+            expect(folder).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+        }
     });
 
     it('prints clean JSON output without contextUnits', async () => {

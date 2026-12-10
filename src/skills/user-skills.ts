@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -65,11 +66,26 @@ export function userToolsFor(home: string, targets: readonly SkillTarget[]): rea
     return [reader ?? 'cursor'];
 }
 
-function slugOf(text: string): string {
-    return text
+function slugOf(text: string, fallback: string = 'skill'): string {
+    const slug: string = text
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-+|-+$/g, '');
+    return slug === '' ? fallback : slug;
+}
+
+/** Uses the random tail of the id (safe for UUIDv7, whose prefix is a timestamp), falling back to a SHA-256 prefix. */
+function idSuffixOf(id: string): string {
+    const tail: string = id
+        .replace(/[^a-z0-9]/gi, '')
+        .toLowerCase()
+        .slice(-8);
+    if (tail.length === 8) {
+        return tail;
+    }
+    return createHash('sha256').update(id).digest('hex').slice(0, 8);
 }
 
 function versionTagOf(version: number): string {
@@ -77,8 +93,8 @@ function versionTagOf(version: number): string {
 }
 
 export function folderNameOf(profile: string, skill: Pick<UserSkill, 'id' | 'level' | 'name'>, disambiguate: boolean = false): string {
-    const base: string = `nexo-${slugOf(profile)}-${slugOf(skill.name)}`;
-    return disambiguate ? `${base}-${skill.level}-${skill.id.slice(0, 8)}` : base;
+    const base: string = `nexo-${slugOf(profile, 'default')}-${slugOf(skill.name, 'skill')}`;
+    return disambiguate ? `${base}-${skill.level}-${idSuffixOf(skill.id)}` : base;
 }
 
 function oneLine(text: string): string {
@@ -176,7 +192,7 @@ interface Slot {
 function slugCountsOf(skills: readonly UserSkill[]): ReadonlyMap<string, number> {
     const counts: Map<string, number> = new Map();
     for (const skill of skills) {
-        const slug: string = slugOf(skill.name);
+        const slug: string = slugOf(skill.name, 'skill');
         counts.set(slug, (counts.get(slug) ?? 0) + 1);
     }
     return counts;
@@ -207,7 +223,7 @@ export function syncUserSkills(
     const counts: ReadonlyMap<string, number> = slugCountsOf(skills);
     const slots: readonly Slot[] = tools.flatMap((tool: UserTool) =>
         skills.map((skill: UserSkill) => {
-            const folderName: string = folderNameOf(profile, skill, (counts.get(slugOf(skill.name)) ?? 0) > 1);
+            const folderName: string = folderNameOf(profile, skill, (counts.get(slugOf(skill.name, 'skill')) ?? 0) > 1);
             const folder: string = join(userSkillsDirectory(home, tool), folderName);
             return { folder, folderName, skill, current: isCurrent(folder, profile, skill) };
         })
