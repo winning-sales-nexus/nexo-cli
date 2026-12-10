@@ -285,8 +285,8 @@ nexo crm pipelines role <id> sales            # define o papel: pre_sales, sales
 
 ```sh
 nexo brain areas                              # as áreas da empresa (o id vai em --area)
-nexo brain import <pasta> --scope company     # importa uma pasta de projeto do Claude (só admin); --scope area --area <área> para uma área
-nexo brain import <pasta> --scope company --yes --json   # sem perguntar, com o resumo cru (o que entrou, o que ficou de fora e por quê)
+nexo brain import <pasta> --scope company     # sobe os documentos de uma pasta de projeto do Claude para a Base; --scope area --area <área> para uma área
+nexo brain import <pasta> --scope company --external --topic preço --yes --json   # material também para clientes, com tópicos; sem perguntar, com o resultado cru
 nexo brain list area --scope <área>           # as skills de um nível (area, team, company ou person; a pessoal é só sua)
 nexo brain create area --area <área> --objective "Follow-up curto" --moment follow_up_draft \
   --always "citar o último passo" --always "propor uma data" --never "prometer desconto" --example "Oi, Ana..."
@@ -298,25 +298,24 @@ nexo brain remove team <skill> --yes          # vale para company, area, team e 
 nexo brain create person --objective ... --moment ... --always ... --example ...   # skill pessoal, pela ideia
 ```
 
-No import, um trecho barrado (segredo ou instrução à IA) sai em uma linha, com o arquivo e o trecho; rodar de novo relê o que ficou de fora por contradizer, sem duplicar o que já entrou.
+`import` sobe cada documento da pasta (PDF, DOCX, PPTX, XLSX, MD e TXT, até 25 MB cada) como um material da Base, pelo link assinado do armazenamento, e confirma o envio: sem tema, **interno** (só o time) e, com `--external`, também para clientes (só no nível da empresa). `--topic` (repita) organiza o que o Nexo aprende do material. O Nexo lê cada material em seguida. Um arquivo numa subpasta leva o caminho relativo como nome do material (até 200 caracteres; num caminho maior, sai o começo), para que dois arquivos de mesmo nome em pastas diferentes não se confundam na Base. Cada arquivo sai em uma linha: `entrou`, `já estava` (o mesmo arquivo já está na Base) ou `ficou de fora` (com o motivo da API), e o resto continua. Só o conteúdo idêntico volta como `já estava`: um arquivo editado entra como material novo, e o antigo continua valendo até ser trocado ou removido na Base. No limite de envios da API, a CLI espera o tempo que a API pede e segue. Pastas e arquivos ocultos, links simbólicos, `node_modules` e o `SKILL.md` ficam de fora (o import leva só documentos; a skill se cria com `create`). A cota da Base e o limite de envios são da API, e uma recusa de acesso volta como a API a deu. `--json` imprime `files` (o resultado de cada arquivo) e `ignored`, também quando o import para no meio: aí `files` traz o que foi até a parada, e o erro sai no stderr.
 
 `create` aceita o texto livre (`--body`, com `--name` e `--description` opcionais; o Cérebro escreve o que faltar) ou a **ideia** (objetivo, momento — veja os valores na saída de `nexo brain list <nível> --json` —, o que fazer sempre, o que nunca fazer, um exemplo). Cada campo vai se você passar; a API diz se falta algo. A skill nasce em teste e já vale para o nível dela. A CLI sempre pede ao Cérebro o veredito (`acceptVerdict=true`): se ele segurar o texto (contradiz, repete ou guardou), a CLI mostra a nota e **não diz que gravou**; quando pode trocar o que foi contradito, `--confirm-replace` repete o pedido trocando (dá para desfazer). `edit` muda um item por vez (`--add-*`, `--update-*` com `"atual => novo"`, `--remove-*`, em `always` ou `never`) e nenhuma outra linha muda; a edição que tira item volta 409 e só passa com `--confirm-shrink`, depois do sim da pessoa. Os erros da API (hierarquia, texto recusado, nome repetido, falta de permissão) aparecem com a explicação. Só admin, com o escopo `calibration:write` para escrever. Atende também por `nexo cerebro`. Quando o Cérebro segura a escrita, a saída é 0 (ele avisa, não barra); quem automatiza lê `--json` (`saved`/`verdict`).
 
 ## Base de conhecimento: itens
 
 ```sh
-nexo knowledge items list --type rule         # os itens, com o tema de cada um (--page, --page-size)
-nexo knowledge items list --theme <tema>      # só os de um tema: a CLI percorre as páginas e filtra
-nexo knowledge items create --type price --text "..." --theme <tema>
+nexo knowledge items list --type rule         # os itens, com o tipo e o estado de cada um (--page, --page-size)
+nexo knowledge items create --type price --text "..."
 nexo knowledge items create --type rule --text "..." --subject discount --limit "10%" --approver "Ana"   # regra: --subject obrigatório; --condition, --limit, --exception, --approver opcionais
-nexo knowledge items edit <item> --text "..." --type practice --theme <tema>
+nexo knowledge items edit <item> --text "..." --type practice
 nexo knowledge items off <item>                # tira de uso, sem apagar; `on` religa
 nexo knowledge items create --type price --text "..." --confirmation-token <token>   # troca o item contradito, com o token que o Cérebro devolveu (vale para edit também)
 nexo knowledge items undo-replacement <item>  # desfaz uma troca: o item que saiu volta e o que o trocou sai
 nexo knowledge items remove <item> --yes      # remove de vez (não volta com o mesmo material)
 ```
 
-Os tipos são `rule`, `practice`, `product_fact`, `price`, `proof` e `standard`. Os ids de tema para `--theme` aparecem na saída de `nexo knowledge items list --json`. Mudar só o tema não gera revisão; mudar o tipo gera uma e o item passa a "editado". Sair de `rule` apaga os campos da regra; item `rule` novo ou virando `rule` pede `--subject` (`discount`, `minimum_price`, `deadline`, `payment_terms`, `integration`, `scope`, `implementation`); numa edição de regra os campos que você não mandar ficam vazios, então mande todos os que valem. Só admin, com o escopo `calibration:write` para escrever. Atende também por `nexo base`.
+Os tipos são `rule`, `practice`, `product_fact`, `price`, `proof` e `standard`; a Base não tem mais temas. Mudar o tipo gera uma revisão e o item passa a "editado". Sair de `rule` apaga os campos da regra; item `rule` novo ou virando `rule` pede `--subject` (`discount`, `minimum_price`, `deadline`, `payment_terms`, `integration`, `scope`, `implementation`); numa edição de regra os campos que você não mandar ficam vazios, então mande todos os que valem. Só admin, com o escopo `calibration:write` para escrever. Atende também por `nexo base`.
 
 ## Modelos de mensagem e o e-mail com a marca
 
@@ -364,9 +363,16 @@ nexo agents hours                 # o seu horário de reunião
 nexo agents hours --day seg-sex=09:00-12:00,14:00-18:00
 nexo agents hours --company       # volta ao horário da empresa
 nexo agents hours <vendedor>      # só lê o horário de outro vendedor
+nexo agents guides list <sdr|cs>  # os guias do agente, com o estado e quando ele abre cada um (--status active|disabled)
+nexo agents guides show <sdr|cs> <guia>
+nexo agents guides create <sdr|cs> --name "Objeção de preço" --description "Lead diz que está caro" --text-file guia.md
+nexo agents guides edit <sdr|cs> <guia> --description "..." --expected-version 3   # o que não vier fica como está
+nexo agents guides off <sdr|cs> <guia>                        # o agente deixa de abrir o guia, sem apagar; `on` religa
 ```
 
 `set` pede perfil que edita os agentes (administrador) e `--on`, `--off`, `--cases`, `--book-meeting`, `--no-book-meeting`, `--meeting-minutes`, `--meeting-lead` ou `--name`. Toda mudança mostra o que muda e pede o sim (ou `--yes`). Cada vendedor muda o próprio horário de reunião; o de outra pessoa só se lê. Também atende por `nexo agentes`.
+
+`guides` (ou `guias`) cuida dos guias que o Agente SDR e o Agente CS abrem na conversa, os mesmos da tela, do Copiloto e do MCP: cada guia tem nome, quando usar (`--description`, uma linha), o texto (`--text`, ou `--text-file` de um arquivo ou `-` para o stdin), o estado (`ligado` ou `desligado`) e a versão. Um guia novo nasce ligado e vale no próximo turno do agente; `edit` completa com o guia atual o que você não mandar e manda a versão que leu, então a API recusa (409) se alguém gravou entre a leitura e a gravação; com `--expected-version <n>` (a versão que `list` e `show` mostram), a trava vale desde essa versão. Na recusa, nada é gravado. Ler pede perfil que vê os agentes de atendimento; criar, editar, ligar e desligar, perfil que edita.
 
 ## Plano e cobrança
 

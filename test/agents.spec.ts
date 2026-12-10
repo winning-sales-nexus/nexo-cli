@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
@@ -309,5 +309,155 @@ describe('nexo agents: --json, validation and the no', () => {
             expect(await run(h.context, ['agents', 'set', 'sdr', ...flags]), flags.join(' ')).toBe(2);
             expect(h.calls, flags.join(' ')).toEqual([]);
         }
+    });
+});
+
+const GUIDE_ID: string = '0192b2f0-0000-7000-8000-0000000000d1';
+const GUIDES: string = '/v1/admin/attendance-agents/sdr/guides';
+const GUIDE: Record<string, unknown> = {
+    id: GUIDE_ID,
+    role: 'sdr',
+    name: 'Objeção de preço',
+    description: 'Lead diz que está caro',
+    status: 'active',
+    version: 3,
+    createdAt: '2026-12-01T12:00:00.000Z',
+    updatedAt: '2026-12-08T12:00:00.000Z',
+    text: 'Pergunte com o que ele comparou antes de falar de desconto.'
+};
+
+describe('nexo agents guides', () => {
+    it('lists the guides of an agent with the state and the status filter, and refuses a role that does not exist', async () => {
+        const h: Harness = harness({
+            [`GET ${GUIDES}`]: { body: { role: 'sdr', guides: [GUIDE] } },
+            [`GET ${GUIDES}?status=disabled`]: { body: { role: 'sdr', guides: [] } }
+        });
+
+        expect(await run(h.context, ['agents', 'guides', 'list', 'sdr'])).toBe(0);
+        expect(h.out()).toContain(`${GUIDE_ID}  ligado     v3  Objeção de preço`);
+        expect(h.out()).toContain('quando usar: Lead diz que está caro');
+        expect(h.out()).not.toContain('Pergunte com o que');
+        expect(await run(h.context, ['agents', 'guides', 'list', 'sdr', '--status', 'disabled'])).toBe(0);
+        expect(h.out()).toContain('Nenhum guia.');
+        expect(await run(h.context, ['agents', 'guides', 'list', 'xx'])).toBe(2);
+        expect(await run(h.context, ['agents', 'guides', 'list', 'sdr', '--status', 'deprecated'])).not.toBe(0);
+        expect(h.calls.map((call: Call) => call.path)).toEqual([GUIDES, `${GUIDES}?status=disabled`]);
+    });
+
+    it('opens a guide with its text, and --json prints the API answer', async () => {
+        const h: Harness = harness({ [`GET ${GUIDES}/${GUIDE_ID}`]: { body: GUIDE } });
+
+        expect(await run(h.context, ['agents', 'guides', 'show', 'sdr', GUIDE_ID])).toBe(0);
+        expect(h.out()).toContain('Pergunte com o que ele comparou antes de falar de desconto.');
+
+        const json: Harness = harness({ [`GET ${GUIDES}/${GUIDE_ID}`]: { body: GUIDE } });
+        expect(await run(json.context, ['agents', 'guides', 'show', 'sdr', GUIDE_ID, '--json'])).toBe(0);
+        expect(JSON.parse(json.out())).toEqual(GUIDE);
+    });
+
+    it('creates a guide with name, description and the text of a file', async () => {
+        const file: string = join(mkdtempSync(join(tmpdir(), 'nexo-guide-')), 'guia.md');
+        writeFileSync(file, 'Linha 1\nLinha 2');
+        const h: Harness = harness({ [`POST ${GUIDES}`]: { status: 201, body: GUIDE } });
+
+        const args: string[] = [
+            'agents',
+            'guides',
+            'create',
+            'sdr',
+            '--name',
+            'Objeção de preço',
+            '--description',
+            'Lead diz que está caro'
+        ];
+        expect(await run(h.context, [...args, '--text-file', file])).toBe(0);
+        expect(h.calls[0]?.body).toEqual({ name: 'Objeção de preço', description: 'Lead diz que está caro', text: 'Linha 1\nLinha 2' });
+        expect(h.out()).toContain('Guia criado e ligado');
+    });
+
+    it('edits only what is given, keeping the rest, and sends the version it read to guard the merge', async () => {
+        const h: Harness = harness({
+            [`GET ${GUIDES}/${GUIDE_ID}`]: { body: GUIDE },
+            [`PUT ${GUIDES}/${GUIDE_ID}`]: { body: { ...GUIDE, description: 'Lead acha caro', version: 4 } }
+        });
+
+        expect(await run(h.context, ['agents', 'guides', 'edit', 'sdr', GUIDE_ID, '--description', 'Lead acha caro'])).toBe(0);
+        expect(h.calls.map((call: Call) => call.method)).toEqual(['GET', 'PUT']);
+        expect(h.calls[1]?.body).toEqual({
+            name: 'Objeção de preço',
+            description: 'Lead acha caro',
+            text: 'Pergunte com o que ele comparou antes de falar de desconto.',
+            expectedVersion: 3
+        });
+        expect(h.out()).toContain('Guia editado: vale no próximo turno do agente.');
+    });
+
+    it('refuses the edit (409) when someone else saved the guide between the GET and the PUT, saving nothing', async () => {
+        const h: Harness = harness({
+            [`GET ${GUIDES}/${GUIDE_ID}`]: { body: GUIDE },
+            [`PUT ${GUIDES}/${GUIDE_ID}`]: {
+                status: 409,
+                body: { title: 'Conflito', detail: 'O guia está na versão 4, não na 3: abra de novo.' }
+            }
+        });
+
+        expect(await run(h.context, ['agents', 'guides', 'edit', 'sdr', GUIDE_ID, '--description', 'Lead acha caro'])).toBe(1);
+        expect(h.calls[1]?.body).toMatchObject({ description: 'Lead acha caro', expectedVersion: 3 });
+        expect(h.err()).toContain('O guia está na versão 4, não na 3: abra de novo.');
+        expect(h.out()).not.toContain('Guia editado');
+    });
+
+    it('passes --expected-version to the API as the version the person read, not the one it reads now', async () => {
+        const h: Harness = harness({
+            [`GET ${GUIDES}/${GUIDE_ID}`]: { body: GUIDE },
+            [`PUT ${GUIDES}/${GUIDE_ID}`]: { body: GUIDE }
+        });
+
+        expect(await run(h.context, ['agents', 'guides', 'edit', 'sdr', GUIDE_ID, '--name', 'Preço', '--expected-version', '2'])).toBe(0);
+        expect(h.calls[1]?.body).toMatchObject({ name: 'Preço', expectedVersion: 2 });
+    });
+
+    it('reads the new text from the stdin with --text-file -', async () => {
+        const h: Harness = harness(
+            { [`GET ${GUIDES}/${GUIDE_ID}`]: { body: GUIDE }, [`PUT ${GUIDES}/${GUIDE_ID}`]: { body: GUIDE } },
+            'Texto novo'
+        );
+
+        expect(await run(h.context, ['agents', 'guides', 'edit', 'sdr', GUIDE_ID, '--text-file', '-'])).toBe(0);
+        expect(h.calls[1]?.body).toMatchObject({ text: 'Texto novo\n' });
+    });
+
+    it('turns a guide off and on by its status', async () => {
+        const h: Harness = harness({ [`PATCH ${GUIDES}/${GUIDE_ID}/status`]: { body: { ...GUIDE, status: 'disabled' } } });
+
+        expect(await run(h.context, ['agents', 'guides', 'off', 'sdr', GUIDE_ID])).toBe(0);
+        expect(await run(h.context, ['agents', 'guides', 'on', 'sdr', GUIDE_ID])).toBe(0);
+        expect(h.calls.map((call: Call) => call.body)).toEqual([{ status: 'disabled' }, { status: 'active' }]);
+        expect(h.out()).toContain('Guia desligado: o agente deixa de abri-lo, sem apagar.');
+        expect(h.out()).toContain('Guia ligado: o agente volta a abri-lo.');
+    });
+
+    it('refuses with exit 2 and no call what is missing or contradicts, and shows the reason the API refuses with', async () => {
+        const cases: string[][] = [
+            ['create', 'sdr', '--name', 'X', '--text', 'Y'],
+            ['create', 'sdr', '--name', 'X', '--description', 'D', '--text', 'Y', '--text-file', '-'],
+            ['edit', 'sdr', GUIDE_ID],
+            ['edit', 'sdr', GUIDE_ID, '--name', 'X', '--expected-version', 'três'],
+            ['create', 'xx', '--name', 'X', '--description', 'D', '--text', 'Y']
+        ];
+        for (const flags of cases) {
+            const h: Harness = harness({});
+            expect(await run(h.context, ['agents', 'guides', ...flags]), flags.join(' ')).toBe(2);
+            expect(h.calls, flags.join(' ')).toEqual([]);
+        }
+
+        const stale: Harness = harness({
+            [`GET ${GUIDES}/${GUIDE_ID}`]: { body: GUIDE },
+            [`PUT ${GUIDES}/${GUIDE_ID}`]: { status: 409, body: { title: 'Conflito', detail: 'O guia mudou: abra de novo.' } }
+        });
+        expect(await run(stale.context, ['agents', 'guides', 'edit', 'sdr', GUIDE_ID, '--name', 'Novo', '--expected-version', '2'])).toBe(
+            1
+        );
+        expect(stale.err()).toContain('O guia mudou: abra de novo.');
     });
 });

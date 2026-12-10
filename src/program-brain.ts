@@ -2,6 +2,7 @@ import type { Command } from 'commander';
 import { brainAreas, brainCreate, brainEdit, brainList, brainRemove } from './commands/brain.js';
 import type { BrainOptions } from './commands/brain.js';
 import { brainImport } from './commands/brain-import.js';
+import type { ImportOptions } from './commands/brain-import.js';
 import type { CliContext } from './context.js';
 
 function collect(value: string, previous: readonly string[]): readonly string[] {
@@ -54,12 +55,19 @@ function addWriteCommands(brain: Command, context: CliContext): void {
 function addImportCommand(brain: Command, context: CliContext): void {
     brain
         .command('import')
-        .description('Importa uma pasta de projeto do Claude (skills e contexto) para o Cérebro. Só admin')
-        .argument('<pasta>', 'a pasta com os arquivos (PDF, DOCX, PPTX, XLSX, MD, TXT)')
+        .description(
+            'Sobe os documentos de uma pasta de projeto do Claude para a Base: cada um vira um material interno, que o Nexo lê em seguida'
+        )
+        .argument('<pasta>', 'a pasta com os documentos (PDF, DOCX, PPTX, XLSX, MD, TXT)')
         .option('--scope <nível>', 'onde o import vale: company (empresa) ou area')
         .option('--area <id>', 'a área (nexo brain areas); vale com o nível area')
+        .option(
+            '--external',
+            'o material também é para clientes, só no nível da empresa (o agente de atendimento lê); sem ele, fica interno'
+        )
+        .option('--topic <tópico>', 'um tópico que organiza o que o Nexo aprende do material (repita para mais de um)', collect, [])
         .option('-y, --yes', 'manda sem perguntar (só depois do sim da pessoa)')
-        .action(async (folder: string, _options: BrainOptions, command: Command) => {
+        .action(async (folder: string, _options: ImportOptions, command: Command) => {
             await brainImport(context, folder, command.optsWithGlobals());
         });
 }

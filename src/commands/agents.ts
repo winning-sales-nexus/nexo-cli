@@ -74,7 +74,7 @@ async function call(context: CliContext, options: GlobalOptions, method: HttpMet
     return response.body;
 }
 
-function roleOf(raw: string): Role {
+export function roleOf(raw: string): Role {
     const role: Role | undefined = ROLES.find((entry: Role): boolean => entry === raw);
     if (role === undefined) {
         throw usageError(`O agente "${raw}" não existe: use sdr ou cs.`);

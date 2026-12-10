@@ -8,12 +8,8 @@ const TYPE_HELP: string = 'rule, practice, product_fact, price, proof ou standar
 function addItemReads(items: Command, context: CliContext): void {
     items
         .command('list')
-        .description('Lista os itens, com o tema de cada um')
+        .description('Lista os itens, com o tipo e o estado de cada um')
         .option('--type <tipo>', `só os itens deste tipo (${TYPE_HELP})`)
-        .option(
-            '--theme <id>',
-            'só os itens deste tema; veja os ids na saída de `nexo knowledge items list --json` (a CLI percorre as páginas e filtra)'
-        )
         .option('--page <n>', 'a página')
         .option('--page-size <n>', 'itens por página (até 100)')
         .action(async (_options: KnowledgeOptions, command: Command) => {
@@ -40,7 +36,6 @@ function addItemCreateEdit(items: Command, context: CliContext): void {
             .description('Escreve um item à mão; entra em uso na hora')
             .option('--type <tipo>', TYPE_HELP)
             .option('--text <texto>', 'o texto curto do item')
-            .option('--theme <id>', 'o tema do item (veja os ids na saída de `nexo knowledge items list --json`; sem ele, o tema padrão)')
             .option('--confirmation-token <token>', 'troca o que o item contradiz, com o token que o Cérebro devolveu (dá para desfazer)')
     ).action(async (_options: KnowledgeOptions, command: Command) => {
         await itemsCreate(context, command.optsWithGlobals());
@@ -48,11 +43,10 @@ function addItemCreateEdit(items: Command, context: CliContext): void {
     withRuleOptions(
         items
             .command('edit')
-            .description('Edita um item: texto, tipo, tema ou campos da regra')
+            .description('Edita um item: texto, tipo ou campos da regra')
             .argument('<item>', 'id do item')
             .option('--text <texto>', 'o texto novo')
             .option('--type <tipo>', `o tipo novo (${TYPE_HELP})`)
-            .option('--theme <id>', 'o tema novo (veja os ids na saída de `nexo knowledge items list --json`)')
             .option('--confirmation-token <token>', 'troca o que o item contradiz, com o token que o Cérebro devolveu (dá para desfazer)')
     ).action(async (itemId: string, _options: KnowledgeOptions, command: Command) => {
         await itemsEdit(context, itemId, command.optsWithGlobals());
