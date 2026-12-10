@@ -12,6 +12,7 @@ export interface GuideOptions extends GlobalOptions {
     readonly description?: string;
     readonly text?: string;
     readonly textFile?: string;
+    readonly expectedVersion?: string;
 }
 
 interface GuideSummary {
@@ -121,9 +122,22 @@ export async function guidesCreate(context: CliContext, rawRole: string, options
     printSaved(context, options, guide, 'Guia criado e ligado: vale no próximo turno do agente.');
 }
 
-/** The API saves the whole guide, so the fields not given come from the current one, and its version guards against an edit in between. */
+/** The version the person read (`--expected-version`), passed to the API so it refuses the edit if the guide changed since then. */
+function expectedVersionOf(raw: string | undefined): { readonly expectedVersion?: number } {
+    if (raw === undefined) {
+        return {};
+    }
+    const version: number = Number(raw);
+    if (raw.trim() === '' || !Number.isInteger(version)) {
+        throw usageError(`--expected-version pede o número da versão que \`show\` mostrou (recebi "${raw}").`);
+    }
+    return { expectedVersion: version };
+}
+
+/** The API saves the whole guide, so the fields not given come from the current one. */
 export async function guidesEdit(context: CliContext, rawRole: string, guideId: string, options: GuideOptions): Promise<void> {
     const path: string = guidesPath(rawRole, guideId);
+    const expected: { readonly expectedVersion?: number } = expectedVersionOf(options.expectedVersion);
     const text: string | undefined = await textOf(context, options);
     if (options.name === undefined && options.description === undefined && text === undefined) {
         throw usageError('Diga o que mudar: --name, --description, --text ou --text-file.');
@@ -133,7 +147,7 @@ export async function guidesEdit(context: CliContext, rawRole: string, guideId: 
         name: options.name ?? current.name,
         description: options.description ?? current.description,
         text: text ?? current.text,
-        expectedVersion: current.version
+        ...expected
     };
     const guide: Guide = (await call(context, options, { method: 'PUT', path, body })) as Guide;
     const done: string = guide.status === 'active' ? 'Guia editado: vale no próximo turno do agente.' : 'Guia editado; segue desligado.';

@@ -56,7 +56,7 @@ function addImportCommand(brain: Command, context: CliContext): void {
     brain
         .command('import')
         .description(
-            'Sobe os documentos de uma pasta de projeto do Claude para a Base: cada um vira um material interno, que o Nexo lê em seguida. Só admin'
+            'Sobe os documentos de uma pasta de projeto do Claude para a Base: cada um vira um material interno, que o Nexo lê em seguida'
         )
         .argument('<pasta>', 'a pasta com os documentos (PDF, DOCX, PPTX, XLSX, MD, TXT)')
         .option('--scope <nível>', 'onde o import vale: company (empresa) ou area')

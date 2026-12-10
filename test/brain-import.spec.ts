@@ -282,12 +282,17 @@ describe('nexo brain import', () => {
         expect(sequence(h)).toEqual([`POST ${MATERIALS}`, `PUT ${STORAGE}/1`]);
     });
 
-    it('turns a 403 of the profile into the admin-only message and keeps the API message on a scope refusal', async () => {
+    it('passes a 403 of the profile as the API gave it, with the generic hint, and no admin-only rule of its own', async () => {
         const role: Harness = harness({
             [`POST ${MATERIALS}`]: { status: 403, body: { title: 'Forbidden', status: 403, detail: 'sem perfil' } }
         });
         expect(await run(role.context, ['brain', 'import', folder, '--scope', 'company', '--yes'])).toBe(4);
-        expect(role.err()).toContain('só de admin');
+        expect(role.err()).toContain('Forbidden: sem perfil');
+        expect(role.err()).toContain('O token não tem o escopo, ou o seu perfil no Nexo não libera esta operação.');
+        expect(role.err()).not.toContain('só de admin');
+        const help: Harness = harness({});
+        await run(help.context, ['brain', 'import', '--help']);
+        expect(help.out() + help.err()).not.toMatch(/só admin/i);
 
         const scope: Harness = harness({
             [`POST ${MATERIALS}`]: {
@@ -303,6 +308,42 @@ describe('nexo brain import', () => {
         expect(await run(scope.context, ['brain', 'import', folder, '--scope', 'company', '--yes'])).toBe(4);
         expect(scope.err()).toContain('Escopo insuficiente');
         expect(scope.err()).not.toContain('só de admin');
+    });
+
+    it('with --json, a stop in the middle still prints what already went before the error', async () => {
+        const h: Harness = harness(
+            routesFor({
+                [`POST ${MATERIALS}`]: [
+                    ticket(1, 'text/plain; charset=utf-8'),
+                    { status: 422, body: { type: 'knowledge.quota_exceeded', title: 'Cota', status: 422, detail: 'A Base está cheia.' } }
+                ]
+            })
+        );
+
+        expect(await run(h.context, ['brain', 'import', folder, '--scope', 'company', '--yes', '--json'])).toBe(1);
+
+        const printed: { files: unknown[]; ignored: unknown[] } = JSON.parse(h.out()) as { files: unknown[]; ignored: unknown[] };
+        expect(printed.files).toEqual([
+            {
+                fileName: 'notas/contexto.txt',
+                outcome: 'entered',
+                material: { id: 'm1', name: 'material 1', audience: 'internal', level: 'company', topics: [] }
+            }
+        ]);
+        expect(printed.ignored).toContainEqual({ fileName: 'foto.png', reason: 'formato que o Nexo não lê' });
+        expect(h.err()).toContain('A Base está cheia.');
+    });
+
+    it('has no cap of its own on the number of documents: the count goes in the question and the limits stay with the API', async () => {
+        for (let index: number = 0; index < 60; index += 1) {
+            writeFileSync(join(folder, 'notas', `nota-${String(index).padStart(2, '0')}.md`), 'texto');
+        }
+        const h: Harness = harness({});
+
+        expect(await run(h.context, ['brain', 'import', folder, '--scope', 'company'])).toBe(0);
+
+        expect(h.err()).toContain('62 documento(s) para mandar para a empresa toda');
+        expect(h.calls).toEqual([]);
     });
 
     it('names the area (not its id) before asking for the yes', async () => {

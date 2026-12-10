@@ -375,7 +375,7 @@ describe('nexo agents guides', () => {
         expect(h.out()).toContain('Guia criado e ligado');
     });
 
-    it('edits only what is given, keeping the rest and sending the version it read', async () => {
+    it('edits only what is given, keeping the rest, with no version lock unless --expected-version comes', async () => {
         const h: Harness = harness({
             [`GET ${GUIDES}/${GUIDE_ID}`]: { body: GUIDE },
             [`PUT ${GUIDES}/${GUIDE_ID}`]: { body: { ...GUIDE, description: 'Lead acha caro', version: 4 } }
@@ -386,10 +386,19 @@ describe('nexo agents guides', () => {
         expect(h.calls[1]?.body).toEqual({
             name: 'Objeção de preço',
             description: 'Lead acha caro',
-            text: 'Pergunte com o que ele comparou antes de falar de desconto.',
-            expectedVersion: 3
+            text: 'Pergunte com o que ele comparou antes de falar de desconto.'
         });
         expect(h.out()).toContain('Guia editado: vale no próximo turno do agente.');
+    });
+
+    it('passes --expected-version to the API as the version the person read, not the one it reads now', async () => {
+        const h: Harness = harness({
+            [`GET ${GUIDES}/${GUIDE_ID}`]: { body: GUIDE },
+            [`PUT ${GUIDES}/${GUIDE_ID}`]: { body: GUIDE }
+        });
+
+        expect(await run(h.context, ['agents', 'guides', 'edit', 'sdr', GUIDE_ID, '--name', 'Preço', '--expected-version', '2'])).toBe(0);
+        expect(h.calls[1]?.body).toMatchObject({ name: 'Preço', expectedVersion: 2 });
     });
 
     it('reads the new text from the stdin with --text-file -', async () => {
@@ -399,7 +408,7 @@ describe('nexo agents guides', () => {
         );
 
         expect(await run(h.context, ['agents', 'guides', 'edit', 'sdr', GUIDE_ID, '--text-file', '-'])).toBe(0);
-        expect(h.calls[1]?.body).toMatchObject({ text: 'Texto novo\n', expectedVersion: 3 });
+        expect(h.calls[1]?.body).toMatchObject({ text: 'Texto novo\n' });
     });
 
     it('turns a guide off and on by its status', async () => {
@@ -417,6 +426,7 @@ describe('nexo agents guides', () => {
             ['create', 'sdr', '--name', 'X', '--text', 'Y'],
             ['create', 'sdr', '--name', 'X', '--description', 'D', '--text', 'Y', '--text-file', '-'],
             ['edit', 'sdr', GUIDE_ID],
+            ['edit', 'sdr', GUIDE_ID, '--name', 'X', '--expected-version', 'três'],
             ['create', 'xx', '--name', 'X', '--description', 'D', '--text', 'Y']
         ];
         for (const flags of cases) {
@@ -429,7 +439,9 @@ describe('nexo agents guides', () => {
             [`GET ${GUIDES}/${GUIDE_ID}`]: { body: GUIDE },
             [`PUT ${GUIDES}/${GUIDE_ID}`]: { status: 409, body: { title: 'Conflito', detail: 'O guia mudou: abra de novo.' } }
         });
-        expect(await run(stale.context, ['agents', 'guides', 'edit', 'sdr', GUIDE_ID, '--name', 'Novo'])).toBe(1);
+        expect(await run(stale.context, ['agents', 'guides', 'edit', 'sdr', GUIDE_ID, '--name', 'Novo', '--expected-version', '2'])).toBe(
+            1
+        );
         expect(stale.err()).toContain('O guia mudou: abra de novo.');
     });
 });

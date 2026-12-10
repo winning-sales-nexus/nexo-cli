@@ -101,6 +101,7 @@ function addGuideWrites(guides: Command, context: CliContext): void {
             .description('Edita o nome, o quando usar ou o texto de um guia; o que não vier fica como está')
             .argument('<agente>', ROLE_HELP)
             .argument('<guia>', 'id do guia')
+            .option('--expected-version <n>', 'a versão que você leu (`show`); a API recusa se o guia mudou desde então')
     ).action(async (role: string, guideId: string, _options: GuideOptions, command: Command) => {
         await guidesEdit(context, role, guideId, command.optsWithGlobals());
     });

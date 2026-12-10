@@ -19,7 +19,6 @@ export interface ImportOptions extends GlobalOptions {
 }
 
 const MATERIALS_PATH: string = '/v1/knowledge/materials';
-const MAX_FILES: number = 50;
 const MAX_FILE_BYTES: number = 25 * 1024 * 1024;
 const MAX_RATE_WAITS: number = 10;
 const MAX_RATE_WAIT_SECONDS: number = 60;
@@ -30,7 +29,6 @@ const SKIPPED_DIRECTORIES: ReadonlySet<string> = new Set(['node_modules']);
 const DUPLICATE_MATERIAL: string = 'knowledge.duplicate_material';
 const RATE_LIMITED: string = 'public_api.rate_limited';
 const FILE_REFUSALS: ReadonlySet<number> = new Set([409, 422]);
-const NOT_ROLE_REFUSALS: readonly string[] = ['insufficient_scope', 'product_not_contracted', 'blocked_during_platform_visit'];
 
 type ImportLevel = 'company' | 'area';
 type Outcome = 'entered' | 'already_there' | 'left_out';
@@ -178,12 +176,6 @@ function scanned(folder: string): Scanned {
     const result: Scanned = scan(root);
     if (result.files.length === 0) {
         throw usageError('Não há documentos para importar nesta pasta.', 'O Nexo lê PDF, DOCX, PPTX, XLSX, MD e TXT (até 25 MB cada).');
-    }
-    if (result.files.length > MAX_FILES) {
-        throw usageError(
-            `A pasta tem ${String(result.files.length)} documentos: o import manda até ${String(MAX_FILES)} por vez.`,
-            'Importe por partes, uma subpasta de cada vez.'
-        );
     }
     return result;
 }
@@ -383,13 +375,14 @@ function resultLine(result: FileResult): string {
     return `  ${label}: ${result.fileName}${result.reason === undefined ? '' : ` (${result.reason})`}`;
 }
 
+/** Fills `results` as each file ends, so a stop in the middle still has what already went. */
 async function sendAll(
     context: CliContext,
     options: ImportOptions,
     request: Readonly<Record<string, unknown>>,
-    files: readonly LocalFile[]
-): Promise<readonly FileResult[]> {
-    const results: FileResult[] = [];
+    files: readonly LocalFile[],
+    results: FileResult[]
+): Promise<void> {
     for (const local of files) {
         const result: FileResult = await sendFile(context, options, request, local);
         results.push(result);
@@ -397,7 +390,6 @@ async function sendAll(
             printLine(context, resultLine(result));
         }
     }
-    return results;
 }
 
 function countOf(results: readonly FileResult[], outcome: Outcome): string {
@@ -418,21 +410,6 @@ function printResult(context: CliContext, options: ImportOptions, results: reado
     }
 }
 
-function forbiddenAsAdminOnly(error: unknown): unknown {
-    if (
-        error instanceof NexoApiError &&
-        error.problem.status === 403 &&
-        !NOT_ROLE_REFUSALS.some((suffix: string) => error.problem.type.endsWith(suffix))
-    ) {
-        return new CliError(
-            'Subir material para a Base é só de admin.',
-            EXIT_CODES.forbidden,
-            'Peça a um admin da empresa para rodar este comando.'
-        );
-    }
-    return error;
-}
-
 export async function brainImport(context: CliContext, folder: string, options: ImportOptions): Promise<void> {
     const found: Scanned = scanned(folder);
     const target: Target = await targetOf(context, options);
@@ -441,10 +418,14 @@ export async function brainImport(context: CliContext, folder: string, options: 
     if (!(await confirmed(context, options.yes, `Mandar ${String(found.files.length)} documento(s) para ${where}?`))) {
         return;
     }
+    const results: FileResult[] = [];
     try {
-        const results: readonly FileResult[] = await sendAll(context, options, requestOf(target, options), found.files);
-        printResult(context, options, results, found.ignored);
+        await sendAll(context, options, requestOf(target, options), found.files, results);
     } catch (error: unknown) {
-        throw forbiddenAsAdminOnly(error);
+        if (options.json === true) {
+            printJson(context, { files: results, ignored: found.ignored });
+        }
+        throw error;
     }
+    printResult(context, options, results, found.ignored);
 }
