@@ -244,19 +244,31 @@ describe('nexo brain import', () => {
         expect(printed.ignored).toContainEqual({ fileName: 'foto.png', reason: 'formato que o Nexo não lê' });
     });
 
-    it('waits as the API asks on its rate limit and goes on', async () => {
-        const limited: Route = {
+    it('waits as the API asks on its rate limit, up to 60 s each time, and goes on', async () => {
+        const limited = (retryAfterSeconds: number): Route => ({
             status: 429,
-            body: { type: 'public_api.rate_limited', title: 'Limite', status: 429, meta: { retryAfterSeconds: 0 } }
-        };
+            body: { type: 'public_api.rate_limited', title: 'Limite', status: 429, meta: { retryAfterSeconds } }
+        });
         const h: Harness = harness(
-            routesFor({ [`POST ${MATERIALS}`]: [limited, ticket(1, 'text/plain; charset=utf-8'), ticket(2, 'application/pdf')] })
+            routesFor({
+                [`POST ${MATERIALS}`]: [limited(90), limited(5), ticket(1, 'text/plain; charset=utf-8'), ticket(2, 'application/pdf')]
+            })
         );
+        const waited: number[] = [];
+        const context: CliContext = {
+            ...h.context,
+            sleep: (ms: number) => {
+                waited.push(ms);
+                return Promise.resolve();
+            }
+        };
 
-        expect(await run(h.context, ['brain', 'import', folder, '--scope', 'company', '--yes'])).toBe(0);
+        expect(await run(context, ['brain', 'import', folder, '--scope', 'company', '--yes'])).toBe(0);
 
-        expect(h.err()).toContain('Limite de envios da API: esperando 0 s.');
-        expect(sequence(h).filter((call: string) => call === `POST ${MATERIALS}`)).toHaveLength(3);
+        expect(waited).toEqual([60000, 5000]);
+        expect(h.err()).toContain('Limite de envios da API: esperando 60 s.');
+        expect(h.err()).toContain('Limite de envios da API: esperando 5 s.');
+        expect(sequence(h).filter((call: string) => call === `POST ${MATERIALS}`)).toHaveLength(4);
         expect(h.out()).toContain('Entraram 2');
     });
 

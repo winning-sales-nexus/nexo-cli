@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { clientOf, printJson, printLine, printNotice, sessionOf } from '../context.js';
 import type { CliContext, GlobalOptions } from '../context.js';
+import { pause } from '../documents/journey-api.js';
 import { putSigned } from '../documents/transfer.js';
 import { usageError } from '../errors.js';
 import { NexoApiError } from '../http/problem.js';
@@ -186,12 +187,6 @@ async function call(context: CliContext, options: ImportOptions, request: Call):
     return response.body;
 }
 
-function sleep(milliseconds: number): Promise<void> {
-    return new Promise<void>((done: () => void) => {
-        setTimeout(done, milliseconds);
-    });
-}
-
 /** The seconds the API asks to wait on its rate limit (meta.retryAfterSeconds), or null when the error is something else. */
 function rateWaitOf(error: unknown): number | null {
     if (!(error instanceof NexoApiError) || error.problem.type !== RATE_LIMITED) {
@@ -211,7 +206,7 @@ async function paced(context: CliContext, options: ImportOptions, request: Call,
             throw error;
         }
         printNotice(context, `Limite de envios da API: esperando ${String(seconds)} s.`);
-        await sleep(seconds * 1000);
+        await pause(context, seconds * 1000);
         return paced(context, options, request, waits + 1);
     }
 }
