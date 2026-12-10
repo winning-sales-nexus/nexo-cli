@@ -3,8 +3,8 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { clientOf, printJson, printLine, printNotice, sessionOf } from '../context.js';
 import type { CliContext, GlobalOptions } from '../context.js';
-import { CliError, usageError } from '../errors.js';
-import { EXIT_CODES } from '../exit-codes.types.js';
+import { putSigned } from '../documents/transfer.js';
+import { usageError } from '../errors.js';
 import { NexoApiError } from '../http/problem.js';
 import type { ApiResponse, HttpMethod } from '../http/nexo-client.js';
 import { ask, isInteractive } from '../input/ask.js';
@@ -20,6 +20,7 @@ export interface ImportOptions extends GlobalOptions {
 
 const MATERIALS_PATH: string = '/v1/knowledge/materials';
 const MAX_FILE_BYTES: number = 25 * 1024 * 1024;
+const MAX_NAME_CHARS: number = 200;
 const MAX_RATE_WAITS: number = 10;
 const MAX_RATE_WAIT_SECONDS: number = 60;
 
@@ -316,27 +317,18 @@ function describeScan(context: CliContext, found: Scanned, where: string, option
     }
 }
 
-async function upload(context: CliContext, ticket: UploadTicket, local: LocalFile): Promise<void> {
-    let response: Response;
-    try {
-        response = await context.fetchFn(ticket.upload.url, {
-            method: 'PUT',
-            headers: { 'content-type': ticket.upload.headers['Content-Type'] },
-            body: new Uint8Array(readFileSync(local.path))
-        });
-    } catch (error: unknown) {
-        throw new CliError(
-            `Não consegui enviar ${local.fileName}: ${error instanceof Error ? error.message : String(error)}.`,
-            EXIT_CODES.failure
-        );
+/**
+ * The API keeps only the base name of the file, so a file in a subfolder also goes with its relative path as the material name:
+ * two `objecoes.md` in different folders stay apart. Past the 200 characters of a name, the start of the path gives way.
+ */
+function namesOf(local: LocalFile): { readonly fileName: string; readonly name?: string } {
+    const slash: number = local.fileName.lastIndexOf('/');
+    if (slash < 0) {
+        return { fileName: local.fileName };
     }
-    if (!response.ok) {
-        throw new CliError(
-            `Não consegui enviar ${local.fileName}: o link respondeu ${String(response.status)}.`,
-            EXIT_CODES.failure,
-            'O link vale 15 minutos; rode o comando de novo: o que já entrou aparece como "já estava".'
-        );
-    }
+    const path: string = local.fileName;
+    const name: string = path.length <= MAX_NAME_CHARS ? path : `…${path.slice(path.length - MAX_NAME_CHARS + 1)}`;
+    return { fileName: path.slice(slash + 1), name };
 }
 
 /** A confirmation refused for this file (repeats a material, content of another format, too big) leaves it out and the rest goes on. */
@@ -354,9 +346,16 @@ async function sendFile(
     request: Readonly<Record<string, unknown>>,
     local: LocalFile
 ): Promise<FileResult> {
-    const body: unknown = { ...request, fileName: local.fileName, sizeInBytes: local.sizeInBytes };
+    const body: unknown = { ...request, ...namesOf(local), sizeInBytes: local.sizeInBytes };
     const ticket: UploadTicket = (await paced(context, options, { method: 'POST', path: MATERIALS_PATH, body })) as UploadTicket;
-    await upload(context, ticket, local);
+    await putSigned(
+        context,
+        ticket.upload.url,
+        ticket.upload.headers['Content-Type'],
+        readFileSync(local.path),
+        `Não consegui enviar ${local.fileName}`,
+        'O link vale 15 minutos; rode o comando de novo: o que já entrou aparece como "já estava".'
+    );
     const confirmPath: string = `${MATERIALS_PATH}/${encodeURIComponent(ticket.material.id)}/versions/${encodeURIComponent(ticket.versionId)}/confirm`;
     try {
         const material: Material = (await paced(context, options, { method: 'POST', path: confirmPath })) as Material;

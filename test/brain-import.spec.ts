@@ -166,7 +166,13 @@ describe('nexo brain import', () => {
             `PUT ${STORAGE}/2`,
             `POST ${MATERIALS}/m2/versions/v2/confirm`
         ]);
-        expect(h.calls[0]?.body).toEqual({ level: 'area', scopeId: AREA, fileName: 'notas/contexto.txt', sizeInBytes: 19 });
+        expect(h.calls[0]?.body).toEqual({
+            level: 'area',
+            scopeId: AREA,
+            fileName: 'contexto.txt',
+            name: 'notas/contexto.txt',
+            sizeInBytes: 19
+        });
         expect(h.calls[3]?.body).toEqual({ level: 'area', scopeId: AREA, fileName: 'proposta.pdf', sizeInBytes: 17 });
         expect(h.calls[1]?.contentType).toBe('text/plain; charset=utf-8');
         expect(h.calls[4]?.contentType).toBe('application/pdf');
@@ -201,7 +207,8 @@ describe('nexo brain import', () => {
             level: 'company',
             audience: 'external',
             topics: ['preço', 'prazo'],
-            fileName: 'notas/contexto.txt',
+            fileName: 'contexto.txt',
+            name: 'notas/contexto.txt',
             sizeInBytes: 19
         });
         expect(h.err()).toContain('como material para clientes (externo)');
@@ -344,6 +351,40 @@ describe('nexo brain import', () => {
 
         expect(h.err()).toContain('62 documento(s) para mandar para a empresa toda');
         expect(h.calls).toEqual([]);
+    });
+
+    it('sends the base name as the file and the relative path as the name, so two objecoes.md in different folders stay apart', async () => {
+        const project: string = mkdtempSync(join(tmpdir(), 'nexo-names-'));
+        mkdirSync(join(project, 'vendas'));
+        mkdirSync(join(project, 'suporte'));
+        writeFileSync(join(project, 'vendas', 'objecoes.md'), 'vendas');
+        writeFileSync(join(project, 'suporte', 'objecoes.md'), 'suporte');
+        const h: Harness = harness(routesFor());
+
+        expect(await run(h.context, ['brain', 'import', project, '--scope', 'company', '--yes'])).toBe(0);
+
+        const sent: unknown[] = h.calls.filter((call: Call) => call.path === MATERIALS).map((call: Call) => call.body);
+        expect(sent).toEqual([
+            { level: 'company', fileName: 'objecoes.md', name: 'suporte/objecoes.md', sizeInBytes: 7 },
+            { level: 'company', fileName: 'objecoes.md', name: 'vendas/objecoes.md', sizeInBytes: 6 }
+        ]);
+    });
+
+    it('does not break on a path longer than 255 characters: the file name is the base one and the name keeps the last 200', async () => {
+        const project: string = mkdtempSync(join(tmpdir(), 'nexo-long-'));
+        const deep: string = join(project, 'a'.repeat(100), 'b'.repeat(100), 'c'.repeat(100));
+        mkdirSync(deep, { recursive: true });
+        writeFileSync(join(deep, 'objecoes.md'), 'texto');
+        const h: Harness = harness(routesFor());
+
+        expect(await run(h.context, ['brain', 'import', project, '--scope', 'company', '--yes'])).toBe(0);
+
+        const body: { fileName: string; name: string } = h.calls[0]?.body as { fileName: string; name: string };
+        expect(body.fileName).toBe('objecoes.md');
+        expect(body.name).toHaveLength(200);
+        expect(body.name.startsWith('…')).toBe(true);
+        expect(body.name.endsWith(`${'c'.repeat(100)}/objecoes.md`)).toBe(true);
+        expect(h.out()).toContain('Entraram 1');
     });
 
     it('names the area (not its id) before asking for the yes', async () => {
