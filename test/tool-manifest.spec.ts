@@ -55,8 +55,15 @@ describe('COMMAND_TOOLS', () => {
         expect(Object.keys(COMMAND_TOOLS).filter((path) => !paths.has(path))).toEqual([]);
     });
 
-    it('covers the 144 commands and only uses known keys or a non-empty reason', () => {
-        expect(Object.keys(COMMAND_TOOLS)).toHaveLength(144);
+    it('maps the Cérebro skills commands to brain_skills, known to the mirror', () => {
+        for (const path of ['nexo skills list', 'nexo skills show', 'nexo skills create', 'nexo skills edit', 'nexo skills remove']) {
+            expect(COMMAND_TOOLS[path], path).toEqual({ key: 'brain_skills' });
+        }
+        expect(TOOL_KEYS).toContain('brain_skills');
+    });
+
+    it('covers the 147 commands and only uses known keys or a non-empty reason', () => {
+        expect(Object.keys(COMMAND_TOOLS)).toHaveLength(147);
         const known: ReadonlySet<string> = new Set(TOOL_KEYS);
         for (const [path, declaration] of Object.entries(COMMAND_TOOLS)) {
             if ('none' in declaration) {
