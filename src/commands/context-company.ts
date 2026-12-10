@@ -38,6 +38,38 @@ interface ContextResponse {
     readonly canvases: Readonly<Record<string, Canvas>>;
 }
 
+interface BrandLogoAvailability {
+    readonly available: boolean;
+    readonly contentType: string | null;
+}
+
+interface BrandGuideView {
+    readonly radius: number;
+    readonly shadow: 'none' | 'light' | 'marked';
+    readonly titleWeight: number;
+    readonly titleUppercase: boolean;
+    readonly style: string;
+    readonly motifs: readonly string[];
+    readonly avoid: readonly string[];
+    readonly mutedColor: string;
+    readonly surfaceColor: string;
+    readonly darkColor: string | null;
+}
+
+interface BrandIdentityResponse {
+    readonly configured: boolean;
+    readonly primaryColor: string | null;
+    readonly secondaryColor: string | null;
+    readonly textColor: string | null;
+    readonly titleFont: string | null;
+    readonly bodyFont: string | null;
+    readonly brandGuide: BrandGuideView | null;
+    readonly logos: {
+        readonly light: BrandLogoAvailability;
+        readonly dark: BrandLogoAvailability;
+    };
+}
+
 /** O bloco da rota de escrita (português) e o canvas que GET /v1/company/context devolve. */
 const BLOCKS: Readonly<Record<string, string>> = {
     empresa: 'company',
@@ -121,6 +153,51 @@ function printBlock(context: CliContext, name: string, canvas: Canvas): void {
     leaves(canvas.canvas, '').forEach((line: string) => {
         printLine(context, line);
     });
+}
+
+function labelOrDefault(value: string | null): string {
+    return value ?? '(padrão)';
+}
+
+function logoLabelOf(logo: BrandLogoAvailability): string {
+    return logo.available ? (logo.contentType ?? 'disponível') : 'ausente';
+}
+
+function printBrandGuide(context: CliContext, guide: BrandGuideView): void {
+    const upper: string = guide.titleUppercase ? 'sim' : 'não';
+    printLine(
+        context,
+        `  guia: raio=${String(guide.radius)}px, sombra=${guide.shadow}, peso_titulo=${String(guide.titleWeight)}, caixa_alta=${upper}`
+    );
+    printLine(context, `  estilo: ${guide.style}`);
+    if (guide.motifs.length > 0) {
+        printLine(context, `  recursos: ${guide.motifs.join('; ')}`);
+    }
+    if (guide.avoid.length > 0) {
+        printLine(context, `  evitar: ${guide.avoid.join('; ')}`);
+    }
+}
+
+export async function contextBrand(context: CliContext, options: GlobalOptions): Promise<void> {
+    const body: BrandIdentityResponse = (await call(context, options, 'GET', '/v1/company/brand-identity')) as BrandIdentityResponse;
+    if (options.json === true) {
+        printJson(context, body);
+        return;
+    }
+    if (!body.configured) {
+        printLine(context, 'Identidade visual: não configurada (valendo a aparência padrão do Nexo).');
+        return;
+    }
+    printLine(context, 'Identidade visual: configurada');
+    printLine(
+        context,
+        `  cores: primaria=${labelOrDefault(body.primaryColor)}, secundaria=${labelOrDefault(body.secondaryColor)}, texto=${labelOrDefault(body.textColor)}`
+    );
+    printLine(context, `  fontes: titulo=${labelOrDefault(body.titleFont)}, corpo=${labelOrDefault(body.bodyFont)}`);
+    printLine(context, `  logos: light=${logoLabelOf(body.logos.light)}, dark=${logoLabelOf(body.logos.dark)}`);
+    if (body.brandGuide !== null) {
+        printBrandGuide(context, body.brandGuide);
+    }
 }
 
 export async function contextShow(context: CliContext, rawBlock: string | undefined, options: ContextOptions): Promise<void> {

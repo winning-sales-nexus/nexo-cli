@@ -273,12 +273,12 @@ nexo artifacts get <artefato> --version-number 2     # uma versão, com o link p
 ```sh
 nexo crm pipelines list                       # funis de qualquer CRM, com papel, sugestão do Nexo e se entram na análise
 nexo crm pipelines list --type deal           # filtra por tipo: deal ou lead
-nexo crm pipelines role <id> sales            # define o papel: pre_sales, sales ou out
+nexo crm pipelines role <id> sales            # define o papel: pre_sales, sales, post_sales ou out
 ```
 
-`list` mostra todos os funis da empresa com id, tipo (`deal` ou `lead`), papel atual (`pré-vendas`, `vendas` ou `fora`), origem (escolhido por um admin ou sugestão do Nexo), se entra na análise e a contagem de registros abertos quando disponível. Precisa do escopo `context:read`.
+`list` mostra todos os funis da empresa com id, tipo (`deal` ou `lead`), papel atual (`pré-vendas`, `vendas`, `pós-venda` ou `fora`), origem (escolhido por um admin ou sugestão do Nexo), se entra na análise e a contagem de registros abertos quando disponível. Precisa do escopo `context:read`.
 
-`role` define o papel de um funil (`pre_sales`, `sales` ou `out`); só funis de vendas (`sales`) entram na análise, e a escolha manual prevalece sobre a sugestão do Nexo. Só administrador, com o escopo restrito `crm:schema` (`nexo login --scopes <os seus>,crm:schema`). Ambos aceitam `--json`.
+`role` define o papel de um funil (`pre_sales`, `sales`, `post_sales` ou `out`); só funis de vendas (`sales`) entram na análise (o de pós-venda é lido como carteira de clientes, com o módulo Pós-venda ligado), e a escolha manual prevalece sobre a sugestão do Nexo. Só administrador, com o escopo restrito `crm:schema` (`nexo login --scopes <os seus>,crm:schema`). Ambos aceitam `--json`.
 
 ## Cérebro: afirmações, avisos e importação de materiais
 

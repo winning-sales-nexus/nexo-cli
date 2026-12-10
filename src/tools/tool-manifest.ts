@@ -293,6 +293,7 @@ export const COMMAND_TOOLS: Readonly<Record<string, ToolDeclaration>> = {
     'nexo crm pipelines list': { key: 'crm_pipeline_change' },
     'nexo crm pipelines role': { key: 'crm_pipeline_change' },
     'nexo context show': { none: 'Lê o contexto em /v1/company/context; o MCP lê pelo nexo_context e pelo contexto de cada negócio' },
+    'nexo context brand': { key: 'nexo_context' },
     'nexo context set': { key: 'configuration_change' },
     'nexo context add': { key: 'configuration_change' },
     'nexo context remove': { key: 'configuration_change' },
