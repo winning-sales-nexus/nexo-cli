@@ -7,6 +7,7 @@ import { docsList, docsSearch, docsShow } from './commands/docs.js';
 import type { DocsOptions } from './commands/docs.js';
 import { mcpSetup } from './commands/mcp.js';
 import { addConnectCommands } from './program-connect.js';
+import { addAppCommands } from './program-apps.js';
 import { addAutomationCommands } from './program-automations.js';
 import { addDocumentCommands } from './program-documents.js';
 import { addArtifactCommands, addDealCommands } from './program-artifacts.js';
@@ -241,6 +242,11 @@ function addWhatsAppCommands(program: Command, context: CliContext): void {
         });
 }
 
+function addConnectAndAppCommands(program: Command, context: CliContext): void {
+    addConnectCommands(program, context);
+    addAppCommands(program, context);
+}
+
 function addCompanyBrainCommands(program: Command, context: CliContext): void {
     addBrainCommands(program, context);
     addKnowledgeCommands(program, context);
@@ -268,7 +274,7 @@ export function buildProgram(context: CliContext): Command {
     addDocsCommands(program, context);
     addSkillsCommands(program, context);
     addMcpCommand(program, context);
-    addConnectCommands(program, context);
+    addConnectAndAppCommands(program, context);
     addAutomationCommands(program, context);
 
     addDashboardCommands(program, context);
