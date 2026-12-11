@@ -254,6 +254,7 @@ describe('nexo apps publish', () => {
         expect(await run(h.context, ['apps', 'publish', APP_ID, '-y'])).toBe(0);
 
         expect(routesOf(h.calls)).toEqual([GET, PUBLISH_PREVIEW, PUBLISH]);
+        expect(h.calls[1]?.body).toEqual({});
         expect(h.calls[2]?.body).toEqual({ confirmationToken: 'tok-123' });
     });
 });
@@ -290,6 +291,7 @@ describe('nexo apps update, unpublish, create and open', () => {
         expect(await run(h.context, ['apps', 'unpublish', 'vendas'])).toBe(0);
         expect(routesOf(h.calls)).toEqual([LIST]);
         expect(h.err()).toContain('nexo apps unpublish vendas --confirm');
+        expect(h.out()).toContain('só quem gerencia apps (admin ou Integrações) continua abrindo');
 
         expect(await run(h.context, ['apps', 'unpublish', 'vendas', '--confirm'])).toBe(0);
         expect(routesOf(h.calls)).toEqual([LIST, LIST, unpublish]);

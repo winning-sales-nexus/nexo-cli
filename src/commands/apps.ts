@@ -384,7 +384,7 @@ export async function appsPublish(context: CliContext, ref: string, options: App
     await requestChange(context, session, {
         base: appPath(app.id),
         path: 'publish',
-        ...(seq === undefined ? {} : { body: { seq } }),
+        body: seq === undefined ? {} : { seq },
         command: `nexo apps publish ${ref}${seq === undefined ? '' : ` --seq ${String(seq)}`}`,
         summarize: (body: unknown) => {
             const published: AppSummary = body as AppSummary;
@@ -407,7 +407,7 @@ export async function appsUnpublish(context: CliContext, ref: string, options: A
         preview: {
             title: `Tirar ${app.name} do ar`,
             changes: [
-                `/apps/${app.slug} deixa de abrir para todos, até publicar de novo.`,
+                `/apps/${app.slug} sai do ar: só quem gerencia apps (admin ou Integrações) continua abrindo, até publicar de novo.`,
                 'As versões continuam guardadas; `nexo apps publish` põe de volta.'
             ]
         },
