@@ -1,0 +1,334 @@
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PassThrough, Readable } from 'node:stream';
+import { describe, expect, it } from 'vitest';
+import { CredentialsStore } from '../src/config/credentials-store.js';
+import type { CliContext } from '../src/context.js';
+import type { FetchFunction } from '../src/http/nexo-client.js';
+import { run } from '../src/run.js';
+
+const API: string = 'https://mcp-nexo.winningsales.com.br';
+const APP_ID: string = '0192b2f0-0000-7000-8000-0000000000a9';
+const PROFILE: string = '0192b2f0-0000-7000-8000-0000000000f1';
+const USER: string = '0192b2f0-0000-7000-8000-0000000000e1';
+const LINK: string = 'https://app.nexo.winningsales.com.br/apps/vendas';
+
+const SUMMARY: Record<string, unknown> = {
+    id: APP_ID,
+    slug: 'vendas',
+    name: 'Painel de vendas',
+    description: 'O funil do ERP',
+    headSeq: 3,
+    publishedSeq: 2,
+    allowedProfileIds: [PROFILE],
+    allowedTeamIds: [],
+    allowedUserIds: [],
+    iconUrl: null,
+    link: LINK,
+    updatedAt: '2026-12-11T10:00:00Z'
+};
+const DETAIL: Record<string, unknown> = {
+    ...SUMMARY,
+    html: '<html><body>v3</body></html>',
+    versionSeq: 3,
+    versions: [
+        { seq: 3, baseSeq: 2, origin: 'cli', summary: 'gráfico novo', createdAt: '2026-12-11T10:00:00Z' },
+        { seq: 2, baseSeq: 1, origin: 'mcp', summary: null, createdAt: '2026-12-10T10:00:00Z' }
+    ]
+};
+const PREVIEW: unknown = {
+    change: 'publicar_app',
+    appId: APP_ID,
+    seq: 3,
+    title: 'Publicar a versão 3 de Painel de vendas',
+    changes: ['A versão 3 passa a ficar disponível em /apps/vendas.', 'Substitui a versão publicada 2.'],
+    confirmation: { token: 'tok-123', expiresAt: '2026-12-11T10:10:00Z' }
+};
+
+const LIST: string = 'GET /v1/connect/apps';
+const GET: string = `GET /v1/connect/apps/${APP_ID}`;
+const VERSIONS: string = `POST /v1/connect/apps/${APP_ID}/versions`;
+const PUBLISH_PREVIEW: string = `POST /v1/connect/apps/${APP_ID}/publish/preview`;
+const PUBLISH: string = `POST /v1/connect/apps/${APP_ID}/publish`;
+
+interface Call {
+    readonly method: string;
+    readonly path: string;
+    readonly body: unknown;
+}
+
+interface Harness {
+    readonly context: CliContext;
+    readonly calls: Call[];
+    readonly opened: string[];
+    readonly out: () => string;
+    readonly err: () => string;
+}
+
+function harness(routes: Readonly<Record<string, { status?: number; body: unknown }>>): Harness {
+    const calls: Call[] = [];
+    const opened: string[] = [];
+    const stdout: PassThrough = new PassThrough();
+    const stderr: PassThrough = new PassThrough();
+    let out: string = '';
+    let err: string = '';
+    stdout.on('data', (chunk: Buffer) => (out += chunk.toString()));
+    stderr.on('data', (chunk: Buffer) => (err += chunk.toString()));
+    const fetchFn: FetchFunction = (url: string, init?: RequestInit) => {
+        const path: string = url.replace(API, '');
+        const method: string = init?.method ?? 'GET';
+        calls.push({ method, path, body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined });
+        const route: { status?: number; body: unknown } = routes[`${method} ${path}`] ?? {
+            status: 404,
+            body: { title: 'Não encontrado', status: 404 }
+        };
+        return Promise.resolve(
+            new Response(JSON.stringify(route.body), { status: route.status ?? 200, headers: { 'content-type': 'application/json' } })
+        );
+    };
+    const context: CliContext = {
+        store: new CredentialsStore(mkdtempSync(join(tmpdir(), 'nexo-apps-'))),
+        env: { NEXO_TOKEN: `nexo_pat_${'d'.repeat(38)}` },
+        stdin: Readable.from(['']),
+        stdout,
+        stderr,
+        fetchFn,
+        openUrl: (url: string) => {
+            opened.push(url);
+            return Promise.resolve(true);
+        }
+    };
+    return { context, calls, opened, out: () => out, err: () => err };
+}
+
+function htmlFile(content: string): string {
+    const path: string = join(mkdtempSync(join(tmpdir(), 'nexo-apps-html-')), 'app.html');
+    writeFileSync(path, content);
+    return path;
+}
+
+function routesOf(calls: readonly Call[]): string[] {
+    return calls.map((call: Call) => `${call.method} ${call.path}`);
+}
+
+describe('nexo apps list and get', () => {
+    it('lists the apps with what is published, the newest version and the link', async () => {
+        const h: Harness = harness({ [LIST]: { body: [SUMMARY] } });
+
+        expect(await run(h.context, ['apps', 'list'])).toBe(0);
+
+        expect(h.out()).toContain('vendas  Painel de vendas  (publicada a versão 2, a mais nova é a 3)');
+        expect(h.out()).toContain(LINK);
+    });
+
+    it('leaves the newest version out for who does not manage apps, and push then asks for --base-seq', async () => {
+        const { headSeq: _hidden, ...viewer } = SUMMARY;
+        const h: Harness = harness({ [LIST]: { body: [viewer] } });
+
+        expect(await run(h.context, ['apps', 'list'])).toBe(0);
+        expect(h.out()).toContain('vendas  Painel de vendas  (publicada a versão 2)  ');
+
+        expect(await run(h.context, ['apps', 'push', 'vendas', htmlFile('<p>x</p>')])).toBe(2);
+        expect(h.err()).toContain('--base-seq');
+        expect(routesOf(h.calls)).toEqual([LIST, LIST]);
+    });
+
+    it('finds the app by its address, saves the HTML and tells the push command with the version read', async () => {
+        const h: Harness = harness({ [LIST]: { body: [SUMMARY] }, [GET]: { body: DETAIL } });
+        const out: string = join(mkdtempSync(join(tmpdir(), 'nexo-apps-out-')), 'vendas.html');
+
+        expect(await run(h.context, ['apps', 'get', 'vendas', '--out', out])).toBe(0);
+
+        expect(routesOf(h.calls)).toEqual([LIST, GET]);
+        expect(readFileSync(out, 'utf8')).toBe('<html><body>v3</body></html>');
+        expect(h.err()).toContain(`nexo apps push vendas ${out} --base-seq 3`);
+        expect(h.out()).toContain('Acesso: administradores, 1 perfis, 0 equipes e 0 usuários.');
+        expect(h.out()).toContain('3  2026-12-11T10:00:00Z  cli  gráfico novo');
+    });
+
+    it('reads a version by id with one call and answers 5 for an address nobody sees', async () => {
+        const h: Harness = harness({ [`${GET}?seq=2`]: { body: { ...DETAIL, versionSeq: 2 } }, [LIST]: { body: [] } });
+
+        expect(await run(h.context, ['apps', 'get', APP_ID, '--seq', '2', '--json'])).toBe(0);
+        expect(routesOf(h.calls)).toEqual([`${GET}?seq=2`]);
+        expect(await run(h.context, ['apps', 'get', 'outro'])).toBe(5);
+        expect(h.err()).toContain('nexo apps list');
+    });
+});
+
+describe('nexo apps push', () => {
+    it('writes the file as a new version on top of the version read', async () => {
+        const h: Harness = harness({
+            [LIST]: { body: [SUMMARY] },
+            [VERSIONS]: { status: 201, body: { ...DETAIL, headSeq: 4, versionSeq: 4 } }
+        });
+        const file: string = htmlFile('<html>v4</html>');
+
+        expect(await run(h.context, ['apps', 'push', 'vendas', file, '--base-seq', '3', '-m', 'tabela nova'])).toBe(0);
+
+        expect(h.calls[1]).toEqual({
+            method: 'POST',
+            path: `/v1/connect/apps/${APP_ID}/versions`,
+            body: { baseSeq: 3, html: '<html>v4</html>', summary: 'tabela nova' }
+        });
+        expect(h.out()).toContain('Versão 4 de Painel de vendas gravada');
+        expect(h.out()).toContain('nexo apps publish vendas');
+        expect(h.err()).not.toContain('Gravando sobre');
+    });
+
+    it('without --base-seq writes on top of the newest version and says how to be protected', async () => {
+        const h: Harness = harness({
+            [LIST]: { body: [SUMMARY] },
+            [VERSIONS]: { status: 201, body: { ...DETAIL, headSeq: 4, versionSeq: 4 } }
+        });
+
+        expect(await run(h.context, ['apps', 'push', 'vendas', htmlFile('<p>x</p>')])).toBe(0);
+
+        expect(h.calls[1]?.body).toEqual({ baseSeq: 3, html: '<p>x</p>' });
+        expect(h.err()).toContain('Gravando sobre a versão 3');
+    });
+
+    it('explains a conflict: someone wrote a newer version, nothing was written, and how to merge', async () => {
+        const conflict: unknown = {
+            type: 'connect.app_version_conflict',
+            title: 'Conflito',
+            status: 409,
+            detail: 'Alguém gravou uma versão mais nova desse app (5) antes da sua (3). Releia e tente de novo.',
+            meta: { appId: APP_ID, baseSeq: 3, headSeq: 5 }
+        };
+        const h: Harness = harness({ [LIST]: { body: [SUMMARY] }, [VERSIONS]: { status: 409, body: conflict } });
+        const file: string = htmlFile('<p>x</p>');
+
+        expect(await run(h.context, ['apps', 'push', 'vendas', file, '--base-seq', '3'])).toBe(1);
+
+        expect(h.err()).toContain('Alguém gravou uma versão mais nova desse app (5)');
+        expect(h.err()).toContain('nada foi gravado');
+        expect(h.err()).toContain(`nexo apps push vendas ${file} --base-seq 5`);
+        expect(h.out()).toBe('');
+    });
+
+    it('refuses an HTML over 512 KB before calling the Nexo', async () => {
+        const h: Harness = harness({});
+
+        expect(await run(h.context, ['apps', 'push', 'vendas', htmlFile('a'.repeat(512 * 1024 + 1))])).toBe(2);
+
+        expect(h.calls).toEqual([]);
+        expect(h.err()).toContain('até 512 KB');
+    });
+});
+
+describe('nexo apps publish', () => {
+    it('outside a terminal shows the preview and the command with the token, and publishes nothing', async () => {
+        const h: Harness = harness({ [LIST]: { body: [SUMMARY] }, [PUBLISH_PREVIEW]: { body: PREVIEW } });
+
+        expect(await run(h.context, ['apps', 'publish', 'vendas'])).toBe(0);
+
+        expect(routesOf(h.calls)).toEqual([LIST, PUBLISH_PREVIEW]);
+        expect(h.out()).toContain('Publicar a versão 3 de Painel de vendas');
+        expect(h.out()).toContain('Substitui a versão publicada 2.');
+        expect(h.err()).toContain('nexo apps publish vendas --confirm tok-123');
+    });
+
+    it('applies with the token of the preview, sending the version asked', async () => {
+        const published: unknown = { ...SUMMARY, publishedSeq: 3 };
+        const h: Harness = harness({ [LIST]: { body: [SUMMARY] }, [PUBLISH]: { body: published } });
+
+        expect(await run(h.context, ['apps', 'publish', 'vendas', '--seq', '3', '--confirm', 'tok-123'])).toBe(0);
+
+        expect(h.calls[1]).toEqual({
+            method: 'POST',
+            path: `/v1/connect/apps/${APP_ID}/publish`,
+            body: { seq: 3, confirmationToken: 'tok-123' }
+        });
+        expect(h.out()).toContain(`No ar: versão 3 em ${LINK}`);
+    });
+
+    it('with -y previews and then publishes with the token the preview returned', async () => {
+        const h: Harness = harness({
+            [GET]: { body: DETAIL },
+            [PUBLISH_PREVIEW]: { body: PREVIEW },
+            [PUBLISH]: { body: { ...SUMMARY, publishedSeq: 3 } }
+        });
+
+        expect(await run(h.context, ['apps', 'publish', APP_ID, '-y'])).toBe(0);
+
+        expect(routesOf(h.calls)).toEqual([GET, PUBLISH_PREVIEW, PUBLISH]);
+        expect(h.calls[1]?.body).toEqual({});
+        expect(h.calls[2]?.body).toEqual({ confirmationToken: 'tok-123' });
+    });
+});
+
+describe('nexo apps update, unpublish, create and open', () => {
+    it('sends only what changes, and an empty list takes everyone out', async () => {
+        const h: Harness = harness({
+            [LIST]: { body: [SUMMARY] },
+            [`PATCH /v1/connect/apps/${APP_ID}`]: { body: { ...SUMMARY, allowedProfileIds: [], allowedUserIds: [USER] } }
+        });
+
+        expect(
+            await run(h.context, ['apps', 'update', 'vendas', '--name', 'Vendas', '--description', '', '--profiles', '', '--users', USER])
+        ).toBe(0);
+
+        expect(h.calls[1]?.body).toEqual({ name: 'Vendas', description: null, allowedProfileIds: [], allowedUserIds: [USER] });
+        expect(h.out()).toContain('Acesso: administradores, 0 perfis, 0 equipes e 1 usuários.');
+    });
+
+    it('refuses an access list that is not of ids, and an update with nothing to change, without calling the Nexo', async () => {
+        const h: Harness = harness({});
+
+        expect(await run(h.context, ['apps', 'update', 'vendas', '--teams', 'vendas-sul'])).toBe(2);
+        expect(await run(h.context, ['apps', 'update', 'vendas'])).toBe(2);
+
+        expect(h.calls).toEqual([]);
+        expect(h.err()).toContain('estes não são: vendas-sul');
+    });
+
+    it('takes the app out of the air only after the yes', async () => {
+        const unpublish: string = `POST /v1/connect/apps/${APP_ID}/unpublish`;
+        const h: Harness = harness({ [LIST]: { body: [SUMMARY] }, [unpublish]: { body: { ...SUMMARY, publishedSeq: null } } });
+
+        expect(await run(h.context, ['apps', 'unpublish', 'vendas'])).toBe(0);
+        expect(routesOf(h.calls)).toEqual([LIST]);
+        expect(h.err()).toContain('nexo apps unpublish vendas --confirm');
+        expect(h.out()).toContain('só quem gerencia apps (admin ou Integrações) continua abrindo');
+
+        expect(await run(h.context, ['apps', 'unpublish', 'vendas', '--confirm'])).toBe(0);
+        expect(routesOf(h.calls)).toEqual([LIST, LIST, unpublish]);
+        expect(h.out()).toContain('Painel de vendas saiu do ar.');
+    });
+
+    it('creates the app with the first version and the access lists', async () => {
+        const created: unknown = { ...DETAIL, headSeq: 1, publishedSeq: null, versionSeq: 1 };
+        const h: Harness = harness({ 'POST /v1/connect/apps': { status: 201, body: created } });
+
+        expect(
+            await run(h.context, [
+                'apps',
+                'create',
+                'vendas',
+                '--name',
+                'Painel de vendas',
+                '--file',
+                htmlFile('<p>1</p>'),
+                '--profiles',
+                PROFILE
+            ])
+        ).toBe(0);
+
+        expect(h.calls[0]?.body).toEqual({ slug: 'vendas', name: 'Painel de vendas', allowedProfileIds: [PROFILE], html: '<p>1</p>' });
+        expect(h.out()).toContain(`App Painel de vendas criado em ${LINK}.`);
+        expect(h.out()).toContain('nexo apps publish vendas');
+    });
+
+    it('opens the link of the app in the browser, or only prints it with --no-browser', async () => {
+        const h: Harness = harness({ [LIST]: { body: [SUMMARY] } });
+
+        expect(await run(h.context, ['apps', 'open', 'vendas'])).toBe(0);
+        expect(h.opened).toEqual([LINK]);
+
+        expect(await run(h.context, ['apps', 'open', 'vendas', '--no-browser'])).toBe(0);
+        expect(h.opened).toEqual([LINK]);
+        expect(h.out()).toBe(`${LINK}\n`);
+    });
+});

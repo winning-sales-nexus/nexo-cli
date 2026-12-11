@@ -73,8 +73,8 @@ describe('COMMAND_TOOLS', () => {
         expect(TOOL_KEYS).toContain('brain_claim_change');
     });
 
-    it('covers the 148 commands and only uses known keys or a non-empty reason', () => {
-        expect(Object.keys(COMMAND_TOOLS)).toHaveLength(148);
+    it('covers the 156 commands and only uses known keys or a non-empty reason', () => {
+        expect(Object.keys(COMMAND_TOOLS)).toHaveLength(156);
         const known: ReadonlySet<string> = new Set(TOOL_KEYS);
         for (const [path, declaration] of Object.entries(COMMAND_TOOLS)) {
             if ('none' in declaration) {

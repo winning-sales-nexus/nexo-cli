@@ -5,8 +5,7 @@ import type { CliContext } from '../context.js';
 import type { Session } from '../config/session.js';
 import type { ApiResponse } from '../http/nexo-client.js';
 
-export interface ChangeRequest {
-    readonly connectorId: string;
+interface ChangeFields {
     /** Caminho da mudança sob o conector, sem `/preview`: `publish`, `quarantine/reprocess`, `write-hosts/confirm`. */
     readonly path: string;
     /** Corpo da prévia e da aplicação (a aplicação soma o `confirmationToken`). */
@@ -23,6 +22,10 @@ export interface ChangeRequest {
     /** Texto que a pessoa digita para valer o sim; com ele, `-y` não basta e fora de um terminal só o `--confirm <token>`. */
     readonly typeToConfirm?: string;
 }
+
+type ChangeTarget = { readonly connectorId: string } | { readonly base: string };
+
+export type ChangeRequest = ChangeTarget & ChangeFields;
 
 interface Preview {
     readonly title: string;
@@ -50,10 +53,14 @@ export async function ask(context: CliContext, question: string): Promise<boolea
     }
 }
 
+function baseOf(request: ChangeRequest): string {
+    return 'base' in request ? request.base : `/v1/connect/connectors/${request.connectorId}`;
+}
+
 async function apply(context: CliContext, session: Session, request: ChangeRequest, token: string): Promise<void> {
     const response: ApiResponse = await clientOf(context, session).request({
         method: request.applyAs?.method ?? 'POST',
-        path: `/v1/connect/connectors/${request.connectorId}${request.applyAs === undefined ? `/${request.path}` : request.applyAs.path}`,
+        path: `${baseOf(request)}${request.applyAs === undefined ? `/${request.path}` : request.applyAs.path}`,
         body: { ...request.body, confirmationToken: token }
     });
     if (request.json) {
@@ -130,7 +137,7 @@ export async function requestChange(context: CliContext, session: Session, reque
     }
     const response: ApiResponse = await clientOf(context, session).request({
         method: 'POST',
-        path: `/v1/connect/connectors/${request.connectorId}/${request.path}/preview`,
+        path: `${baseOf(request)}/${request.path}/preview`,
         ...(request.body === undefined ? {} : { body: request.body })
     });
     if (!isPreview(response.body)) {

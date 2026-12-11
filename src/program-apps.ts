@@ -1,0 +1,102 @@
+import type { Command } from 'commander';
+import { appsCreate, appsGet, appsList, appsOpen, appsPublish, appsPush, appsUnpublish, appsUpdate } from './commands/apps.js';
+import type { AppOptions } from './commands/apps.js';
+import type { CliContext } from './context.js';
+
+const APP_ARGUMENT: readonly [string, string] = ['<app>', 'o endereço do app (o que vem depois de /apps/) ou o id'];
+
+function accessOptions(command: Command): Command {
+    return command
+        .option('--profiles <ids>', 'perfis que abrem o app, ids separados por vírgula ("" tira todos)')
+        .option('--teams <ids>', 'equipes que abrem o app, ids separados por vírgula ("" tira todas)')
+        .option('--users <ids>', 'usuários que abrem o app, ids separados por vírgula ("" tira todos)');
+}
+
+function addReadCommands(apps: Command, context: CliContext): void {
+    apps.command('list')
+        .description('Os Nexo Apps da empresa, com a versão publicada, a mais nova e o link')
+        .action(async (_options: AppOptions, command: Command) => {
+            await appsList(context, command.optsWithGlobals());
+        });
+    apps.command('get')
+        .description('Um app: estado, acesso e versões; --out grava o HTML num arquivo para editar')
+        .argument(...APP_ARGUMENT)
+        .option('--seq <n>', 'uma versão específica (padrão: a mais nova)')
+        .option('--out <arquivo>', 'grava o HTML da versão no arquivo (- para o stdout)')
+        .action(async (ref: string, _options: AppOptions, command: Command) => {
+            await appsGet(context, ref, command.optsWithGlobals());
+        });
+    apps.command('open')
+        .description('Abre o app no Nexo (/apps/<endereço>) no navegador')
+        .argument(...APP_ARGUMENT)
+        .option('--no-browser', 'só mostra o link, sem abrir o navegador')
+        .action(async (ref: string, _options: AppOptions, command: Command) => {
+            await appsOpen(context, ref, command.optsWithGlobals());
+        });
+}
+
+function addWriteCommands(apps: Command, context: CliContext): void {
+    accessOptions(
+        apps
+            .command('create')
+            .description('Cria um app, fora do ar até publicar; sem perfil, equipe nem usuário, só administradores o abrem')
+            .argument('<endereço>', 'o endereço do app em /apps/<endereço>: letras minúsculas, números e hífens')
+            .option('--name <nome>', 'o nome do app')
+            .option('--description <texto>', 'a descrição do app')
+            .option('--file <arquivo>', 'o HTML da primeira versão (- para o stdin)')
+            .option('-m, --summary <texto>', 'o que esta versão traz')
+    ).action(async (slug: string, _options: AppOptions, command: Command) => {
+        await appsCreate(context, slug, command.optsWithGlobals());
+    });
+    accessOptions(
+        apps
+            .command('update')
+            .description(
+                'Muda o nome, a descrição, o endereço ou quem abre o app (perfis, equipes, usuários); a lista que vier troca a atual'
+            )
+            .argument(...APP_ARGUMENT)
+            .option('--name <nome>', 'o nome novo')
+            .option('--description <texto>', 'a descrição nova ("" tira)')
+            .option('--slug <endereço>', 'o endereço novo em /apps/<endereço>; o link antigo para de abrir')
+    ).action(async (ref: string, _options: AppOptions, command: Command) => {
+        await appsUpdate(context, ref, command.optsWithGlobals());
+    });
+}
+
+function addPublishCommands(apps: Command, context: CliContext): void {
+    apps.command('push')
+        .description('Grava o HTML de um arquivo como versão nova (até 512 KB); o que está no ar não muda até publicar')
+        .argument(...APP_ARGUMENT)
+        .argument('<arquivo>', 'o arquivo HTML (- para o stdin)')
+        .option('--base-seq <n>', 'a versão que você leu; se alguém gravou outra depois, o Nexo recusa (padrão: a mais nova agora)')
+        .option('-m, --summary <texto>', 'o que esta versão muda')
+        .action(async (ref: string, file: string, _options: AppOptions, command: Command) => {
+            await appsPush(context, ref, file, command.optsWithGlobals());
+        });
+    apps.command('publish')
+        .description('Põe uma versão no ar para quem tem acesso: mostra a prévia do Nexo e publica depois do sim')
+        .argument(...APP_ARGUMENT)
+        .option('--seq <n>', 'a versão a publicar (padrão: a mais nova)')
+        .option('--confirm <token>', 'aplica com o token da prévia, depois do sim da pessoa')
+        .option('-y, --yes', 'aplica logo depois de mostrar a prévia')
+        .action(async (ref: string, _options: AppOptions, command: Command) => {
+            await appsPublish(context, ref, command.optsWithGlobals());
+        });
+    apps.command('unpublish')
+        .description('Tira o app do ar (as versões ficam guardadas); mostra o que muda e aplica depois do sim')
+        .argument(...APP_ARGUMENT)
+        .option('--confirm', 'aplica, depois do sim da pessoa')
+        .option('-y, --yes', 'aplica logo depois de mostrar o que muda')
+        .action(async (ref: string, _options: AppOptions, command: Command) => {
+            await appsUnpublish(context, ref, command.optsWithGlobals());
+        });
+}
+
+export function addAppCommands(program: Command, context: CliContext): void {
+    const apps: Command = program
+        .command('apps')
+        .description('Os Nexo Apps: páginas HTML da empresa em /apps/<endereço>, atrás do login do Nexo, com dados pelo Nexo Connect');
+    addReadCommands(apps, context);
+    addWriteCommands(apps, context);
+    addPublishCommands(apps, context);
+}
