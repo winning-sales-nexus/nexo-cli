@@ -38,7 +38,9 @@ const DETAIL: Record<string, unknown> = {
     ]
 };
 const PREVIEW: unknown = {
+    change: 'publicar_app',
     appId: APP_ID,
+    seq: 3,
     title: 'Publicar a versão 3 de Painel de vendas',
     changes: ['A versão 3 passa a ficar disponível em /apps/vendas.', 'Substitui a versão publicada 2.'],
     confirmation: { token: 'tok-123', expiresAt: '2026-12-11T10:10:00Z' }
@@ -118,6 +120,18 @@ describe('nexo apps list and get', () => {
 
         expect(h.out()).toContain('vendas  Painel de vendas  (publicada a versão 2, a mais nova é a 3)');
         expect(h.out()).toContain(LINK);
+    });
+
+    it('leaves the newest version out for who does not manage apps, and push then asks for --base-seq', async () => {
+        const { headSeq: _hidden, ...viewer } = SUMMARY;
+        const h: Harness = harness({ [LIST]: { body: [viewer] } });
+
+        expect(await run(h.context, ['apps', 'list'])).toBe(0);
+        expect(h.out()).toContain('vendas  Painel de vendas  (publicada a versão 2)  ');
+
+        expect(await run(h.context, ['apps', 'push', 'vendas', htmlFile('<p>x</p>')])).toBe(2);
+        expect(h.err()).toContain('--base-seq');
+        expect(routesOf(h.calls)).toEqual([LIST, LIST]);
     });
 
     it('finds the app by its address, saves the HTML and tells the push command with the version read', async () => {

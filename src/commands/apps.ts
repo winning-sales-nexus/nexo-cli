@@ -33,7 +33,7 @@ interface AppSummary {
     readonly slug: string;
     readonly name: string;
     readonly description: string | null;
-    readonly headSeq: number;
+    readonly headSeq?: number;
     readonly publishedSeq: number | null;
     readonly allowedProfileIds: readonly string[];
     readonly allowedTeamIds: readonly string[];
@@ -113,6 +113,9 @@ function linkOf(session: Session, app: AppSummary): string {
 
 function stateOf(app: AppSummary): string {
     const published: string = app.publishedSeq === null ? 'não publicado' : `publicada a versão ${String(app.publishedSeq)}`;
+    if (app.headSeq === undefined) {
+        return published;
+    }
     const head: string = app.headSeq === 0 ? 'sem HTML ainda' : `a mais nova é a ${String(app.headSeq)}`;
     return `${published}, ${head}`;
 }
@@ -184,7 +187,7 @@ function saveHtml(context: CliContext, app: AppDetail, out: string, ref: string)
         throw new CliError(`Não consegui gravar ${out}.`, EXIT_CODES.failure);
     }
     printNotice(context, `HTML da versão ${String(app.versionSeq)} gravado em ${out}.`);
-    printNotice(context, `Para gravar a sua mudança: nexo apps push ${ref} ${out} --base-seq ${String(app.headSeq)}`);
+    printNotice(context, `Para gravar a sua mudança: nexo apps push ${ref} ${out} --base-seq ${String(app.headSeq ?? app.versionSeq)}`);
 }
 
 export async function appsGet(context: CliContext, ref: string, options: AppOptions): Promise<void> {
@@ -316,6 +319,9 @@ function baseSeqOf(context: CliContext, options: AppOptions, app: AppSummary): n
     if (given !== undefined) {
         return given;
     }
+    if (app.headSeq === undefined) {
+        throw usageError('Diga a versão que você leu com --base-seq: o Nexo não mostrou a mais nova para você.');
+    }
     printNotice(
         context,
         `Gravando sobre a versão ${String(app.headSeq)}, a mais nova agora. Para o Nexo recusar se alguém gravar antes de você, passe --base-seq com a versão que você leu.`
@@ -349,7 +355,7 @@ export async function appsPush(context: CliContext, ref: string, file: string, o
     }
     printLine(
         context,
-        `Versão ${String(written.versionSeq ?? written.headSeq)} de ${written.name} gravada. O que está no ar não muda até publicar.`
+        `Versão ${String(written.versionSeq ?? written.headSeq ?? '')} de ${written.name} gravada. O que está no ar não muda até publicar.`
     );
     printNextStep(context, written, ref);
 }
