@@ -66,11 +66,10 @@ nexo mcp setup --claude
 
 - `nexo docs` lê a documentação do [site](https://docs.nexo.winningsales.com.br), embutida na versão da CLI, sem internet. `--online` lê a versão do ar.
 - As **regras de negócio do Nexo** (como cada módulo se comporta: forecast, notificações, Radar, revisão, conta e acesso…) estão no `nexo docs`, como páginas da seção "Regras do produto"; `nexo docs show regras-de-negocio` traz o índice. A busca aponta a seção certa no formato `página#seção`, e `nexo docs show <página>#<seção>` devolve só aquela seção (o nome da seção, como a busca mostra, ou uma parte única do título). Página ou seção grande demais para uma resposta da sua IA (mais de 28 mil caracteres) vem com o começo e o índice das partes, para pedir uma de cada vez. Use `--online` para a versão mais nova das regras; a versão embutida que ainda não as tem avisa e manda repetir com `--online`.
-- `nexo skills install` grava as skills de produto (API, Connect, painéis) no projeto, para o Claude Code (`.claude/skills`), o Cursor (`.cursor/skills`) e o Codex e outros (`AGENTS.md` com `.nexo/skills`). Sem opção, detecta o que o projeto usa; `--all` grava nos três. Rode de novo depois de atualizar a CLI.
-- Com login, `nexo skills install` também traz as skills da sua empresa, área e time (as mesmas que o copiloto mostra para você), **para a sua pasta** (`~/.claude/skills`, `~/.cursor/skills` ou `~/.codex/skills`) e nunca para o projeto, onde seriam commitadas. Cada skill leva o perfil no nome da pasta (`nexo-<perfil>-<skill>`); quem usa o Cursor junto com o Claude Code recebe cada skill uma vez só, na pasta do Claude Code. A skill em teste vem marcada `em-teste` e só para quem a escreveu. O `install` é incremental: compara a versão de cada skill e só baixa e regrava a que mudou (as que não mudaram só têm a data renovada), e apaga o que saiu do seu alcance; se a rede cai no meio, a pasta fica como estava. `nexo logout` apaga as do perfil. Sem login, ou sem rede, ficam as de produto, e a CLI diz por quê.
-- Com rede, `nexo skills install` e `nexo skills list` comparam o hash das skills de produto que vêm com a CLI com o do `/docs/skills/index.json` e avisam quando estão velhas: atualize a CLI (`npm install -g @winning-sales/nexo@latest`) e rode `nexo skills install` de novo. A skill de produto também orienta a sua IA a pedir esse `install` quando as skills da sua empresa tiverem mais de um dia.
-- Com login, o `install` também grava, na mesma pasta do usuário (nunca no projeto), uma skill `nexo-<perfil>-indice-do-cerebro` com o **índice do Cérebro**: o id, o tipo, o nível e a descrição de cada unidade de contexto ao seu alcance, e a instrução para a sua IA abrir uma com `nexo skills show <id>`. O texto das unidades de contexto não é gravado em disco; rodar de novo atualiza o índice e o apaga se não sobrar nenhuma unidade.
-- `nexo skills list` mostra as skills (com o nível: produto, empresa, área, time) e as unidades de contexto do Cérebro (tipo, nível e descrição); `--json` traz `name`, `kind`, `title`, `level`, `description` e `installed`. `nexo skills show <nome ou id>` mostra uma skill ou uma unidade inteira, lendo a API na hora e sem gravar nada; o que está fora do seu alcance responde que não existe.
+- `nexo skills install` grava as skills de produto (API, Connect, painéis, automações) no projeto, para o Claude Code (`.claude/skills`), o Cursor (`.cursor/skills`) e o Codex e outros (`AGENTS.md` com `.nexo/skills`). Sem opção, detecta o que o projeto usa; `--all` grava nos três. Rode de novo depois de atualizar a CLI.
+- Com login, `nexo skills install` também sincroniza as skills ativas do Cérebro no seu alcance (`GET /v1/brain/skills?status=active` — empresa, área, time e pessoais), **para a sua pasta** (`~/.claude/skills`, `~/.cursor/skills` ou `~/.codex/skills`) e nunca para o projeto, onde seriam commitadas. Cada skill leva o perfil no nome da pasta (`nexo-<perfil>-<skill>`); quem usa o Cursor junto com o Claude Code recebe cada skill uma vez só, na pasta do Claude Code. O `install` é incremental: compara id, camada e versão e só regrava o que mudou (as que não mudaram só têm a data renovada), e apaga o que saiu do alcance ou foi desligado. `nexo logout` apaga as do perfil. Sem login, ou sem rede, ficam as de produto, e a CLI diz por quê.
+- Com rede, `nexo skills install` compara o hash das skills de produto que vêm com a CLI com o do `/docs/skills/index.json` e avisa quando estão velhas: atualize a CLI (`npm install -g @winning-sales/nexo@latest`) e rode `nexo skills install` de novo.
+- Para listar, abrir, criar, editar, desligar, religar e remover skills do Cérebro, veja [Skills do Cérebro](#skills-do-cérebro).
 - `nexo mcp setup --claude|--cursor|--codex` configura o MCP do Nexo, o do Nexo Admin e o do Nexo Connect no projeto, com o token lido de `NEXO_TOKEN`, fora do arquivo.
 
 ## Nexo Connect como código
@@ -298,51 +297,48 @@ nexo crm pipelines role <id> sales            # define o papel: pre_sales, sales
 
 `role` define o papel de um funil (`pre_sales`, `sales`, `post_sales` ou `out`); só funis de vendas (`sales`) entram na análise (o de pós-venda é lido como carteira de clientes, com o módulo Pós-venda ligado), e a escolha manual prevalece sobre a sugestão do Nexo. Só administrador, com o escopo restrito `crm:schema` (`nexo login --scopes <os seus>,crm:schema`). Ambos aceitam `--json`.
 
-## Cérebro: skills por texto livre, por ideia e por item
+## Cérebro: afirmações, avisos e importação de materiais
 
 ```sh
-nexo brain areas                              # as áreas da empresa (o id vai em --area)
-nexo brain import <pasta> --scope company     # importa uma pasta de projeto do Claude (só admin); --scope area --area <área> para uma área
-nexo brain import <pasta> --scope company --yes --json   # sem perguntar, com o resumo cru (o que entrou, o que ficou de fora e por quê)
-nexo brain moments                            # os momentos que aceitam skill nova
-nexo brain list area --scope <área>           # as skills de um nível (area, team, company ou person; a pessoal é só sua)
-nexo brain create area --area <área> --objective "Follow-up curto" --moment follow_up_draft \
-  --always "citar o último passo" --always "propor uma data" --never "prometer desconto" --example "Oi, Ana..."
-nexo brain create company --body "Quando usar: ..."    # texto livre; empresa: sem --area/--team
-nexo brain create company --objective ... --moment attendance_agent_turn --agent-role cs ...   # agente de atendimento: sdr (o padrão) ou cs; só nesse momento
-nexo brain create team --team <time> ...
-nexo brain edit area <skill> --add-always "propor uma data" --update-never "prometer desconto => prometer prazo" --remove-always "..."
-nexo brain edit company <skill> --remove-never "..." --confirm-shrink
-nexo brain remove team <skill> --yes          # vale para company, area, team e person
-nexo brain create person --objective ... --moment ... --always ... --example ...   # skill pessoal, pela ideia
-nexo brain templates                          # os modelos da Winning para skill pessoal
-nexo brain from-template <modelo> --answer "campo=texto" --answer "outro=texto"
+nexo brain index                                                       # contagens por camada, áreas, times, avisos e resumo das afirmações ativas
+nexo brain list                                                        # lista todas as afirmações ativas no seu alcance
+nexo brain list orcamento --kind norm --level company                  # busca híbrida (sem acento + significado) com filtros
+nexo brain show <afirmação>                                            # afirmação completa, fontes e histórico de revisões (versão, ids de revisão e rodada)
+nexo brain create --kind norm --level company --text "Desconto máximo de 10%" --rule-subject discount --rule-limit "10%" --rule-approver "Diretoria"
+nexo brain create --kind fact --level area --scope <área> --title "Prazo" --text-file nota.md --topic implantação
+nexo brain edit <afirmação> --expected-version 1 --text "Desconto máximo de 12%"   # edição com controle de versão (CAS); --status active|disabled liga/desliga
+nexo brain publish <afirmação> --expected-version 2                    # publica afirmação ativa da empresa para clientes (só administrador)
+nexo brain unpublish <afirmação> --expected-version 3                  # revoga para uso apenas interno (só administrador)
+nexo brain undo <afirmação> --expected-version 4 --revision <revisão>  # desfaz uma revisão (ou --consolidation-run <rodada> para uma rodada da consolidação)
+nexo brain notices                                                     # avisos de conflito gravados pela consolidação no seu alcance
+nexo brain import <pasta> --scope company                              # sobe documentos (Base) e skills (SKILL.md, skill.markdown, skill.txt) para a empresa; --scope area --area <área> para uma área
+nexo brain import <pasta> --scope company --external --topic preço --yes --json   # documentos também para clientes, com tópicos; skills nascem ativas em /v1/brain/skills; sem perguntar, com o resultado cru
 ```
 
-No import, um trecho barrado (segredo ou instrução à IA) sai em uma linha, com o arquivo e o trecho; rodar de novo relê o que ficou de fora por contradizer, sem duplicar o que já entrou.
+Os comandos consomem direto a fachada unificada `/v1/brain/*` (o mesmo contrato e o mesmo alcance da tela, do Copiloto e do MCP), sem filtragem local. Ler (`index`, `list`, `show`, `notices`) pede `context:read`; escrever (`create`, `edit`, `publish`, `unpublish`, `undo`, `import`) pede `calibration:write` e pessoa autenticada com permissão na camada (`publish` e `unpublish` exigem também perfil Administrador na camada `company`). Atende também por `nexo cerebro`.
 
-`create` aceita o texto livre (`--body`, com `--name` e `--description` opcionais; o Cérebro escreve o que faltar) ou a **ideia** (objetivo, momento da lista, o que fazer sempre, o que nunca fazer, um exemplo). Cada campo vai se você passar; a API diz se falta algo. A skill nasce em teste e já vale para o nível dela. A CLI sempre pede ao Cérebro o veredito (`acceptVerdict=true`): se ele segurar o texto (contradiz, repete ou guardou), a CLI mostra a nota e **não diz que gravou**; quando pode trocar o que foi contradito, `--confirm-replace` repete o pedido trocando (dá para desfazer). `edit` muda um item por vez (`--add-*`, `--update-*` com `"atual => novo"`, `--remove-*`, em `always` ou `never`) e nenhuma outra linha muda; a edição que tira item volta 409 e só passa com `--confirm-shrink`, depois do sim da pessoa. Os erros da API (hierarquia, texto recusado, nome repetido, falta de permissão) aparecem com a explicação. Só admin, com o escopo `calibration:write` para escrever. Atende também por `nexo cerebro`. Quando o Cérebro segura a escrita, a saída é 0 (ele avisa, não barra); quem automatiza lê `--json` (`saved`/`verdict`).
+- **Busca e filtros.** `list [busca...]` aceita `--kind` (`norm`, `fact`, `manner`), `--level` (`company`, `area`, `team`, `person`), `--scope <id>`, `--origin` (`human`, `source`, `inferred_team`, `inferred_customer`), `--audience` (`internal`, `external`), `--status` (`active`, `disabled`, `superseded`, `expired`), `--subject-type` (`company`, `account`, `contact`, `user`), `--subject-id <id>` e `--limit <n>`. Sem termos de busca, devolve a lista inteira (e só corta se `--limit` vier); com termos, a busca híbrida da API devolve até 50, ou o `--limit`.
+- **Escrita com vigência imediata e CAS.** `create` entra em vigor na hora (`origin: human`, interna por padrão; `--external` só para admin na camada `company`). `edit`, `publish`, `unpublish` e `undo` exigem `--expected-version <n>` (a versão atual mostrada por `show`); se alguém mudou a afirmação no meio, a API devolve 409 e nada é sobrescrito. Qualquer edição incrementa a versão e tira a afirmação do atendimento externo até nova publicação com `publish`; `edit` também aceita `--clear-title`, `--clear-topics`, `--clear-rule`, `--clear-valid-until` e `--status active|disabled`.
+- **Desfazer e avisos.** `undo` aceita exatamente um entre `--revision <id>` e `--consolidation-run <id>` (os dois ids aparecem no histórico de `show`) e nunca devolve publicação externa sozinho. `notices` lista os avisos de conflito gravados pela consolidação offline no seu alcance.
+- **Importação de materiais e skills.** `import` sobe cada documento da pasta (PDF, DOCX, PPTX, XLSX, MD e TXT, até 25 MB cada) como um material da Base, pelo link assinado do armazenamento, e confirma o envio: sem tema, **interno** (só o time) e, com `--external`, também para clientes (só no nível da empresa). `--topic` (repita) organiza o que o Nexo aprende do material. Arquivos de skill (`SKILL.md`, `skill.markdown` e `skill.txt`) sobem direto para `POST /v1/brain/skills` (já ativas, com `origin: upload`, na camada e escopo escolhidos; pastas só com `SKILL.md` também funcionam). Um documento numa subpasta leva o caminho relativo como nome do material (até 200 caracteres; num caminho maior, sai o começo), para que dois arquivos de mesmo nome em pastas diferentes não se confundam na Base. Cada arquivo sai em uma linha: `entrou`, `já estava` (o mesmo material já está na Base ou já existe uma skill com o mesmo nome na camada) ou `ficou de fora` (com o motivo da API), e o resto continua. Só o conteúdo idêntico de documento volta como `já estava`: um arquivo editado entra como material novo, e o antigo continua valendo até ser trocado ou removido na Base. No limite de envios da API, a CLI espera o tempo que a API pede e segue. Pastas e arquivos ocultos, links simbólicos e `node_modules` ficam de fora. A cota da Base e o limite de envios são da API, e uma recusa de acesso volta como a API a deu. `--json` imprime `files` (o resultado de cada arquivo) e `ignored`, também quando o import para no meio: aí `files` traz o que foi até a parada, e o erro sai no stderr.
 
-## Base de conhecimento: itens e temas
+## Skills do Cérebro
 
 ```sh
-nexo knowledge themes list                    # os temas, com quantos itens, arquivos e fontes web cada um guarda
-nexo knowledge themes create "Nexo: licença e contrato"
-nexo knowledge themes rename <tema> "Novo nome"
-nexo knowledge themes remove <tema> --yes     # só tema vazio; com conteúdo a API recusa (409 knowledge.theme_not_empty)
-nexo knowledge items list --type rule         # os itens, com o tema de cada um (--page, --page-size)
-nexo knowledge items list --theme <tema>      # só os de um tema: a CLI percorre as páginas e filtra
-nexo knowledge items create --type price --text "..." --theme <tema>
-nexo knowledge items create --type rule --text "..." --subject discount --limit "10%" --approver "Ana"   # regra: --subject obrigatório; --condition, --limit, --exception, --approver opcionais
-nexo knowledge items edit <item> --text "..." --type practice --theme <tema>
-nexo knowledge items off <item>                # tira de uso, sem apagar; `on` religa
-nexo knowledge items create --type price --text "..." --confirmation-token <token>   # troca o item contradito, com o token que o Cérebro devolveu (vale para edit também)
-nexo knowledge items undo-replacement <item>  # desfaz uma troca: o item que saiu volta e o que o trocou sai
-nexo knowledge items remove <item> --yes      # remove de vez (não volta com o mesmo material)
-nexo knowledge items move --theme <tema> <item> <item> ...   # até 100 ids; um id que não existe recusa tudo
+nexo skills list                                                         # lista ativas e desligadas no seu alcance (--level, --scope, --status)
+nexo skills list --level company --status disabled                       # filtra por camada e situação (active ou disabled)
+nexo skills show <skill>                                                 # skill completa: situação, versão, corpo e histórico de versões
+nexo skills create --level company --name "Follow-up" --description "Após demo sem resposta" --text-file follow-up.md
+nexo skills edit <skill> --description "Após demo ou proposta" --expected-version 1
+nexo skills edit <skill> --status disabled                               # desliga sem apagar; --status active religa
+nexo skills remove <skill>                                               # remove a skill do Cérebro
+nexo skills install                                                      # grava skills de produto no projeto e skills ativas na pasta do usuário
 ```
 
-Os tipos são `rule`, `practice`, `product_fact`, `price`, `proof` e `standard`. Mudar só o tema não gera revisão; mudar o tipo gera uma e o item passa a "editado". Sair de `rule` apaga os campos da regra; item `rule` novo ou virando `rule` pede `--subject` (`discount`, `minimum_price`, `deadline`, `payment_terms`, `integration`, `scope`, `implementation`); numa edição de regra os campos que você não mandar ficam vazios, então mande todos os que valem. Nome de tema repetido volta 409 `knowledge.theme_name_taken`. Só admin, com o escopo `calibration:write` para escrever. Atende também por `nexo base`.
+Os comandos consomem exclusivamente a fachada unificada `/v1/brain/skills` (o mesmo contrato e o mesmo alcance da tela, do Copiloto e do MCP), sem filtragem local. Ler (`list`, `show`) pede `context:read`; escrever (`create`, `edit`, `remove`) pede `calibration:write` e pessoa autenticada com permissão na camada (`company`, `area`, `team` ou `person`; `area` e `team` exigem `--scope <id>`, veja `nexo brain index`). Todos aceitam `--json`.
+
+- **Lista e leitura.** `list` mostra ativas e desligadas por padrão (ou só um estado com `--status active|disabled`), com id, camada, situação, versão, nome, quando usar e aviso de conflito com normas quando houver. `show <skill>` mostra o corpo e o histórico de versões; ids fora do alcance ou inexistentes voltam com o 404 da API (código de saída 5).
+- **Criação, edição, ligar/desligar e remoção.** `create` cria a skill já ativa (versão 1) com vigência imediata (`--text` ou `--text-file`, aceitando `-` para stdin). `edit` envia apenas os campos informados (`--name`, `--description`, `--text`/`--text-file`, `--status active|disabled`) e aceita `--expected-version <n>` para controle de concorrência (409 em conflito). `remove` retira a skill do alcance e das listas. Guias dos agentes SDR e CS vivem em `nexo agents guides`.
 
 ## Modelos de mensagem e o e-mail com a marca
 
@@ -390,9 +386,16 @@ nexo agents hours                 # o seu horário de reunião
 nexo agents hours --day seg-sex=09:00-12:00,14:00-18:00
 nexo agents hours --company       # volta ao horário da empresa
 nexo agents hours <vendedor>      # só lê o horário de outro vendedor
+nexo agents guides list <sdr|cs>  # os guias do agente, com o estado e quando ele abre cada um (--status active|disabled)
+nexo agents guides show <sdr|cs> <guia>
+nexo agents guides create <sdr|cs> --name "Objeção de preço" --description "Lead diz que está caro" --text-file guia.md
+nexo agents guides edit <sdr|cs> <guia> --description "..." --expected-version 3   # o que não vier fica como está
+nexo agents guides off <sdr|cs> <guia>                        # o agente deixa de abrir o guia, sem apagar; `on` religa
 ```
 
 `set` pede perfil que edita os agentes (administrador) e `--on`, `--off`, `--cases`, `--book-meeting`, `--no-book-meeting`, `--meeting-minutes`, `--meeting-lead` ou `--name`. Toda mudança mostra o que muda e pede o sim (ou `--yes`). Cada vendedor muda o próprio horário de reunião; o de outra pessoa só se lê. Também atende por `nexo agentes`.
+
+`guides` (ou `guias`) cuida dos guias que o Agente SDR e o Agente CS abrem na conversa, os mesmos da tela, do Copiloto e do MCP: cada guia tem nome, quando usar (`--description`, uma linha), o texto (`--text`, ou `--text-file` de um arquivo ou `-` para o stdin), o estado (`ligado` ou `desligado`) e a versão. Um guia novo nasce ligado e vale no próximo turno do agente; `edit` completa com o guia atual o que você não mandar e manda a versão que leu, então a API recusa (409) se alguém gravou entre a leitura e a gravação; com `--expected-version <n>` (a versão que `list` e `show` mostram), a trava vale desde essa versão. Na recusa, nada é gravado. Ler pede perfil que vê os agentes de atendimento; criar, editar, ligar e desligar, perfil que edita.
 
 ## Plano e cobrança
 
