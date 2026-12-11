@@ -46,6 +46,8 @@ export const TOOL_KEYS: readonly string[] = [
     'automation_change',
     'automations',
     'billing',
+    'brain_claim_change',
+    'brain_read',
     'brain_skills',
     'catalog_change',
     'catalog_products',
@@ -189,19 +191,15 @@ export const COMMAND_TOOLS: Readonly<Record<string, ToolDeclaration>> = {
     'nexo agents guides edit': { key: ['attendance_guide_get', 'attendance_guide_save'] },
     'nexo agents guides on': { key: 'attendance_guide_set_status' },
     'nexo agents guides off': { key: 'attendance_guide_set_status' },
-    'nexo brain index': { none: 'Fachada do Cérebro em GET /v1/brain/index; ainda sem chave de ferramenta própria no produto' },
-    'nexo brain list': { none: 'Fachada do Cérebro em GET /v1/brain/claims; ainda sem chave de ferramenta própria no produto' },
-    'nexo brain show': { none: 'Fachada do Cérebro em GET /v1/brain/claims/:id; ainda sem chave de ferramenta própria no produto' },
-    'nexo brain create': { none: 'Fachada do Cérebro em POST /v1/brain/claims; ainda sem chave de ferramenta própria no produto' },
-    'nexo brain edit': { none: 'Fachada do Cérebro em PATCH /v1/brain/claims/:id; ainda sem chave de ferramenta própria no produto' },
-    'nexo brain publish': {
-        none: 'Fachada do Cérebro em POST /v1/brain/claims/:id/external; ainda sem chave de ferramenta própria no produto'
-    },
-    'nexo brain unpublish': {
-        none: 'Fachada do Cérebro em POST /v1/brain/claims/:id/external; ainda sem chave de ferramenta própria no produto'
-    },
-    'nexo brain undo': { none: 'Fachada do Cérebro em POST /v1/brain/claims/:id/undo; ainda sem chave de ferramenta própria no produto' },
-    'nexo brain notices': { none: 'Fachada do Cérebro em GET /v1/brain/notices; ainda sem chave de ferramenta própria no produto' },
+    'nexo brain index': { key: 'brain_read' },
+    'nexo brain list': { key: 'brain_read' },
+    'nexo brain show': { key: 'brain_read' },
+    'nexo brain create': { key: 'brain_claim_change' },
+    'nexo brain edit': { key: 'brain_claim_change' },
+    'nexo brain publish': { key: 'brain_claim_change' },
+    'nexo brain unpublish': { key: 'brain_claim_change' },
+    'nexo brain undo': { key: 'brain_claim_change' },
+    'nexo brain notices': { key: 'brain_read' },
     'nexo brain import': { key: 'knowledge_change' },
     'nexo skills install': {
         none: 'Entrega as skills (produto no projeto, empresa/área/time/pessoal na pasta do usuário); não é ferramenta de produto'
