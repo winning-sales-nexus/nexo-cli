@@ -1,24 +1,25 @@
-import { existsSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { relative, resolve } from 'node:path';
 import { currentSession, profileName } from '../config/session.js';
 import type { Session } from '../config/session.js';
-import { clientOf, printJson, printLine, printNotice } from '../context.js';
+import { clientOf, printJson, printLine, printNotice, sessionOf } from '../context.js';
 import type { CliContext, GlobalOptions } from '../context.js';
 import { CliError, usageError } from '../errors.js';
-import type { NexoClient } from '../http/nexo-client.js';
+import type { ApiResponse, HttpMethod } from '../http/nexo-client.js';
 import { NexoApiError } from '../http/problem.js';
-import { LEVEL_LABELS, SKILL_KIND, clientLevelOnly, contextUnits, remoteIndex, remoteSkill } from '../skills/remote-skills.js';
-import type { RemoteSkill, RemoteSkillEntry } from '../skills/remote-skills.js';
+import { readTextOption } from '../input/read-input.js';
 import { staleBundledSkills, staleNotice } from '../skills/bundled-freshness.js';
 import { bundledSkills } from '../skills/skill-files.js';
 import type { Skill } from '../skills/skill-files.js';
 import { SKILL_TARGETS } from '../skills/skill-targets.types.js';
 import type { SkillTarget } from '../skills/skill-targets.types.js';
 import { detectedTargets, installSkills } from '../skills/targets.js';
-import { homeOf, installedUserTools, syncUserSkills, userToolsFor } from '../skills/user-skills.js';
-import type { UserSkillsSync, UserTool } from '../skills/user-skills.js';
+import { homeOf, syncUserSkills, userToolsFor } from '../skills/user-skills.js';
+import type { UserSkill, UserSkillsSync, UserTool } from '../skills/user-skills.js';
 
-export interface SkillsOptions extends GlobalOptions {
+export type BrainSkillLevel = 'company' | 'area' | 'team' | 'person';
+export type BrainSkillStatus = 'active' | 'disabled';
+
+export interface SkillsInstallOptions extends GlobalOptions {
     readonly dir?: string;
     readonly claude?: boolean;
     readonly cursor?: boolean;
@@ -26,7 +27,255 @@ export interface SkillsOptions extends GlobalOptions {
     readonly all?: boolean;
 }
 
-function chosenTargets(options: SkillsOptions, directory: string): readonly SkillTarget[] {
+export interface SkillsListOptions extends GlobalOptions {
+    readonly level?: string;
+    readonly scope?: string;
+    readonly status?: string;
+}
+
+export interface SkillsCreateOptions extends GlobalOptions {
+    readonly level?: string;
+    readonly scope?: string;
+    readonly name?: string;
+    readonly description?: string;
+    readonly text?: string;
+    readonly textFile?: string;
+}
+
+export interface SkillsEditOptions extends GlobalOptions {
+    readonly name?: string;
+    readonly description?: string;
+    readonly text?: string;
+    readonly textFile?: string;
+    readonly status?: string;
+    readonly expectedVersion?: string;
+}
+
+interface BrainSkillView {
+    readonly id: string;
+    readonly level: BrainSkillLevel;
+    readonly scopeId: string;
+    readonly name: string;
+    readonly status: BrainSkillStatus;
+    readonly version: number;
+    readonly description: string;
+    readonly body: string;
+    readonly origin: string;
+    readonly authorId: string | null;
+    readonly normConflictNotice: string | null;
+    readonly normConflictCheckedAt: string | null;
+    readonly createdAt: string;
+    readonly updatedAt: string;
+}
+
+interface BrainSkillVersionView {
+    readonly id: string;
+    readonly version: number;
+    readonly description: string;
+    readonly body: string;
+    readonly origin: string;
+    readonly authorId: string | null;
+    readonly createdAt: string;
+}
+
+interface BrainSkillDetailView extends BrainSkillView {
+    readonly versions: readonly BrainSkillVersionView[];
+}
+
+interface BrainSkillsListView {
+    readonly skills: readonly BrainSkillView[];
+    readonly total: number;
+}
+
+interface SkillRequest {
+    readonly method: HttpMethod;
+    readonly path: string;
+    readonly query?: Readonly<Record<string, string>>;
+    readonly body?: unknown;
+}
+
+const SKILLS_PATH: string = '/v1/brain/skills';
+
+const LEVEL_LABELS: Readonly<Record<string, string>> = {
+    company: 'empresa',
+    area: 'área',
+    team: 'time',
+    person: 'pessoal'
+};
+
+const STATUS_LABELS: Readonly<Record<string, string>> = {
+    active: 'ativa',
+    disabled: 'desligada'
+};
+
+const ORIGIN_LABELS: Readonly<Record<string, string>> = {
+    manual: 'manual',
+    upload: 'upload',
+    copilot: 'copiloto',
+    migration: 'migração'
+};
+
+function skillPath(skillId: string): string {
+    return `${SKILLS_PATH}/${encodeURIComponent(skillId)}`;
+}
+
+async function call(context: CliContext, options: GlobalOptions, request: SkillRequest): Promise<unknown> {
+    const response: ApiResponse = await clientOf(context, sessionOf(context, options)).request(request);
+    return response.body;
+}
+
+function definedEntries(pairs: readonly (readonly [string, unknown])[]): Record<string, unknown> {
+    const result: Record<string, unknown> = {};
+    for (const [key, value] of pairs) {
+        if (value !== undefined) {
+            result[key] = value;
+        }
+    }
+    return result;
+}
+
+function optionalPositiveIntOf(raw: string | undefined, flag: string, hint: string): number | undefined {
+    if (raw === undefined) {
+        return undefined;
+    }
+    const parsed: number = Number(raw);
+    if (raw.trim() === '' || !Number.isInteger(parsed) || parsed < 1) {
+        throw usageError(`${flag} pede um número inteiro a partir de 1 (recebi "${raw}").`, hint);
+    }
+    return parsed;
+}
+
+function printSkillSummary(context: CliContext, skill: BrainSkillView): void {
+    const level: string = LEVEL_LABELS[skill.level] ?? skill.level;
+    const status: string = STATUS_LABELS[skill.status] ?? skill.status;
+    printLine(context, `${skill.id}  [${level}, ${status}, v${String(skill.version)}]  ${skill.name}`);
+    printLine(context, `  quando usar: ${skill.description}`);
+    if (skill.normConflictNotice !== null) {
+        printLine(context, `  aviso de conflito: ${skill.normConflictNotice}`);
+    }
+}
+
+function printVersions(context: CliContext, versions: readonly BrainSkillVersionView[]): void {
+    if (versions.length === 0) {
+        return;
+    }
+    printLine(context, '');
+    printLine(context, `Histórico (${String(versions.length)}):`);
+    for (const version of versions) {
+        const origin: string = ORIGIN_LABELS[version.origin] ?? version.origin;
+        printLine(context, `  v${String(version.version)}  [${origin}]  ${version.createdAt}  — ${version.description}`);
+    }
+}
+
+function printSaved(context: CliContext, options: GlobalOptions, skill: BrainSkillView, done: string): void {
+    if (options.json === true) {
+        printJson(context, skill);
+        return;
+    }
+    printLine(context, done);
+    printSkillSummary(context, skill);
+    printLine(context, '');
+    printLine(context, skill.body);
+}
+
+/** Lists Cérebro skills in the actor's reach, including disabled ones unless filtered (`GET /v1/brain/skills`). */
+export async function skillsList(context: CliContext, options: SkillsListOptions): Promise<void> {
+    const query: Record<string, string> = definedEntries([
+        ['level', options.level],
+        ['scopeId', options.scope],
+        ['status', options.status]
+    ]) as Record<string, string>;
+    const list: BrainSkillsListView = (await call(context, options, { method: 'GET', path: SKILLS_PATH, query })) as BrainSkillsListView;
+    if (options.json === true) {
+        printJson(context, list);
+        return;
+    }
+    if (list.skills.length === 0) {
+        printLine(context, 'Nenhuma skill.');
+        return;
+    }
+    list.skills.forEach((skill: BrainSkillView) => {
+        printSkillSummary(context, skill);
+    });
+}
+
+/** Reads one Cérebro skill with its body and version history (`GET /v1/brain/skills/:id`). */
+export async function skillsShow(context: CliContext, skillId: string, options: GlobalOptions): Promise<void> {
+    const detail: BrainSkillDetailView = (await call(context, options, {
+        method: 'GET',
+        path: skillPath(skillId)
+    })) as BrainSkillDetailView;
+    if (options.json === true) {
+        printJson(context, detail);
+        return;
+    }
+    printSkillSummary(context, detail);
+    const origin: string = ORIGIN_LABELS[detail.origin] ?? detail.origin;
+    printLine(context, `  escopo: ${detail.scopeId} | origem: ${origin}`);
+    printLine(context, '');
+    printLine(context, detail.body);
+    printVersions(context, detail.versions);
+}
+
+/** Creates an active Cérebro skill with immediate effect (`POST /v1/brain/skills`). */
+export async function skillsCreate(context: CliContext, options: SkillsCreateOptions): Promise<void> {
+    const bodyText: string | undefined = await readTextOption(context.stdin, options);
+    const missing: boolean =
+        options.level === undefined ||
+        options.name === undefined ||
+        options.name.trim() === '' ||
+        options.description === undefined ||
+        options.description.trim() === '' ||
+        bodyText === undefined ||
+        bodyText.trim() === '';
+    if (missing) {
+        throw usageError('Diga a camada (--level), o nome (--name), quando usar (--description) e o corpo (--text ou --text-file).');
+    }
+    const body: Record<string, unknown> = definedEntries([
+        ['level', options.level],
+        ['scopeId', options.scope],
+        ['name', options.name],
+        ['description', options.description],
+        ['body', bodyText]
+    ]);
+    const skill: BrainSkillView = (await call(context, options, { method: 'POST', path: SKILLS_PATH, body })) as BrainSkillView;
+    printSaved(context, options, skill, 'Skill criada e ativa.');
+}
+
+/** Edits a Cérebro skill and/or toggles its active/disabled status (`PATCH /v1/brain/skills/:id`). */
+export async function skillsEdit(context: CliContext, skillId: string, options: SkillsEditOptions): Promise<void> {
+    const expectedVersion: number | undefined = optionalPositiveIntOf(
+        options.expectedVersion,
+        '--expected-version <n>',
+        'Veja a versão atual em `nexo skills show <id>`.'
+    );
+    const bodyText: string | undefined = await readTextOption(context.stdin, options);
+    const changes: Record<string, unknown> = definedEntries([
+        ['name', options.name],
+        ['description', options.description],
+        ['body', bodyText],
+        ['status', options.status]
+    ]);
+    if (Object.keys(changes).length === 0) {
+        throw usageError('Nenhuma mudança: informe --name, --description, --text, --text-file ou --status.');
+    }
+    const body: Record<string, unknown> = expectedVersion === undefined ? changes : { ...changes, expectedVersion };
+    const skill: BrainSkillView = (await call(context, options, { method: 'PATCH', path: skillPath(skillId), body })) as BrainSkillView;
+    const statusSuffix: string = skill.status === 'disabled' ? ' (desligada)' : '';
+    printSaved(context, options, skill, `Skill atualizada: versão ${String(skill.version)}${statusSuffix}.`);
+}
+
+/** Soft-deletes a Cérebro skill (`DELETE /v1/brain/skills/:id`). */
+export async function skillsRemove(context: CliContext, skillId: string, options: GlobalOptions): Promise<void> {
+    await call(context, options, { method: 'DELETE', path: skillPath(skillId) });
+    if (options.json === true) {
+        printJson(context, { removed: true, id: skillId });
+        return;
+    }
+    printLine(context, 'Skill removida.');
+}
+
+function chosenTargets(options: SkillsInstallOptions, directory: string): readonly SkillTarget[] {
     if (options.all === true) {
         return SKILL_TARGETS;
     }
@@ -51,86 +300,65 @@ function reasonOf(error: unknown): string {
     return String(error);
 }
 
-type RemoteState =
+type RemoteInstallState =
     | { readonly kind: 'logged-out' }
     | { readonly kind: 'failed'; readonly reason: string }
-    | { readonly kind: 'ok'; readonly session: Session; readonly entries: readonly RemoteSkillEntry[] };
+    | { readonly kind: 'ok'; readonly session: Session; readonly skills: readonly UserSkill[] };
 
-/** The skills of the four levels, read with the token at the time of use; with no token or no network the CLI says why and goes on. */
-async function remoteState(context: CliContext, options: GlobalOptions): Promise<RemoteState> {
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isUserSkill(value: unknown): value is UserSkill {
+    if (!isRecord(value)) {
+        return false;
+    }
+    const validLevel: boolean = value.level === 'company' || value.level === 'area' || value.level === 'team' || value.level === 'person';
+    return (
+        typeof value.id === 'string' &&
+        typeof value.name === 'string' &&
+        validLevel &&
+        typeof value.description === 'string' &&
+        typeof value.body === 'string' &&
+        typeof value.version === 'number'
+    );
+}
+
+async function activeBrainSkills(context: CliContext, options: GlobalOptions): Promise<RemoteInstallState> {
     const session: Session | null = currentSession(context.store, profileName(options.profile, context.env), context.env);
     if (session === null) {
         return { kind: 'logged-out' };
     }
     try {
-        return { kind: 'ok', session, entries: await remoteIndex(clientOf(context, session)) };
+        const response: ApiResponse = await clientOf(context, session).request({
+            method: 'GET',
+            path: SKILLS_PATH,
+            query: { status: 'active' }
+        });
+        const list: unknown = isRecord(response.body) ? response.body.skills : null;
+        if (!Array.isArray(list) || !(list as readonly unknown[]).every(isUserSkill)) {
+            throw new Error('Resposta inesperada de /v1/brain/skills.');
+        }
+        return { kind: 'ok', session, skills: list as readonly UserSkill[] };
     } catch (error: unknown) {
         return { kind: 'failed', reason: reasonOf(error) };
     }
 }
 
-/** With network, compares the skills that came with the CLI against the ones the Nexo serves, and warns when they are old. */
-async function staleSkillsNotice(context: CliContext): Promise<void> {
-    const stale: readonly string[] | null = await staleBundledSkills(context.fetchFn);
-    if (stale !== null && stale.length > 0) {
-        printNotice(context, staleNotice(stale));
-    }
-}
-
-function remoteNotice(context: CliContext, state: RemoteState): void {
-    if (state.kind === 'logged-out') {
-        printNotice(
-            context,
-            'Sem login: só as skills de produto, que vêm com a CLI. Rode `nexo login` para ter também as da sua empresa, área e time.'
-        );
-    }
-    if (state.kind === 'failed') {
-        printNotice(context, `Não consegui ler as skills da empresa (${state.reason}). Ficam as de produto, que vêm com a CLI.`);
-    }
-}
-
-type OkState = Extract<RemoteState, { readonly kind: 'ok' }>;
-
 interface ClientInstall {
     readonly tools: readonly UserTool[];
     readonly skills: readonly string[];
-    readonly units: readonly string[];
     readonly sync: UserSkillsSync;
 }
 
-async function syncedClient(context: CliContext, state: OkState, targets: readonly SkillTarget[]): Promise<ClientInstall> {
-    const client: NexoClient = clientOf(context, state.session);
-    const entries: readonly RemoteSkillEntry[] = clientLevelOnly(state.entries);
-    const units: readonly RemoteSkillEntry[] = contextUnits(state.entries);
-    const home: string = homeOf(context.env);
-    const tools: readonly UserTool[] = userToolsFor(home, targets);
-    const load = (entry: RemoteSkillEntry): Promise<RemoteSkill> => remoteSkill(client, entry.name);
-    const sync: UserSkillsSync = await syncUserSkills(home, tools, state.session.profile, entries, load, new Date(), units);
-    return {
-        tools,
-        skills: entries.map((entry: RemoteSkillEntry) => entry.name),
-        units: units.map((unit: RemoteSkillEntry) => unit.name),
-        sync
-    };
-}
-
-async function installClientSkills(
-    context: CliContext,
-    state: RemoteState,
-    targets: readonly SkillTarget[]
-): Promise<ClientInstall | null> {
+function installClientSkills(context: CliContext, state: RemoteInstallState, targets: readonly SkillTarget[]): ClientInstall | null {
     if (state.kind !== 'ok') {
         return null;
     }
-    try {
-        return await syncedClient(context, state, targets);
-    } catch (error: unknown) {
-        printNotice(
-            context,
-            `Não consegui baixar as skills da empresa (${reasonOf(error)}); as que já estavam na sua pasta ficaram como estavam.`
-        );
-        return null;
-    }
+    const home: string = homeOf(context.env);
+    const tools: readonly UserTool[] = userToolsFor(home, targets);
+    const sync: UserSkillsSync = syncUserSkills(home, tools, state.session.profile, state.skills, new Date());
+    return { tools, skills: state.skills.map((skill: UserSkill) => skill.name), sync };
 }
 
 function clientSummary(client: ClientInstall): string {
@@ -140,17 +368,13 @@ function clientSummary(client: ClientInstall): string {
         `${String(upToDate.length)} já em dia`,
         `${String(removed.length)} removidas`
     ];
-    const index: string =
-        client.units.length === 0
-            ? ''
-            : ` Mais um índice com a descrição de ${String(client.units.length)} unidades de contexto do Cérebro (o texto delas não é gravado: a sua IA abre com \`nexo skills show <id>\`).`;
-    return `${String(client.skills.length)} skills da sua empresa, área e time na sua pasta (${client.tools.join(', ')}), fora do projeto: ${parts.join(', ')}.${index}${written.length === 0 && removed.length === 0 ? ' Nada mudou desde o último install.' : ''}`;
+    const unchanged: string = written.length === 0 && removed.length === 0 ? ' Nada mudou desde o último install.' : '';
+    return `${String(client.skills.length)} skills do Cérebro na sua pasta (${client.tools.join(', ')}), fora do projeto: ${parts.join(', ')}.${unchanged}`;
 }
 
 function clientJson(client: ClientInstall | null): Readonly<Record<string, readonly string[]>> {
     return {
         clientSkills: client === null ? [] : client.skills,
-        contextUnits: client === null ? [] : client.units,
         clientTools: client === null ? [] : client.tools,
         clientFiles: client === null ? [] : client.sync.written,
         clientUpToDate: client === null ? [] : client.sync.upToDate,
@@ -158,13 +382,33 @@ function clientJson(client: ClientInstall | null): Readonly<Record<string, reado
     };
 }
 
-export async function skillsInstall(context: CliContext, options: SkillsOptions): Promise<void> {
+function remoteNotice(context: CliContext, state: RemoteInstallState): void {
+    if (state.kind === 'logged-out') {
+        printNotice(
+            context,
+            'Sem login: só as skills de produto, que vêm com a CLI. Rode `nexo login` para ter também as do Cérebro (empresa, área, time e pessoais).'
+        );
+    }
+    if (state.kind === 'failed') {
+        printNotice(context, `Não consegui ler as skills do Cérebro (${state.reason}). Ficam as de produto, que vêm com a CLI.`);
+    }
+}
+
+async function staleSkillsNotice(context: CliContext): Promise<void> {
+    const stale: readonly string[] | null = await staleBundledSkills(context.fetchFn);
+    if (stale !== null && stale.length > 0) {
+        printNotice(context, staleNotice(stale));
+    }
+}
+
+/** Installs bundled product skills in the project and active Cérebro skills (`GET /v1/brain/skills?status=active`) in the user folder. */
+export async function skillsInstall(context: CliContext, options: SkillsInstallOptions): Promise<void> {
     const directory: string = resolve(options.dir ?? '.');
     const skills: readonly Skill[] = bundledSkills();
     const targets: readonly SkillTarget[] = chosenTargets(options, directory);
     const written: readonly string[] = targets.flatMap((target: SkillTarget) => installSkills(directory, target, skills));
-    const state: RemoteState = await remoteState(context, options);
-    const client: ClientInstall | null = await installClientSkills(context, state, targets);
+    const state: RemoteInstallState = await activeBrainSkills(context, options);
+    const client: ClientInstall | null = installClientSkills(context, state, targets);
     if (options.json === true) {
         printJson(context, {
             directory,
@@ -184,130 +428,4 @@ export async function skillsInstall(context: CliContext, options: SkillsOptions)
     }
     remoteNotice(context, state);
     await staleSkillsNotice(context);
-}
-
-function installedIn(directory: string, skill: Skill): readonly SkillTarget[] {
-    const paths: Readonly<Record<SkillTarget, string>> = {
-        claude: join(directory, '.claude', 'skills', skill.name, 'SKILL.md'),
-        cursor: join(directory, '.cursor', 'skills', skill.name, 'SKILL.md'),
-        agents: join(directory, '.nexo', 'skills', `${skill.name}.md`)
-    };
-    return SKILL_TARGETS.filter((target: SkillTarget) => existsSync(paths[target]));
-}
-
-interface ListRow {
-    readonly name: string;
-    readonly kind: string;
-    readonly title: string;
-    readonly level: string;
-    readonly description: string;
-    readonly installed: readonly string[];
-}
-
-function productRows(directory: string): readonly ListRow[] {
-    return bundledSkills().map((skill: Skill) => ({
-        name: skill.name,
-        kind: SKILL_KIND,
-        title: skill.name,
-        level: LEVEL_LABELS.product,
-        description: skill.description,
-        installed: installedIn(directory, skill)
-    }));
-}
-
-function clientRows(context: CliContext, state: RemoteState): readonly ListRow[] {
-    if (state.kind !== 'ok') {
-        return [];
-    }
-    const home: string = homeOf(context.env);
-    const units: readonly RemoteSkillEntry[] = contextUnits(state.entries);
-    const unitRows: readonly ListRow[] = units.map((entry: RemoteSkillEntry) => ({
-        name: entry.name,
-        kind: entry.kind,
-        title: entry.title,
-        level: entry.status === 'tentative' ? `${LEVEL_LABELS[entry.level]}, em teste` : LEVEL_LABELS[entry.level],
-        description: entry.description,
-        installed: []
-    }));
-    const skillRows: readonly ListRow[] = clientLevelOnly(state.entries).map((entry: RemoteSkillEntry) => ({
-        name: entry.name,
-        kind: entry.kind,
-        title: entry.title,
-        level: entry.status === 'tentative' ? `${LEVEL_LABELS[entry.level]}, em teste` : LEVEL_LABELS[entry.level],
-        description: entry.description,
-        installed: installedUserTools(home, state.session.profile, entry)
-    }));
-    return [...unitRows, ...skillRows];
-}
-
-export async function skillsList(context: CliContext, options: SkillsOptions): Promise<void> {
-    const directory: string = resolve(options.dir ?? '.');
-    const state: RemoteState = await remoteState(context, options);
-    const rows: readonly ListRow[] = [...productRows(directory), ...clientRows(context, state)];
-    if (options.json === true) {
-        printJson(context, rows);
-        return;
-    }
-    for (const row of rows) {
-        if (row.kind !== SKILL_KIND) {
-            printLine(context, `${row.name} [contexto: ${row.kind}, ${row.level}] ${row.title}\n    ${row.description}`);
-            continue;
-        }
-        const where: string = row.installed.length === 0 ? 'não instalada aqui' : `instalada: ${row.installed.join(', ')}`;
-        printLine(context, `${row.name} [${row.level}] (${where})\n    ${row.description}`);
-    }
-    remoteNotice(context, state);
-    await staleSkillsNotice(context);
-}
-
-function bundledNamed(name: string): Skill | undefined {
-    return bundledSkills().find((skill: Skill) => skill.name === name);
-}
-
-const NOT_FOUND: number = 404;
-
-/** The index the CLI gets is cut to the budget of the channel, so a unit may be open although it is not listed: the API decides. */
-async function openedOutsideIndex(context: CliContext, state: OkState, name: string): Promise<RemoteSkill | null> {
-    try {
-        return await remoteSkill(clientOf(context, state.session), name);
-    } catch (error: unknown) {
-        if (error instanceof NexoApiError && error.problem.status === NOT_FOUND) {
-            return null;
-        }
-        throw error;
-    }
-}
-
-/** The skill of the client or the unit of context to open (a product skill comes with the CLI; a unit of any level, product included, only the API has), read now with the token; null when the answer is a bundled skill or nothing. */
-async function remoteToShow(
-    context: CliContext,
-    state: OkState,
-    name: string,
-    entry: RemoteSkillEntry | undefined,
-    bundled: Skill | undefined
-): Promise<RemoteSkill | null> {
-    if (entry !== undefined) {
-        const bundledProduct: boolean = entry.level === 'product' && entry.kind === SKILL_KIND && bundled !== undefined;
-        return bundledProduct ? null : remoteSkill(clientOf(context, state.session), name);
-    }
-    return bundled === undefined ? openedOutsideIndex(context, state, name) : null;
-}
-
-/** Prints one skill and writes nothing: the body of a skill of the client is read with the token at the time of use. */
-export async function skillsShow(context: CliContext, name: string, options: SkillsOptions): Promise<void> {
-    const state: RemoteState = await remoteState(context, options);
-    const bundled: Skill | undefined = bundledNamed(name);
-    const entry: RemoteSkillEntry | undefined =
-        state.kind === 'ok' ? state.entries.find((each: RemoteSkillEntry) => each.name === name) : undefined;
-    const remote: RemoteSkill | null = state.kind === 'ok' ? await remoteToShow(context, state, name, entry, bundled) : null;
-    if (remote !== null) {
-        printLine(context, options.json === true ? JSON.stringify(remote, null, 2) : remote.body);
-        return;
-    }
-    if (bundled === undefined) {
-        remoteNotice(context, state);
-        throw usageError(`Não achei a skill ou a unidade de contexto ${name}.`, 'Veja os nomes com `nexo skills list`.');
-    }
-    printLine(context, options.json === true ? JSON.stringify({ name, level: 'product', body: bundled.body }, null, 2) : bundled.content);
-    remoteNotice(context, state);
 }

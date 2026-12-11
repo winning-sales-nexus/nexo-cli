@@ -25,5 +25,37 @@ describe('cliReference', () => {
         const push: CommandEntry | undefined = find(reference.program, 'nexo connect push');
         expect(push?.arguments[0]).toMatchObject({ name: 'pasta', required: false, default: '.' });
         expect(push?.options.find((option) => option.flags === '-m, --summary <texto>')?.required).toBe(true);
+        const brain: CommandEntry | undefined = find(reference.program, 'nexo brain');
+        expect(brain?.commands.map((command) => command.name)).toEqual([
+            'index',
+            'list',
+            'show',
+            'notices',
+            'create',
+            'edit',
+            'publish',
+            'unpublish',
+            'undo',
+            'import'
+        ]);
+        const brainList: CommandEntry | undefined = find(reference.program, 'nexo brain list');
+        expect(brainList?.options.find((option) => option.flags === '--kind <tipo>')?.choices).toEqual(['norm', 'fact', 'manner']);
+        expect(find(reference.program, 'nexo knowledge')).toBeUndefined();
+    });
+
+    it('lists the Cérebro skills commands with level and status choices', () => {
+        const reference: CliReference = cliReference();
+        const skills: CommandEntry | undefined = find(reference.program, 'nexo skills');
+        expect(skills?.commands.map((command) => command.name)).toEqual(['install', 'list', 'show', 'create', 'edit', 'remove']);
+        const skillsList: CommandEntry | undefined = find(reference.program, 'nexo skills list');
+        expect(skillsList?.options.find((option) => option.flags === '--level <nível>')?.choices).toEqual([
+            'company',
+            'area',
+            'team',
+            'person'
+        ]);
+        expect(skillsList?.options.find((option) => option.flags === '--status <situação>')?.choices).toEqual(['active', 'disabled']);
+        const skillsEdit: CommandEntry | undefined = find(reference.program, 'nexo skills edit');
+        expect(skillsEdit?.options.find((option) => option.flags === '--status <situação>')?.choices).toEqual(['active', 'disabled']);
     });
 });

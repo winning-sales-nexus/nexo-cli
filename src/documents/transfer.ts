@@ -30,7 +30,9 @@ export function targetOf(output: string | undefined, fileName: string | undefine
     return resolve(output ?? (name === '' ? fallback : name));
 }
 
-async function transfer(context: CliContext, url: string, init: RequestInit, what: string): Promise<Response> {
+const RETRY_HINT: string = 'O link vale 15 minutos; peça de novo.';
+
+async function transfer(context: CliContext, url: string, init: RequestInit, what: string, hint: string = RETRY_HINT): Promise<Response> {
     let response: Response;
     try {
         response = await context.fetchFn(url, init);
@@ -38,11 +40,7 @@ async function transfer(context: CliContext, url: string, init: RequestInit, wha
         throw new CliError(`${what}: ${error instanceof Error ? error.message : String(error)}.`, EXIT_CODES.failure);
     }
     if (!response.ok) {
-        throw new CliError(
-            `${what}: o link respondeu ${String(response.status)}.`,
-            EXIT_CODES.failure,
-            'O link vale 15 minutos; peça de novo.'
-        );
+        throw new CliError(`${what}: o link respondeu ${String(response.status)}.`, EXIT_CODES.failure, hint);
     }
     return response;
 }
@@ -52,11 +50,18 @@ export async function download(context: CliContext, url: string, target: string)
     writeFileSync(target, Buffer.from(await response.arrayBuffer()));
 }
 
+/** Sends the bytes with PUT to a signed storage link, with the Content-Type the API signed; `what` opens the error sentence. */
+export async function putSigned(
+    context: CliContext,
+    url: string,
+    contentType: string,
+    bytes: Uint8Array,
+    what: string,
+    hint?: string
+): Promise<void> {
+    await transfer(context, url, { method: 'PUT', headers: { 'content-type': contentType }, body: new Uint8Array(bytes) }, what, hint);
+}
+
 export async function upload(context: CliContext, ticket: UploadTicket, file: LocalFile): Promise<void> {
-    await transfer(
-        context,
-        ticket.upload.url,
-        { method: 'PUT', headers: { 'content-type': ticket.upload.contentType }, body: new Uint8Array(file.bytes) },
-        'Não consegui enviar o arquivo'
-    );
+    await putSigned(context, ticket.upload.url, ticket.upload.contentType, file.bytes, 'Não consegui enviar o arquivo');
 }

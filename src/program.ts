@@ -13,15 +13,13 @@ import { addArtifactCommands, addDealCommands } from './program-artifacts.js';
 import { addTemplateCommands } from './program-templates.js';
 import { addBrainCommands } from './program-brain.js';
 import { addCrmCommands } from './program-crm.js';
-import { addKnowledgeCommands } from './program-knowledge.js';
 import { addErpCommands } from './program-erp.js';
 import { addAgentCommands } from './program-agents.js';
 import { addContextCommands } from './program-context.js';
 
 import { addDashboardCommands } from './program-dashboards.js';
+import { addSkillsCommands } from './program-skills.js';
 import type { McpOptions } from './commands/mcp.js';
-import { skillsInstall, skillsList, skillsShow } from './commands/skills.js';
-import type { SkillsOptions } from './commands/skills.js';
 import type { ApiOptions } from './commands/api.js';
 import { login } from './commands/login.js';
 import type { LoginOptions } from './commands/login.js';
@@ -162,37 +160,6 @@ function addDocsCommands(program: Command, context: CliContext): void {
         });
 }
 
-function addSkillsCommands(program: Command, context: CliContext): void {
-    const skills: Command = program.command('skills').description('As regras do Nexo para a sua IA (Claude Code, Cursor, Codex)');
-    skills
-        .command('install')
-        .description(
-            'Grava as skills de produto no projeto; com login, as da sua empresa, área e time e um índice do Cérebro (só as descrições) vão para a sua pasta (~/.claude, ~/.cursor ou ~/.codex), nunca para o projeto'
-        )
-        .option('--claude', 'em .claude/skills')
-        .option('--cursor', 'em .cursor/skills')
-        .option('--agents', 'em AGENTS.md e .nexo/skills (Codex e outros)')
-        .option('--all', 'nos três')
-        .option('-d, --dir <pasta>', 'pasta do projeto', '.')
-        .action(async (_options: SkillsOptions, command: Command) => {
-            await skillsInstall(context, command.optsWithGlobals());
-        });
-    skills
-        .command('list')
-        .description('Lista as skills e as unidades de contexto do Cérebro, com tipo, nível e descrição (e onde cada skill está instalada)')
-        .option('-d, --dir <pasta>', 'pasta do projeto', '.')
-        .action(async (_options: SkillsOptions, command: Command) => {
-            await skillsList(context, command.optsWithGlobals());
-        });
-    skills
-        .command('show')
-        .description('Mostra uma skill ou uma unidade de contexto do Cérebro inteira, sem gravar nada')
-        .argument('<nome>', 'nome da skill ou id da unidade de contexto (de skills list)')
-        .action(async (name: string, _options: SkillsOptions, command: Command) => {
-            await skillsShow(context, name, command.optsWithGlobals());
-        });
-}
-
 function addMcpCommand(program: Command, context: CliContext): void {
     program
         .command('mcp')
@@ -243,7 +210,6 @@ function addWhatsAppCommands(program: Command, context: CliContext): void {
 
 function addCompanyBrainCommands(program: Command, context: CliContext): void {
     addBrainCommands(program, context);
-    addKnowledgeCommands(program, context);
     addCrmCommands(program, context);
     addContextCommands(program, context);
     addWhatsAppCommands(program, context);
