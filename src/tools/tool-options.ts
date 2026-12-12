@@ -2,6 +2,7 @@ import { Argument, InvalidArgumentError, Option } from 'commander';
 import type { Command } from 'commander';
 import { kebabOf } from './command-names.js';
 import type { CatalogTool, SchemaProperty } from './catalog.types.js';
+import { terminalSafe } from './terminal-text.js';
 
 /** Flags da própria CLI: uma propriedade com o mesmo nome fica só no `--input`. */
 const RESERVED_FLAGS: ReadonlySet<string> = new Set(['help', 'json', 'profile', 'yes', 'input', 'server', 'version']);
@@ -69,11 +70,24 @@ function describedAs(property: SchemaProperty, required: boolean): string {
     const json: string = type === 'object' || baseType(property.items ?? {}) === 'object' ? ' (JSON)' : '';
     const itemChoices: readonly string[] = choicesOf(property.items);
     const values: string = itemChoices.length > 0 ? ` (valores: ${itemChoices.join(', ')})` : '';
-    return `${property.description ?? ''}${json}${values}${required ? ' (obrigatório)' : ''}`.trim();
+    return terminalSafe(`${property.description ?? ''}${json}${values}${required ? ' (obrigatório)' : ''}`).trim();
 }
 
-function optionFor(name: string, property: SchemaProperty, required: boolean): Option {
-    const flag: string = `--${kebabOf(name)}`;
+const FLAG_SHAPE: RegExp = /^[a-z0-9][a-z0-9-]*$/;
+
+/**
+ * A flag de uma propriedade: `--campo-com-hifen`. Um nome que o commander leria como negação (`noReply` → `--no-reply`)
+ * ganha o prefixo `prop-` (`--prop-no-reply`); um nome fora de letras, números e hífen fica só no `--input`.
+ */
+export function flagOf(name: string): string | null {
+    const kebab: string = kebabOf(name);
+    if (!FLAG_SHAPE.test(kebab) || RESERVED_FLAGS.has(kebab)) {
+        return null;
+    }
+    return kebab === 'no' || kebab.startsWith('no-') ? `--prop-${kebab}` : `--${kebab}`;
+}
+
+function optionFor(flag: string, property: SchemaProperty, required: boolean): Option {
     const type: string = baseType(property);
     const description: string = describedAs(property, required);
     if (type === 'boolean') {
@@ -106,19 +120,20 @@ export function addSchemaOptions(command: Command, tool: CatalogTool): Generated
     const required: ReadonlySet<string> = new Set(tool.inputSchema.required ?? []);
     const properties: Map<string, string> = new Map();
     const positional: string | null = positionalOf(tool);
-    if (positional !== null) {
-        command.addArgument(new Argument(`[${positional}]`, `o mesmo que --${kebabOf(positional)}`));
+    const positionalFlag: string | null = positional === null ? null : flagOf(positional);
+    if (positional !== null && positionalFlag !== null) {
+        command.addArgument(new Argument(`[${positional}]`, `o mesmo que ${positionalFlag}`));
     }
     Object.entries(tool.inputSchema.properties ?? {}).forEach(([name, property]: [string, SchemaProperty]) => {
-        const flag: string = `--${kebabOf(name)}`;
-        if (RESERVED_FLAGS.has(kebabOf(name)) || command.options.some((existing: Option) => existing.long === flag)) {
+        const flag: string | null = flagOf(name);
+        if (flag === null || command.options.some((existing: Option) => existing.long === flag)) {
             return;
         }
-        const option: Option = optionFor(name, property, required.has(name));
+        const option: Option = optionFor(flag, property, required.has(name));
         command.addOption(option);
         properties.set(option.attributeName(), name);
     });
-    return { properties, positional };
+    return { properties, positional: positionalFlag === null ? null : positional };
 }
 
 /** A entrada da ferramenta: o `--input` como base, cada opção dada por cima e o argumento posicional, se houver. */

@@ -1,9 +1,8 @@
-import { readFileSync } from 'node:fs';
 import type { Command } from 'commander';
 import { profileName, currentSession } from '../config/session.js';
 import type { Session } from '../config/session.js';
 import type { CliContext } from '../context.js';
-import { cacheFileOf, loadManifest } from './catalog-cache.js';
+import { cacheFileOf, loadManifest, readCache } from './catalog-cache.js';
 import type { ManifestSource, ToolCommand, ToolManifest } from './catalog.types.js';
 
 /** O catálogo desta execução: o manifesto carregado (ou o motivo de não ter), e onde cada ferramenta virou comando. */
@@ -21,19 +20,41 @@ export function emptyCatalog(failure: string | null = null): CatalogState {
     return { manifest: null, source: null, failure, commands: [] };
 }
 
-function profileOption(argv: readonly string[]): string | undefined {
-    const index: number = argv.findIndex((word: string) => word === '-p' || word === '--profile');
-    const inline: string | undefined = argv.find((word: string) => word.startsWith('--profile='));
-    return index === -1 ? inline?.slice('--profile='.length) : argv[index + 1];
+/** O perfil pedido na linha de comando: `-p x`, `-px`, `--profile x` ou `--profile=x`. */
+export function profileOption(argv: readonly string[]): string | undefined {
+    let profile: string | undefined;
+    argv.forEach((word: string, index: number) => {
+        if (word === '-p' || word === '--profile') {
+            profile = argv[index + 1];
+            return;
+        }
+        if (word.startsWith('--profile=')) {
+            profile = word.slice('--profile='.length);
+            return;
+        }
+        if (/^-p[^-]/.test(word)) {
+            profile = word.slice(2);
+        }
+    });
+    return profile;
 }
 
-/** As palavras do comando, sem as opções globais (`-p perfil`, `--json`). */
+/** Quantas palavras uma opção global ocupa no início (`-p x` ocupa 2, `-px` e `--json` ocupam 1), ou 0 se não é global. */
+function globalWidth(word: string): number {
+    if (word === '-p' || word === '--profile') {
+        return 2;
+    }
+    return word === '--json' || word.startsWith('--profile=') || /^-p[^-]/.test(word) ? 1 : 0;
+}
+
+/** As palavras do comando, sem as opções globais (`-p perfil`, `-pperfil`, `--profile=perfil`, `--json`). */
 export function commandWords(argv: readonly string[]): readonly string[] {
     const words: string[] = [];
     for (let index: number = 0; index < argv.length; index += 1) {
         const word: string = argv[index] ?? '';
-        if (word === '-p' || word === '--profile') {
-            index += 1;
+        const width: number = globalWidth(word);
+        if (width > 0) {
+            index += width - 1;
             continue;
         }
         if (word.startsWith('-')) {
@@ -74,14 +95,8 @@ export function handlesByHand(program: Command, words: readonly string[]): boole
 }
 
 function cachedOnly(context: CliContext, session: Session): CatalogState {
-    try {
-        const cached: { manifest?: ToolManifest } = JSON.parse(readFileSync(cacheFileOf(context, session), 'utf8')) as {
-            manifest?: ToolManifest;
-        };
-        return cached.manifest === undefined ? emptyCatalog() : { ...emptyCatalog(), manifest: cached.manifest, source: 'stale_cache' };
-    } catch {
-        return emptyCatalog();
-    }
+    const manifest: ToolManifest | null = readCache(cacheFileOf(context, session));
+    return manifest === null ? emptyCatalog() : { ...emptyCatalog(), manifest, source: 'stale_cache' };
 }
 
 /** Carrega o catálogo para esta linha de comando: da API, do disco, ou nada (sem login, ou comando que não usa). */

@@ -2,11 +2,13 @@ import type { CatalogTool } from './catalog.types.js';
 
 const IRREGULAR_PLURALS: Readonly<Record<string, string>> = { person: 'people', analysis: 'analyses' };
 
-/** O caminho de um comando gerado e se ele é a ação do próprio grupo (`nexo dashboards`, além de `nexo dashboards apply`). */
+/** O caminho de um comando gerado (`['deals', 'find']`, `['my-day']`). */
 export interface CommandName {
     readonly path: readonly string[];
-    readonly groupAction: boolean;
 }
+
+/** O ato da ferramenta que dá nome ao grupo (`dashboards`): um subcomando explícito, para o grupo seguir só mostrando a ajuda. */
+export const GROUP_TOOL_ACT: string = 'show';
 
 function segmentsOf(name: string): readonly string[] {
     return name.split('_').filter((segment: string) => segment !== '');
@@ -29,7 +31,8 @@ function membersByGroup(names: readonly string[], firstSegments: ReadonlySet<str
 /**
  * Os nomes dos comandos saem só do manifesto, para não mudarem quando um comando escrito à mão sai:
  * `deals_find` e `deal_brief` viram `deals find` e `deals brief` (o singular entra no plural que já existe);
- * uma ferramenta sozinha no grupo vira um comando de primeiro nível (`my_day` → `my-day`).
+ * uma ferramenta sozinha no grupo vira um comando de primeiro nível (`my_day` → `my-day`); a que dá nome ao grupo
+ * vira `<grupo> show` (`dashboards` → `dashboards show`).
  */
 export function commandNames(tools: readonly CatalogTool[]): ReadonlyMap<string, CommandName> {
     const names: readonly string[] = [...new Set(tools.map((tool: CatalogTool) => tool.name))];
@@ -41,10 +44,10 @@ export function commandNames(tools: readonly CatalogTool[]): ReadonlyMap<string,
         const group: string = groupOf(segments[0] ?? name, firstSegments);
         const rest: readonly string[] = segments.slice(1);
         if ((groups.get(group)?.size ?? 0) < 2) {
-            result.set(name, { path: [segments.join('-')], groupAction: false });
+            result.set(name, { path: [segments.join('-')] });
             return;
         }
-        result.set(name, rest.length === 0 ? { path: [group], groupAction: true } : { path: [group, rest.join('-')], groupAction: false });
+        result.set(name, { path: [group, rest.length === 0 ? GROUP_TOOL_ACT : rest.join('-')] });
     });
     return result;
 }

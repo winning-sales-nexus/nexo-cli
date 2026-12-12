@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
@@ -8,7 +8,11 @@ import type { CliContext } from '../src/context.js';
 import type { FetchFunction } from '../src/http/nexo-client.js';
 import { addGeneratedCommands } from '../src/program-catalog.js';
 import { buildProgram } from '../src/program.js';
-import { run } from '../src/run.js';
+import { programWith, run } from '../src/run.js';
+import { cacheFileOf } from '../src/tools/catalog-cache.js';
+import { emptyCatalog } from '../src/tools/catalog-state.js';
+import type { CatalogState } from '../src/tools/catalog-state.js';
+import { currentSession } from '../src/config/session.js';
 import type { CatalogTool, ToolCommand, ToolManifest } from '../src/tools/catalog.types.js';
 import { commandNames } from '../src/tools/command-names.js';
 
@@ -50,7 +54,9 @@ function catalogAnswer(manifest: ToolManifest, other: Answer): Answer {
     };
 }
 
-function harness(answer: Answer, directory: string = mkdtempSync(join(tmpdir(), 'nexo-catalog-'))): Harness {
+const ENV: NodeJS.ProcessEnv = { NEXO_TOKEN: `nexo_pat_${'c'.repeat(38)}` };
+
+function harness(answer: Answer, directory: string = mkdtempSync(join(tmpdir(), 'nexo-catalog-')), env: NodeJS.ProcessEnv = ENV): Harness {
     const calls: Call[] = [];
     const stdout: PassThrough = new PassThrough();
     const stderr: PassThrough = new PassThrough();
@@ -76,7 +82,7 @@ function harness(answer: Answer, directory: string = mkdtempSync(join(tmpdir(), 
     };
     const context: CliContext = {
         store: new CredentialsStore(directory),
-        env: { NEXO_TOKEN: `nexo_pat_${'c'.repeat(38)}` },
+        env,
         stdin: Readable.from(['']),
         stdout,
         stderr,
@@ -281,5 +287,190 @@ describe('comando à mão que repete uma ferramenta', () => {
             'Aviso: `nexo skills list` repete a ferramenta brain_skills do catálogo e vai sair. Use `nexo brain skills`'
         );
         expect(h.calls.some((call: Call) => call.url.startsWith(`${API}/v1/tools`))).toBe(false);
+    });
+});
+
+function toolNamed(name: string, extra: Partial<CatalogTool> = {}): CatalogTool {
+    return {
+        name,
+        server: 'nexo',
+        title: name,
+        description: null,
+        inputSchema: { type: 'object', properties: {} },
+        kind: 'read',
+        hints: null,
+        confirmation: null,
+        ...extra
+    };
+}
+
+function inputJson(content: unknown): string {
+    const file: string = join(mkdtempSync(join(tmpdir(), 'nexo-input-')), 'in.json');
+    writeFileSync(file, JSON.stringify(content));
+    return file;
+}
+
+function inputsOf(h: Harness): readonly unknown[] {
+    return toolCalls(h).map((call: Call) => (call.body as { input: unknown }).input);
+}
+
+describe('revisão independente do #170', () => {
+    it('ferramenta fora do catálogo (o GET /v1/tools falhou) é escrita: fora do terminal e sem --yes não chama', async () => {
+        const h: Harness = harness((call: Call) =>
+            call.method === 'GET' ? { status: 503, body: { title: 'Fora do ar', status: 503 } } : { body: toolResult({ ok: true }) }
+        );
+
+        expect(
+            await run(h.context, ['tool', 'access_member_deactivate', '--server', 'admin', '--input', inputJson({ userId: 'u1' })])
+        ).toBe(0);
+
+        expect(toolCalls(h)).toEqual([]);
+        expect(h.err()).toContain('Não achei a ferramenta access_member_deactivate no catálogo; rode `nexo tools`');
+        expect(h.err()).toContain('rode de novo com --yes');
+        const yes: Harness = harness((call: Call) =>
+            call.method === 'GET' ? { status: 503, body: { title: 'Fora do ar', status: 503 } } : { body: toolResult({ ok: true }) }
+        );
+        expect(
+            await run(yes.context, [
+                'tool',
+                'access_member_deactivate',
+                '--server',
+                'admin',
+                '--input',
+                inputJson({ userId: 'u1' }),
+                '--yes'
+            ])
+        ).toBe(0);
+        expect(inputsOf(yes)).toEqual([{ userId: 'u1' }]);
+    });
+
+    it('nos grupos documents e dashboards, as opções chegam ao comando gerado e o grupo sozinho só mostra a ajuda', async () => {
+        const answer: Answer = catalogAnswer(MANIFEST, () => ({ body: toolResult({ ok: true }) }));
+        const outputs: Harness = harness(answer);
+        expect(
+            await run(outputs.context, ['documents', 'outputs', '--saida', 'pdf', '--document-id', 'DOC1', '--version-id', 'V1', '--yes'])
+        ).toBe(0);
+        expect(inputsOf(outputs)).toEqual([{ saida: 'pdf', documentId: 'DOC1', versionId: 'V1' }]);
+
+        const alerts: Harness = harness(answer);
+        expect(await run(alerts.context, ['dashboards', 'alerts', '--dashboard-id', 'X'])).toBe(0);
+        expect(inputsOf(alerts)).toEqual([{ dashboardId: 'X' }]);
+
+        const group: Harness = harness(answer);
+        await run(group.context, ['documents']);
+        expect(toolCalls(group)).toEqual([]);
+        expect(`${group.out()}${group.err()}`).toContain('Usage: nexo documents');
+
+        const show: Harness = harness(answer);
+        expect(await run(show.context, ['documents', 'show', '--visao', 'lista'])).toBe(0);
+        expect(toolCalls(show)[0]?.url).toBe(`${API}/v1/tools/documents?server=nexo`);
+    });
+
+    it('um manifesto com ferramentas de forma inesperada não derruba nada: as boas viram comando, a mão segue rodando', async () => {
+        const broken: unknown = {
+            version: 'b'.repeat(32),
+            tools: [
+                { name: 5 },
+                { name: 'deals_find', server: 'nexo', kind: 'apagar' },
+                'x',
+                null,
+                toolNamed('my_day', { inputSchema: { properties: 'x' } as never })
+            ]
+        };
+        const directory: string = mkdtempSync(join(tmpdir(), 'nexo-catalog-broken-'));
+        const h: Harness = harness(
+            (call: Call) => (call.url === `${API}/v1/tools` ? { body: broken } : { body: toolResult({ ok: true }) }),
+            directory
+        );
+
+        expect(await run(h.context, ['tools'])).toBe(0);
+        expect(h.out().trim()).toBe('my_day  nexo  read  nexo my-day');
+
+        const file: string = cacheFileOf(h.context, currentSession(h.context.store, 'default', ENV) as never);
+        writeFileSync(file, JSON.stringify({ manifest: { version: 'v', tools: [{ name: ['x'] }, 7] } }));
+        const hand: Harness = harness(() => ({ body: { items: [] } }), directory);
+        expect(await run(hand.context, ['whatsapp', 'numbers'])).toBe(0);
+        expect(hand.out()).toContain('Nenhum número de WhatsApp conectado.');
+    });
+
+    it('se gerar os comandos falhar, o programa sobe só com os comandos à mão e diz o motivo', () => {
+        const exploding: CatalogTool = Object.defineProperty(toolNamed('deals_find'), 'inputSchema', {
+            get: () => {
+                throw new Error('schema ilegível');
+            }
+        });
+        const catalog: CatalogState = { ...emptyCatalog(), manifest: { version: 'v', tools: [exploding] }, source: 'network' };
+
+        const h: Harness = harness(() => ({ body: {} }));
+        const program: ReturnType<typeof programWith> = programWith(h.context, catalog);
+        program.outputHelp();
+
+        expect(program.commands.map((command) => command.name())).toContain('skills');
+        expect(program.commands.map((command) => command.name())).not.toContain('deals-find');
+        expect(h.out()).toContain('Os comandos do catálogo do Nexo não carregaram: schema ilegível');
+    });
+
+    it('propriedade com prefixo no vira --prop-no-..., não uma opção negada', async () => {
+        const tool: CatalogTool = toolNamed('reply_mute', {
+            inputSchema: { type: 'object', properties: { noReply: { type: 'string', description: 'não responder' } } }
+        });
+        const manifest: ToolManifest = { version: 'e'.repeat(32), tools: [tool] };
+        const h: Harness = harness(catalogAnswer(manifest, () => ({ body: toolResult({ ok: true }) })));
+
+        expect(await run(h.context, ['reply-mute', '--prop-no-reply', 'sim'])).toBe(0);
+
+        expect(inputsOf(h)).toEqual([{ noReply: 'sim' }]);
+    });
+
+    it('lê o perfil colado (-pvendedor) e o --profile=vendedor', async () => {
+        for (const flag of [['-pvendedor'], ['--profile=vendedor']]) {
+            const directory: string = mkdtempSync(join(tmpdir(), 'nexo-catalog-profile-'));
+            const store: CredentialsStore = new CredentialsStore(directory);
+            store.save('vendedor', { kind: 'pat', apiUrl: API, token: `nexo_pat_${'v'.repeat(38)}`, savedAt: '2026-12-12T00:00:00.000Z' });
+            const h: Harness = harness(
+                catalogAnswer(MANIFEST, () => ({ body: {} })),
+                directory,
+                {}
+            );
+
+            expect(await run(h.context, [...flag, 'tools']), flag.join(' ')).toBe(0);
+
+            expect(h.calls[0]?.headers.authorization, flag.join(' ')).toBe(`Bearer nexo_pat_${'v'.repeat(38)}`);
+        }
+    });
+
+    it('o arquivo de cache que já existia fica só legível pelo dono', async () => {
+        const directory: string = mkdtempSync(join(tmpdir(), 'nexo-catalog-mode-'));
+        const h: Harness = harness(
+            catalogAnswer(MANIFEST, () => ({ body: {} })),
+            directory
+        );
+        const file: string = cacheFileOf(h.context, currentSession(h.context.store, 'default', ENV) as never);
+        mkdirSync(join(directory, 'tools'), { recursive: true });
+        writeFileSync(file, '{}');
+        chmodSync(file, 0o644);
+
+        expect(await run(h.context, ['tools'])).toBe(0);
+
+        expect(statSync(file).mode & 0o777).toBe(0o600);
+    });
+
+    it('uma ferramenta com nome de comando do commander (help) fica em `nexo tool`, e a ajuda segue funcionando', async () => {
+        const manifest: ToolManifest = { version: 'a'.repeat(32), tools: [...MANIFEST.tools, toolNamed('help'), toolNamed('deals_help')] };
+        const listed: readonly ToolCommand[] = generatedFrom(manifest).filter((entry: ToolCommand) => entry.tool.name.endsWith('help'));
+        expect(listed.map((entry: ToolCommand) => entry.path)).toEqual([null, null]);
+
+        const h: Harness = harness(catalogAnswer(manifest, () => ({ body: {} })));
+        expect(await run(h.context, ['help', 'deals'])).toBe(0);
+        expect(h.out()).toContain('Usage: nexo deals');
+    });
+
+    it('tira o escape do terminal (ANSI e OSC) do texto da ferramenta', async () => {
+        const result: unknown = { content: [{ type: 'text', text: '\u001b]0;pwn\u0007oi \u001b[31mvermelho\u001b[0m' }] };
+        const h: Harness = harness(catalogAnswer(MANIFEST, () => ({ body: result })));
+
+        expect(await run(h.context, ['my-day'])).toBe(0);
+
+        expect(h.out()).toBe('oi vermelho\n');
     });
 });

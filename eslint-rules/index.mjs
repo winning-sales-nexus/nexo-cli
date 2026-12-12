@@ -242,7 +242,7 @@ const noHandCommand = {
         type: 'problem',
         docs: {
             description:
-                'Comando escrito à mão só nos arquivos da lista de base. Um ato do Nexo é uma ferramenta do catálogo e vira comando sozinho, gerado do /v1/tools; à mão ficam os comandos locais (login, perfis, docs, MCP, arquivos da máquina) e os antigos que ainda vão sair.'
+                'Comando escrito à mão (`.command(` ou `.addCommand(new Command(`) só nos arquivos da lista de base. Um ato do Nexo é uma ferramenta do catálogo e vira comando sozinho, gerado do /v1/tools; à mão ficam os comandos locais (login, perfis, docs, MCP, arquivos da máquina) e os antigos que ainda vão sair.'
         },
         schema: [
             {
@@ -265,12 +265,20 @@ const noHandCommand = {
         const legacy = options.legacy?.[file];
         const allowed = options.local?.[file] ?? legacy ?? 0;
         let count = 0;
+        const counted = (node) => {
+            count += 1;
+            if (count > allowed) {
+                context.report({ node, messageId: 'extra', data: { count: String(count), allowed: String(allowed) } });
+            }
+        };
         return {
             'CallExpression[callee.type="MemberExpression"][callee.property.name="command"]'(node) {
-                count += 1;
-                if (count > allowed) {
-                    context.report({ node, messageId: 'extra', data: { count: String(count), allowed: String(allowed) } });
-                }
+                counted(node);
+            },
+            'CallExpression[callee.type="MemberExpression"][callee.property.name="addCommand"] > NewExpression.arguments[callee.name="Command"]'(
+                node
+            ) {
+                counted(node.parent);
             },
             'Program:exit'(node) {
                 if (legacy !== undefined && count < legacy) {

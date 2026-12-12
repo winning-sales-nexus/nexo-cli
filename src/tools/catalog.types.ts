@@ -46,5 +46,4 @@ export interface LoadedManifest {
 export interface ToolCommand {
     readonly tool: CatalogTool;
     readonly path: readonly string[] | null;
-    readonly groupAction: boolean;
 }

@@ -6,6 +6,7 @@ import type { ExitCode } from '../exit-codes.types.js';
 import type { ApiResponse } from '../http/nexo-client.js';
 import { confirmed } from '../input/confirm.js';
 import type { CatalogTool } from './catalog.types.js';
+import { terminalSafe } from './terminal-text.js';
 
 /** O resultado de uma ferramenta, o mesmo do `tools/call` do MCP. */
 export interface ToolResult {
@@ -72,10 +73,10 @@ function withoutToken(text: string): string {
 
 function lineOf(item: ContentItem): string {
     if (item.type === 'text') {
-        return withoutToken(item.text ?? '');
+        return terminalSafe(withoutToken(item.text ?? ''));
     }
     if (item.type === 'resource_link') {
-        return `${item.title ?? item.name ?? 'link'}: ${item.uri ?? ''}`;
+        return terminalSafe(`${item.title ?? item.name ?? 'link'}: ${item.uri ?? ''}`);
     }
     return JSON.stringify(item);
 }
@@ -96,11 +97,11 @@ function failureOf(result: ToolResult): CliError {
     const status: unknown = problem?.status;
     const exitCode: ExitCode = typeof status === 'number' ? (EXIT_BY_STATUS[status] ?? EXIT_CODES.failure) : EXIT_CODES.failure;
     if (problem === null) {
-        return new CliError(text === '' ? 'A ferramenta recusou o pedido.' : text, exitCode);
+        return new CliError(text === '' ? 'A ferramenta recusou o pedido.' : terminalSafe(text), exitCode);
     }
     const title: string = typeof problem.title === 'string' ? problem.title : 'A ferramenta recusou o pedido';
     const detail: string = typeof problem.detail === 'string' ? `: ${problem.detail}` : '';
-    return new CliError(`${title}${detail}`, exitCode);
+    return new CliError(terminalSafe(`${title}${detail}`), exitCode);
 }
 
 async function send(
@@ -142,7 +143,7 @@ async function confirmFirstCall(
 ): Promise<boolean> {
     if (options.yes !== true) {
         const what: string = tool.confirmation === null ? 'grava' : 'pode gravar já ou só devolver a prévia';
-        printNotice(context, `${tool.title ?? tool.name} (${tool.name}) ${what}, com esta entrada:`);
+        printNotice(context, terminalSafe(`${tool.title ?? tool.name} (${tool.name}) ${what}, com esta entrada:`));
         printNotice(context, JSON.stringify(input, null, 2));
     }
     return confirmed(context, options.yes, 'Seguir?');

@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { clientOf } from '../context.js';
 import type { CliContext } from '../context.js';
 import type { Session } from '../config/session.js';
 import type { ApiResponse } from '../http/nexo-client.js';
-import type { CatalogTool, LoadedManifest, ToolManifest } from './catalog.types.js';
+import type { LoadedManifest, ToolManifest } from './catalog.types.js';
+import { manifestOf } from './manifest-shape.js';
 
 const NOT_MODIFIED: number = 304;
 
@@ -16,21 +17,17 @@ interface CachedManifest {
     readonly manifest: ToolManifest;
 }
 
-function isManifest(value: unknown): value is ToolManifest {
-    const candidate: Partial<ToolManifest> | null = typeof value === 'object' && value !== null ? value : null;
-    return typeof candidate?.version === 'string' && Array.isArray(candidate.tools);
-}
-
 /** O arquivo do manifesto em cache: um por perfil e por endereço da API, ao lado das credenciais. */
 export function cacheFileOf(context: CliContext, session: Session): string {
     const key: string = createHash('sha256').update(`${session.profile}\n${session.apiUrl}`).digest('hex').slice(0, 16);
     return join(dirname(context.store.path), 'tools', `${key}.json`);
 }
 
-function readCache(file: string): ToolManifest | null {
+/** O manifesto do disco, conferido ferramenta a ferramenta; `null` se o arquivo falta, não é JSON ou não tem a forma. */
+export function readCache(file: string): ToolManifest | null {
     try {
-        const cached: Partial<CachedManifest> = JSON.parse(readFileSync(file, 'utf8')) as Partial<CachedManifest>;
-        return isManifest(cached.manifest) ? cached.manifest : null;
+        const cached: unknown = JSON.parse(readFileSync(file, 'utf8'));
+        return typeof cached === 'object' && cached !== null ? manifestOf((cached as Partial<CachedManifest>).manifest) : null;
     } catch {
         return null;
     }
@@ -41,13 +38,10 @@ function writeCache(file: string, session: Session, manifest: ToolManifest): voi
     try {
         mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
         writeFileSync(file, `${JSON.stringify(cached)}\n`, { mode: 0o600 });
+        chmodSync(file, 0o600);
     } catch {
         return;
     }
-}
-
-function withTools(manifest: ToolManifest): ToolManifest {
-    return { version: manifest.version, tools: manifest.tools.filter((tool: CatalogTool) => typeof tool.name === 'string') };
 }
 
 /**
@@ -73,10 +67,10 @@ export async function loadManifest(context: CliContext, session: Session): Promi
     if (response.status === NOT_MODIFIED && cached !== null) {
         return { manifest: cached, source: 'not_modified' };
     }
-    if (!isManifest(response.body)) {
+    const manifest: ToolManifest | null = manifestOf(response.body);
+    if (manifest === null) {
         throw new Error('A API respondeu /v1/tools num formato que esta versão da CLI não lê.');
     }
-    const manifest: ToolManifest = withTools(response.body);
     writeCache(file, session, manifest);
     return { manifest, source: 'network' };
 }

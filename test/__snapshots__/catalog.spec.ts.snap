@@ -20,7 +20,7 @@ nexo/catalog_products -> catalog products
 nexo/scorecard -> scorecard
 nexo/reports -> reports
 nexo/meeting_summary -> meeting summary
-nexo/files -> files
+nexo/files -> files show
 nexo/deal_next_step_set -> deals next-step-set
 nexo/deal_field_set -> deals field-set
 nexo/deal_fact_correct -> deals fact-correct
@@ -35,15 +35,15 @@ nexo/meeting_scorecard_change -> meeting scorecard-change
 nexo/meeting_upload -> meeting upload
 nexo/file_create -> files create
 nexo/document_context -> documents context
-nexo/documents -> documents
+nexo/documents -> documents show
 nexo/document_write -> documents write
 nexo/document_outputs -> documents outputs
 nexo/agent_document_version_html -> agent-document-version-html
 nexo/team -> team
 nexo/automations -> (nexo tool)
-nexo/analyses -> analyses
+nexo/analyses -> analyses show
 nexo/brain_read -> brain read
-nexo/dashboards -> dashboards
+nexo/dashboards -> dashboards show
 nexo/meeting_types -> meeting types
 nexo/analysis_change -> analyses change
 nexo/brain_claim_change -> brain claim-change
@@ -55,7 +55,7 @@ admin/configuration_change -> configuration change
 admin/dashboards_alert_firings -> dashboards alert-firings
 admin/dashboards_alerts -> dashboards alerts
 admin/integration_health -> integration-health
-admin/settings -> settings
+admin/settings -> settings show
 admin/settings_preview -> settings preview
 admin/skill_load -> (nexo tool)
 admin/brain_skills -> brain skills

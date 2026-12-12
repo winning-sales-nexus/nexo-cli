@@ -7,7 +7,7 @@ import { EXIT_CODES } from './exit-codes.types.js';
 import type { ExitCode } from './exit-codes.types.js';
 import { NexoApiError } from './http/problem.js';
 import { buildProgram } from './program.js';
-import { catalogFor } from './tools/catalog-state.js';
+import { catalogFor, emptyCatalog } from './tools/catalog-state.js';
 import type { CatalogState } from './tools/catalog-state.js';
 
 function unknownCommandHint(context: CliContext, error: CommanderError, catalog: CatalogState): void {
@@ -44,6 +44,16 @@ function reportFailure(context: CliContext, error: unknown, json: boolean, catal
     return error.exitCode;
 }
 
+/** O programa com o catálogo; se gerar os comandos falhar, o programa sem eles, com o motivo: o comando à mão nunca quebra. */
+export function programWith(context: CliContext, catalog: CatalogState): Command {
+    try {
+        return buildProgram(context, catalog);
+    } catch (error: unknown) {
+        const reason: string = error instanceof Error ? error.message : String(error);
+        return buildProgram(context, emptyCatalog(`Os comandos do catálogo do Nexo não carregaram: ${reason}`));
+    }
+}
+
 /** Todo comando, também os gerados, devolve o erro em vez de sair do processo (a ajuda de um subcomando incluída). */
 function overrideExits(command: Command): Command {
     command.exitOverride();
@@ -53,7 +63,7 @@ function overrideExits(command: Command): Command {
 
 export async function run(context: CliContext, argv: readonly string[]): Promise<ExitCode> {
     const catalog: CatalogState = await catalogFor(context, buildProgram(context), argv);
-    const program: Command = overrideExits(buildProgram(context, catalog));
+    const program: Command = overrideExits(programWith(context, catalog));
     try {
         await program.parseAsync([...argv], { from: 'user' });
         return EXIT_CODES.ok;
