@@ -28,6 +28,8 @@ function propertyOf(value: unknown): SchemaProperty | null {
         ...(type === undefined ? {} : { type }),
         ...(typeof fields.description === 'string' ? { description: fields.description } : {}),
         ...(Array.isArray(fields.enum) ? { enum: fields.enum as readonly unknown[] } : {}),
+        ...(typeof fields.contentEncoding === 'string' ? { contentEncoding: fields.contentEncoding } : {}),
+        ...(typeof fields.contentMediaType === 'string' ? { contentMediaType: fields.contentMediaType } : {}),
         ...(items === null ? {} : { items })
     };
 }

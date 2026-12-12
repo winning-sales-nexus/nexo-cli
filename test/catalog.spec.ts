@@ -474,3 +474,47 @@ describe('revisão independente do #170', () => {
         expect(h.out()).toBe('oi vermelho\n');
     });
 });
+
+describe('campo de arquivo (contentEncoding base64)', () => {
+    const icon: CatalogTool = toolNamed('app_icon', {
+        inputSchema: {
+            type: 'object',
+            properties: {
+                iconPng: { type: ['string', 'null'], description: 'O ícone', contentEncoding: 'base64', contentMediaType: 'image/png' }
+            }
+        }
+    });
+    const manifest: ToolManifest = { version: 'f'.repeat(32), tools: [icon] };
+
+    it('lê o arquivo do caminho (com ou sem @) e manda o conteúdo em base64', async () => {
+        const directory: string = mkdtempSync(join(tmpdir(), 'nexo-file-'));
+        const png: Buffer = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01, 0x02]);
+        const path: string = join(directory, 'logo.png');
+        writeFileSync(path, png);
+        const h: Harness = harness(catalogAnswer(manifest, () => ({ body: toolResult({ ok: true }) })));
+
+        expect(await run(h.context, ['app-icon', '--icon-png', path])).toBe(0);
+        expect(await run(h.context, ['app-icon', '--icon-png', `@${path}`])).toBe(0);
+
+        expect(inputsOf(h)).toEqual([{ iconPng: png.toString('base64') }, { iconPng: png.toString('base64') }]);
+    });
+
+    it('null tira o arquivo quando o campo aceita, e a ajuda diz que é um arquivo', async () => {
+        const h: Harness = harness(catalogAnswer(manifest, () => ({ body: toolResult({ ok: true }) })));
+
+        expect(await run(h.context, ['app-icon', '--icon-png', 'null'])).toBe(0);
+        expect(inputsOf(h)).toEqual([{ iconPng: null }]);
+        const help: Harness = harness(catalogAnswer(manifest, () => ({ body: {} })));
+        expect(await run(help.context, ['app-icon', '--help'])).toBe(0);
+        expect(help.out()).toContain('--icon-png <arquivo>');
+        expect(help.out()).toContain('caminho do arquivo image/png; null tira');
+    });
+
+    it('arquivo que não existe para antes de chamar, com o motivo', async () => {
+        const h: Harness = harness(catalogAnswer(manifest, () => ({ body: toolResult({ ok: true }) })));
+
+        expect(await run(h.context, ['app-icon', '--icon-png', '/nao/existe/logo.png'])).not.toBe(0);
+        expect(toolCalls(h)).toHaveLength(0);
+        expect(h.err()).toContain('Não consegui ler o arquivo /nao/existe/logo.png');
+    });
+});
