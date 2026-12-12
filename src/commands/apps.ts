@@ -362,6 +362,12 @@ export async function appsPush(context: CliContext, ref: string, file: string, o
     printNextStep(context, written, ref);
 }
 
+function reportUpdated(context: CliContext, session: Session, updated: AppSummary): void {
+    printLine(context, `${updated.name} atualizado.`);
+    printLine(context, accessOf(updated));
+    printLine(context, `Link: ${linkOf(session, updated)}`);
+}
+
 export async function appsUpdate(context: CliContext, ref: string, options: AppOptions): Promise<void> {
     const patch: Record<string, unknown> = { ...textFieldsOf(options), ...accessFieldsOf(options) };
     if (Object.keys(patch).length === 0) {
@@ -369,18 +375,13 @@ export async function appsUpdate(context: CliContext, ref: string, options: AppO
     }
     const session: Session = sessionOf(context, options);
     const app: AppSummary = await resolveApp(context, session, ref);
-    const report = (updated: AppSummary): void => {
-        printLine(context, `${updated.name} atualizado.`);
-        printLine(context, accessOf(updated));
-        printLine(context, `Link: ${linkOf(session, updated)}`);
-    };
     const updateNow = async (): Promise<void> => {
         const updated: AppSummary = (await call(context, session, 'PATCH', appPath(app.id), patch)) as AppSummary;
         if (options.json === true) {
             printJson(context, updated);
             return;
         }
-        report(updated);
+        reportUpdated(context, session, updated);
     };
     if (app.publishedSeq === null) {
         await updateNow();
@@ -390,7 +391,7 @@ export async function appsUpdate(context: CliContext, ref: string, options: AppO
         ask: { change: REQUESTED_CHANGES.updateApp, appId: app.id, app: patch },
         options,
         report: (result: unknown) => {
-            report(result as AppSummary);
+            reportUpdated(context, session, result as AppSummary);
         },
         legacy: updateNow
     });

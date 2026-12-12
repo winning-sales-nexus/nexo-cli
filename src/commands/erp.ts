@@ -285,7 +285,7 @@ interface NoteChange {
 
 function noteAsk(change: NoteChange): ChangeAsk {
     const split: number = change.id.indexOf(':');
-    const target = {
+    const target: { readonly connectorId: string; readonly operation: string; readonly field?: string } = {
         connectorId: change.id.slice(0, split),
         operation: change.id.slice(split + 1),
         ...(change.field === null ? {} : { field: change.field })

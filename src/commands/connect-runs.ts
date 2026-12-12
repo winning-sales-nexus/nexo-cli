@@ -252,6 +252,31 @@ export async function connectList(context: CliContext, options: ConnectRunOption
     }
 }
 
+interface Rename {
+    readonly connectorId: string;
+    readonly fields: Readonly<Record<string, string>>;
+    /** Guarda o nome novo na pasta do conector. */
+    readonly keep: () => void;
+    readonly report: (result: unknown) => void;
+}
+
+const FOLDER_KEEPS_NAME: string =
+    'O nome guardado nesta pasta não mudou: depois do sim na tela, rode `nexo connect pull` para trazer o novo.';
+
+function reportRename(context: CliContext, before: string, after: string, description: string | undefined): void {
+    printLine(context, `Nome: "${before}" -> "${after}".`);
+    if (description !== undefined) {
+        printLine(context, description === '' ? 'Descrição apagada.' : 'Descrição mudada.');
+    }
+}
+
+function keepNameLocally(dir: string | undefined, options: ConnectRunOptions, name: string): void {
+    if (options.connector === undefined) {
+        const directory: string = projectDirectory(dir);
+        writeState(directory, { ...readState(directory), name });
+    }
+}
+
 export async function connectRename(context: CliContext, name: string, dir: string | undefined, options: ConnectRunOptions): Promise<void> {
     const newName: string = name.trim();
     if (newName === '') {
@@ -263,53 +288,34 @@ export async function connectRename(context: CliContext, name: string, dir: stri
     const change: Rename = {
         connectorId,
         fields: { name: newName, ...(options.description === undefined ? {} : { description: options.description }) },
-        report: (result: unknown) => {
+        keep: () => {
             keepNameLocally(dir, options, newName);
-            printLine(context, `Nome: "${before}" -> "${(result as { name?: string } | null)?.name ?? newName}".`);
-            if (options.description !== undefined) {
-                printLine(context, options.description === '' ? 'Descrição apagada.' : 'Descrição mudada.');
-            }
+        },
+        report: (result: unknown) => {
+            reportRename(context, before, (result as { name?: string } | null)?.name ?? newName, options.description);
         }
     };
     await changeByPerson(context, session, {
         ask: { change: REQUESTED_CHANGES.rename, connectorId, ...change.fields },
         options,
-        report: change.report,
+        report: (result: unknown) => {
+            change.keep();
+            change.report(result);
+        },
         ...(options.connector === undefined ? { afterwards: FOLDER_KEEPS_NAME } : {}),
-        legacy: () => renameNow(context, session, { change, keep: () => keepNameLocally(dir, options, newName) }, options)
+        legacy: () => renameNow(context, session, change, options)
     });
 }
 
-interface Rename {
-    readonly connectorId: string;
-    readonly fields: Readonly<Record<string, string>>;
-    readonly report: (result: unknown) => void;
-}
-
-const FOLDER_KEEPS_NAME: string =
-    'O nome guardado nesta pasta não mudou: depois do sim na tela, rode `nexo connect pull` para trazer o novo.';
-
-function keepNameLocally(dir: string | undefined, options: ConnectRunOptions, name: string): void {
-    if (options.connector === undefined) {
-        const directory: string = projectDirectory(dir);
-        writeState(directory, { ...readState(directory), name });
-    }
-}
-
 /** Contra uma API sem a rota de pedidos: muda o nome na hora. */
-async function renameNow(
-    context: CliContext,
-    session: Session,
-    { change, keep }: { readonly change: Rename; readonly keep: () => void },
-    options: ConnectRunOptions
-): Promise<void> {
+async function renameNow(context: CliContext, session: Session, change: Rename, options: ConnectRunOptions): Promise<void> {
     const response: ApiResponse = await clientOf(context, session).request({
         method: 'PATCH',
         path: `/v1/connect/connectors/${change.connectorId}`,
         body: change.fields
     });
+    change.keep();
     if (options.json === true) {
-        keep();
         printJson(context, response.body);
         return;
     }
