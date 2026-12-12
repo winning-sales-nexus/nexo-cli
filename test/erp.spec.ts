@@ -14,6 +14,9 @@ const CONNECTOR: string = '019fd0a4-6b1e-7c2a-9d3f-5a8e2b7c4d10';
 const QUERY_ID: string = `${CONNECTOR}:estoque_por_sku`;
 const ACTION_ID: string = `${CONNECTOR}:incluir_pedido`;
 
+/** A API daqui é a de antes da rota de pedidos (CU12): a sondagem leva 404 e fica fora de `calls`. Com a rota, veja `connect-confirmations.spec.ts`. */
+const CHANGE_REQUESTS: RegExp = /^\/v1\/(connect|erp)\/confirmations\//;
+
 interface Call {
     readonly method: string;
     readonly path: string;
@@ -47,6 +50,9 @@ function harness(routes: Readonly<Record<string, Route>>, options: { readonly tt
             path: url.replace(API, ''),
             body: typeof init.body === 'string' ? (JSON.parse(init.body) as unknown) : null
         };
+        if (CHANGE_REQUESTS.test(call.path)) {
+            return Promise.resolve(json(404, { title: 'Não encontrado', status: 404 }));
+        }
         calls.push(call);
         const route: Route | undefined = routes[`${call.method} ${call.path}`];
         if (route === undefined) {

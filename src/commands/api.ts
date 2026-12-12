@@ -71,7 +71,7 @@ function queryOf(fields: Record<string, unknown>): Record<string, string> {
     );
 }
 
-const CONFIRM_PATH: RegExp = /^\/v1\/connect\/confirmations\/[^/]+\/confirm\/*$/i;
+const CONFIRM_PATH: RegExp = /^\/v1\/(?:connect|erp)\/confirmations\/[^/]+\/confirm\/*$/i;
 
 /** O sim de um pedido do Connect é de uma pessoa, na tela ou digitando o nome no terminal: a chamada crua não o dá por ela. */
 function refuseConfirmation(path: string): void {

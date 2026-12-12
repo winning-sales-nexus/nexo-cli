@@ -31,6 +31,7 @@ export interface ConnectRunOptions extends GlobalOptions {
     readonly quiet?: boolean;
     readonly description?: string;
     readonly input?: string;
+    readonly discardExample?: boolean;
 }
 
 export interface Rehearsal {
@@ -73,12 +74,38 @@ function rehearsalBody(options: ConnectRunOptions): Record<string, unknown> {
     };
 }
 
+/** O exemplo que o último ensaio limpo da operação deixou (argumentos e um corte da resposta): sai depois do sim de uma pessoa. */
+async function discardExample(context: CliContext, dir: string | undefined, options: ConnectRunOptions): Promise<void> {
+    const operation: string | undefined = options.operation;
+    if (operation === undefined) {
+        throw usageError('--discard-example vai com --operation.', 'Diga de qual operação é o exemplo: --operation <chave>.');
+    }
+    if (options.args !== undefined || options.input !== undefined || options.full === true) {
+        throw usageError('--discard-example não ensaia: use só com --operation.');
+    }
+    await changeByPerson(context, sessionOf(context, options), {
+        ask: { change: REQUESTED_CHANGES.discardExample, connectorId: connectorIdOf(options, dir), operation },
+        options,
+        legacy: () => {
+            throw new CliError(
+                'O Nexo desta conexão ainda não aceita descartar o exemplo pela CLI.',
+                EXIT_CODES.failure,
+                'Nada foi pedido. O próximo ensaio limpo da operação troca o exemplo.'
+            );
+        }
+    });
+}
+
 export async function connectRehearse(
     context: CliContext,
     dir: string | undefined,
     options: ConnectRunOptions,
     wait: WaitOptions = DEFAULT_WAIT
 ): Promise<void> {
+    if (options.discardExample === true) {
+        await discardExample(context, dir, options);
+        return;
+    }
     const body: Record<string, unknown> = rehearsalBody(options);
     const connectorId: string = connectorIdOf(options, dir);
     const session: Session = sessionOf(context, options);
@@ -233,23 +260,60 @@ export async function connectRename(context: CliContext, name: string, dir: stri
     const connectorId: string = connectorIdOf(options, dir);
     const session: Session = sessionOf(context, options);
     const before: string = (await fetchConnector(context, session, connectorId)).connector.name;
-    const response: ApiResponse = await clientOf(context, session).request({
-        method: 'PATCH',
-        path: `/v1/connect/connectors/${connectorId}`,
-        body: { name: newName, ...(options.description === undefined ? {} : { description: options.description }) }
+    const change: Rename = {
+        connectorId,
+        fields: { name: newName, ...(options.description === undefined ? {} : { description: options.description }) },
+        report: (result: unknown) => {
+            keepNameLocally(dir, options, newName);
+            printLine(context, `Nome: "${before}" -> "${(result as { name?: string } | null)?.name ?? newName}".`);
+            if (options.description !== undefined) {
+                printLine(context, options.description === '' ? 'Descrição apagada.' : 'Descrição mudada.');
+            }
+        }
+    };
+    await changeByPerson(context, session, {
+        ask: { change: REQUESTED_CHANGES.rename, connectorId, ...change.fields },
+        options,
+        report: change.report,
+        ...(options.connector === undefined ? { afterwards: FOLDER_KEEPS_NAME } : {}),
+        legacy: () => renameNow(context, session, { change, keep: () => keepNameLocally(dir, options, newName) }, options)
     });
+}
+
+interface Rename {
+    readonly connectorId: string;
+    readonly fields: Readonly<Record<string, string>>;
+    readonly report: (result: unknown) => void;
+}
+
+const FOLDER_KEEPS_NAME: string =
+    'O nome guardado nesta pasta não mudou: depois do sim na tela, rode `nexo connect pull` para trazer o novo.';
+
+function keepNameLocally(dir: string | undefined, options: ConnectRunOptions, name: string): void {
     if (options.connector === undefined) {
         const directory: string = projectDirectory(dir);
-        writeState(directory, { ...readState(directory), name: newName });
+        writeState(directory, { ...readState(directory), name });
     }
+}
+
+/** Contra uma API sem a rota de pedidos: muda o nome na hora. */
+async function renameNow(
+    context: CliContext,
+    session: Session,
+    { change, keep }: { readonly change: Rename; readonly keep: () => void },
+    options: ConnectRunOptions
+): Promise<void> {
+    const response: ApiResponse = await clientOf(context, session).request({
+        method: 'PATCH',
+        path: `/v1/connect/connectors/${change.connectorId}`,
+        body: change.fields
+    });
     if (options.json === true) {
+        keep();
         printJson(context, response.body);
         return;
     }
-    printLine(context, `Nome: "${before}" -> "${(response.body as { name?: string }).name ?? newName}".`);
-    if (options.description !== undefined) {
-        printLine(context, options.description === '' ? 'Descrição apagada.' : 'Descrição mudada.');
-    }
+    change.report(response.body);
 }
 
 function deleted(): readonly string[] {

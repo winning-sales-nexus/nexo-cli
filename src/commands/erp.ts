@@ -3,6 +3,9 @@ import type { CliContext, GlobalOptions } from '../context.js';
 import type { Session } from '../config/session.js';
 import { usageError } from '../errors.js';
 import type { ApiRequest, ApiResponse } from '../http/nexo-client.js';
+import { changeByPerson } from '../connect/change-requests.js';
+import { REQUESTED_CHANGES } from '../connect/change-requests.types.js';
+import type { ChangeAsk } from '../connect/change-requests.types.js';
 import { ask, requestLocalChange } from '../connect/changes.js';
 import { readArgs } from '../connect/operation-args.js';
 import { appliedOf, catalogLines, catalogOf, outputLines, previewOf, queryOf, writeLines } from '../erp/operations.js';
@@ -122,6 +125,14 @@ function showPreview(context: CliContext, preview: ErpPreview): void {
     }
 }
 
+function reportApplied(context: CliContext, applied: ErpApplied): void {
+    printLine(context, applied.repetida ? REPEATED_MESSAGE : 'Feito.');
+    printLine(context, `Situação: ${applied.situacao}`);
+    for (const line of outputLines(applied.saida)) {
+        printLine(context, line);
+    }
+}
+
 async function applyAction(
     context: CliContext,
     session: Session,
@@ -140,11 +151,7 @@ async function applyAction(
         printJson(context, response.body);
         return;
     }
-    printLine(context, applied.repetida ? REPEATED_MESSAGE : 'Feito.');
-    printLine(context, `Situação: ${applied.situacao}`);
-    for (const line of outputLines(applied.saida)) {
-        printLine(context, line);
-    }
+    reportApplied(context, applied);
 }
 
 async function decideAction(
@@ -170,11 +177,28 @@ async function decideAction(
     printNotice(context, 'Nada mudou.');
 }
 
-/** `-y` não existe aqui de propósito: gravar no sistema do cliente pede o sim da pessoa, ou o token da prévia que ela viu. */
+/** Gravar no sistema do cliente pede o sim de uma pessoa, e o pedido prende estes valores: mudou um, é outro pedido. */
 export async function erpAction(context: CliContext, target: string, options: ErpOptions): Promise<void> {
     const args: Record<string, unknown> = argsOf(options);
     const session: Session = sessionOf(context, options);
     const id: string = await resolveOperation(context, session, target);
+    await changeByPerson(context, session, {
+        ask: { id, args },
+        options,
+        report: (result: unknown) => {
+            reportApplied(context, appliedOf({ status: 200, body: result }));
+        },
+        legacy: () => actionWithToken(context, session, options, { id, args })
+    });
+}
+
+/** Contra uma API sem a rota de pedidos: a prévia daqui, e o sim no terminal ou o token que ela devolveu. */
+async function actionWithToken(
+    context: CliContext,
+    session: Session,
+    options: ErpOptions,
+    { id, args }: { readonly id: string; readonly args: Record<string, unknown> }
+): Promise<void> {
     if (typeof options.confirm === 'string') {
         await applyAction(context, session, { id, args, token: options.confirm, json: options.json === true });
         return;
@@ -251,12 +275,32 @@ function unchangedMessage(where: string, after: string | null): string {
     return after === null ? `Não há nota em ${where} para apagar.` : `A nota de ${where} já tem este texto.`;
 }
 
-/** Sem `-y`: o assistente lê a nota como verdade da empresa, então só a pessoa (terminal) ou o `--confirm` do script grava. */
+interface NoteChange {
+    readonly id: string;
+    readonly field: string | null;
+    readonly before: string | null;
+    readonly after: string | null;
+    readonly where: string;
+}
+
+function noteAsk(change: NoteChange): ChangeAsk {
+    const split: number = change.id.indexOf(':');
+    const target = {
+        connectorId: change.id.slice(0, split),
+        operation: change.id.slice(split + 1),
+        ...(change.field === null ? {} : { field: change.field })
+    };
+    return change.after === null
+        ? { change: REQUESTED_CHANGES.removeNote, ...target }
+        : { change: REQUESTED_CHANGES.noteOperation, ...target, text: change.after };
+}
+
+/** Sem `-y`: o assistente lê a nota como verdade da empresa, então só uma pessoa a confirma. */
 export async function erpNote(context: CliContext, target: string, text: string | undefined, options: ErpOptions): Promise<void> {
     checkNoteInput(text, options);
     const session: Session = sessionOf(context, options);
     const id: string = await resolveOperation(context, session, target);
-    const { path, key } = noteBase(id);
+    const { path, key }: ReturnType<typeof noteBase> = noteBase(id);
     const field: string | null = fieldOf(options);
     const before: string | null = await currentNote(context, session, path, field);
     const after: string | null = afterOf(text, options);
@@ -265,6 +309,26 @@ export async function erpNote(context: CliContext, target: string, text: string 
         printLine(context, unchangedMessage(where, after));
         return;
     }
+    const change: NoteChange = { id, field, before, after, where };
+    const report = (): void => {
+        printLine(context, after === null ? 'Nota apagada.' : 'Nota gravada.');
+    };
+    await changeByPerson(context, session, {
+        ask: noteAsk(change),
+        options,
+        report,
+        legacy: () => noteLocally(context, session, options, { change, report })
+    });
+}
+
+/** Contra uma API sem a rota de pedidos: o antes e o depois daqui, e o sim no terminal ou o `--confirm` do script. */
+async function noteLocally(
+    context: CliContext,
+    session: Session,
+    options: ErpOptions,
+    { change, report }: { readonly change: NoteChange; readonly report: () => void }
+): Promise<void> {
+    const { id, field, before, after, where }: NoteChange = change;
     await requestLocalChange(context, {
         preview: {
             title: `Nota da empresa em ${where}`,
@@ -274,9 +338,7 @@ export async function erpNote(context: CliContext, target: string, text: string 
         confirmed: options.confirm === true,
         yes: false,
         json: options.json === true,
-        apply: () => clientOf(context, session).request(noteRequest(path, field, after)),
-        report: () => {
-            printLine(context, after === null ? 'Nota apagada.' : 'Nota gravada.');
-        }
+        apply: () => clientOf(context, session).request(noteRequest(noteBase(id).path, field, after)),
+        report
     });
 }

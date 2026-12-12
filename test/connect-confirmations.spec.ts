@@ -15,6 +15,7 @@ const KEY: string = `nexo_pat_${'b'.repeat(38)}`;
 const LOGIN: string = 'login-da-pessoa';
 const CONNECTOR: string = '019fd0a4-6b1e-7c2a-9d3f-5a8e2b7c4d10';
 const AGENT: string = '019fd0a4-7777-7c2a-9d3f-5a8e2b7c4d10';
+const APP: string = '019fd0a4-8888-7c2a-9d3f-5a8e2b7c4d10';
 const REQUEST: string = '019fd0a4-9999-7c2a-9d3f-5a8e2b7c4d10';
 const BASE: string = `/v1/connect/connectors/${CONNECTOR}`;
 const ASK: string = '/v1/connect/confirmations';
@@ -101,7 +102,7 @@ function harness(routes: Readonly<Record<string, Route>>, options: { readonly ty
         const route: Route | undefined = routes[`${call.method} ${call.path}`];
         if (route === undefined) {
             return Promise.resolve(
-                call.path.startsWith(`${ASK}/`)
+                /^\/v1\/(connect|erp)\/confirmations\//.test(call.path)
                     ? problem(404, 'connect.change_request_not_found', 'Pedido não encontrado.')
                     : problem(404, 'internal_error', `Cannot ${call.method} ${call.path}`)
             );
@@ -141,6 +142,23 @@ const AGENT_VIEW: unknown = {
     reach: []
 };
 
+const APP_VIEW: unknown = {
+    id: APP,
+    slug: 'vendas',
+    name: 'Painel de vendas',
+    description: null,
+    headSeq: 3,
+    publishedSeq: 2,
+    allowedProfileIds: [],
+    allowedTeamIds: [],
+    allowedUserIds: [],
+    iconUrl: null,
+    link: '/apps/vendas',
+    updatedAt: '2026-12-12T13:00:00.000Z',
+    html: null,
+    versionSeq: 3
+};
+
 describe('nexo connect: a person confirms each change (CU12)', () => {
     const asks: readonly (readonly [string[], Record<string, unknown>])[] = [
         [connect('publish'), { change: 'publicar', connectorId: CONNECTOR }],
@@ -173,22 +191,47 @@ describe('nexo connect: a person confirms each change (CU12)', () => {
         [connect('webhook', 'rotate'), { change: 'renovar_webhook', connectorId: CONNECTOR }],
         [connect('email', 'renew'), { change: 'renovar_email', connectorId: CONNECTOR }],
         [connect('oauth', 'client', 'remove'), { change: 'remover_cliente_oauth', connectorId: CONNECTOR }],
-        [['connect', 'agents', 'revoke', AGENT], { change: 'revogar_agente', agentId: AGENT }]
+        [['connect', 'agents', 'revoke', AGENT], { change: 'revogar_agente', agentId: AGENT }],
+        [
+            connect('rehearse', '--operation', 'pedidos', '--discard-example'),
+            { change: 'descartar_exemplo', connectorId: CONNECTOR, operation: 'pedidos' }
+        ],
+        [
+            ['erp', 'note', `${CONNECTOR}:pedidos`, '--field', 'sku', 'Em maiúsculas.'],
+            { change: 'anotar_operacao', connectorId: CONNECTOR, operation: 'pedidos', field: 'sku', text: 'Em maiúsculas.' }
+        ],
+        [
+            ['erp', 'note', `${CONNECTOR}:pedidos`, '--remove'],
+            { change: 'apagar_nota_da_operacao', connectorId: CONNECTOR, operation: 'pedidos' }
+        ],
+        [
+            connect('rename', 'Clientes da matriz', '--description', 'Da matriz'),
+            { change: 'renomear', connectorId: CONNECTOR, name: 'Clientes da matriz', description: 'Da matriz' }
+        ],
+        [['apps', 'publish', APP, '--seq', '3'], { change: 'publicar_app', appId: APP, seq: 3 }],
+        [['apps', 'unpublish', APP], { change: 'tirar_app_do_ar', appId: APP }],
+        [['apps', 'update', APP, '--slug', 'vendas-novo'], { change: 'mudar_app', appId: APP, app: { slug: 'vendas-novo' } }]
     ];
+    const reads: Record<string, Route> = {
+        [`GET /v1/connect/agents/${AGENT}`]: () => AGENT_VIEW,
+        [`GET ${BASE}/operations/pedidos/notes`]: () => ({ notes: [{ field: null, text: 'Só os faturados.' }] }),
+        [`GET ${BASE}`]: () => ({ connector: { id: CONNECTOR, name: NAME } }),
+        [`GET /v1/connect/apps/${APP}`]: () => APP_VIEW
+    };
 
     it.each(asks)('%j without a terminal only asks and hands over the link', async (args, body) => {
-        const h: Harness = harness({ ...asking(), [`GET /v1/connect/agents/${AGENT}`]: () => AGENT_VIEW });
+        const h: Harness = harness({ ...asking(), ...reads });
 
         expect(await run(h.context, args)).toBe(0);
 
         expect(h.posts()).toEqual([{ method: 'POST', path: ASK, body }]);
         expect(h.out()).toContain('Os gatilhos passam a rodar a versão 3.');
-        expect(h.out()).toContain('Nada mudou ainda');
+        expect(h.out()).toContain('O pedido espera o sim');
         expect(h.out()).toContain(LINK);
     });
 
     it.each(asks)('%j refuses --yes before asking for anything', async (args) => {
-        const h: Harness = harness({ ...asking(), [`GET /v1/connect/agents/${AGENT}`]: () => AGENT_VIEW }, { typed: `${NAME}\n` });
+        const h: Harness = harness({ ...asking(), ...reads }, { typed: `${NAME}\n` });
 
         expect(await run(h.context, [...args, '--yes'])).toBe(2);
 
@@ -225,7 +268,7 @@ describe('nexo connect: a person confirms each change (CU12)', () => {
         expect(await run(h.context, connect('publish'))).toBe(0);
 
         expect(h.posts().map((call: Call) => call.path)).toEqual([ASK]);
-        expect(h.err()).toContain('O nome não confere. Nada mudou');
+        expect(h.err()).toContain('O nome não confere, e nada foi confirmado');
         expect(h.err()).toContain(LINK);
     });
 
@@ -235,7 +278,7 @@ describe('nexo connect: a person confirms each change (CU12)', () => {
         expect(await run(h.context, connect('delete'))).toBe(0);
 
         expect(h.posts().at(-1)).toMatchObject({ path: `${ASK}/${REQUEST}/refuse` });
-        expect(h.err()).toContain('Recusado. Nada mudou.');
+        expect(h.err()).toContain('Recusado. Este pedido não fez nada.');
     });
 
     it('an API key asks and never confirms, not even in a terminal', async () => {
@@ -388,6 +431,7 @@ describe('nexo connect: a person confirms each change (CU12)', () => {
     it('nexo api does not confirm a request, however the path is written, and still reads it', async () => {
         for (const path of [
             `connect/confirmations/${REQUEST}/confirm`,
+            `/v1/erp/confirmations/${REQUEST}/confirm`,
             `/v1/connect/confirmations/${REQUEST}/confirm/`,
             `/v1/connect//confirmations/${REQUEST}/%63onfirm`,
             `/v1/deals/../connect/confirmations/${REQUEST}/confirm?x=1`
@@ -439,10 +483,100 @@ describe('nexo connect: a person confirms each change (CU12)', () => {
     it('no covered command lists --yes or --confirm in the reference', () => {
         const entries = (entry: CommandEntry): readonly CommandEntry[] => [entry, ...entry.commands.flatMap(entries)];
         const listed: readonly string[] = entries(cliReference().program)
-            .filter((entry: CommandEntry) => entry.path.startsWith('nexo connect'))
+            .filter((entry: CommandEntry) => /^nexo (connect|erp|apps)/.test(entry.path))
             .filter((entry: CommandEntry) => entry.options.some((option) => /--(yes|confirm)/.test(option.flags)))
             .map((entry: CommandEntry) => entry.path);
 
         expect(listed).toEqual(['nexo connect oauth client set', 'nexo connect sftp accept']);
+    });
+});
+
+describe('nexo erp action: a person confirms each write to the ERP (CU12)', () => {
+    const ERP_ASK: string = '/v1/erp/confirmations';
+    const OPERATION: string = `${CONNECTOR}:incluir_pedido`;
+    const asked: Record<string, unknown> = {
+        change: 'gravar_no_erp',
+        operationId: OPERATION,
+        title: 'Gravar em Clientes do ERP: Incluir pedido',
+        changes: ['Conector: Clientes do ERP.', 'Operação: Incluir pedido (incluir_pedido).', 'numero: 1042'],
+        link: `https://app.nexo.winningsales.com.br/erp/requests/${REQUEST}`
+    };
+    const result: unknown = { id: OPERATION, saida: { pedido: '1042' }, repetida: false, situacao: 'succeeded' };
+    const routes: Record<string, Route> = {
+        [`POST ${ERP_ASK}`]: () => json(201, requestOf(asked)),
+        [`POST ${ERP_ASK}/${REQUEST}/confirm`]: () => requestOf({ ...asked, status: 'done', result })
+    };
+    const command: string[] = ['erp', 'action', OPERATION, '--args', '{"numero":"1042"}'];
+
+    it('asks with the exact values and, without a terminal, writes nothing and hands over the link', async () => {
+        const h: Harness = harness(routes);
+
+        expect(await run(h.context, command)).toBe(0);
+
+        expect(h.posts()).toEqual([{ method: 'POST', path: ERP_ASK, body: { id: OPERATION, args: { numero: '1042' } } }]);
+        expect(h.out()).toContain('Operação: Incluir pedido (incluir_pedido).');
+        expect(h.out()).toContain('numero: 1042');
+        expect(h.out()).toContain(`/erp/requests/${REQUEST}`);
+    });
+
+    it('in a terminal, writes once after the name of the connector and shows what the ERP answered', async () => {
+        const h: Harness = harness(routes, { typed: `${NAME}\n` });
+
+        expect(await run(h.context, command)).toBe(0);
+
+        expect(h.posts().at(-1)).toEqual({ method: 'POST', path: `${ERP_ASK}/${REQUEST}/confirm`, body: { name: NAME } });
+        expect(h.out()).toContain('Situação: succeeded');
+        expect(h.out()).toContain('1042');
+    });
+
+    it('refuses the token of the old way, and does not say that a failed write wrote nothing', async () => {
+        const token: Harness = harness(routes);
+        expect(await run(token.context, [...command, '--confirm', 'tok.1'])).toBe(2);
+        expect(token.posts()).toEqual([]);
+
+        const failed: Harness = harness(
+            {
+                ...routes,
+                [`POST ${ERP_ASK}/${REQUEST}/confirm`]: () =>
+                    requestOf({
+                        ...asked,
+                        status: 'failed',
+                        failure: { code: 'connect.action_failed', message: 'O sistema não respondeu.' }
+                    })
+            },
+            { typed: `${NAME}\n` }
+        );
+        expect(await run(failed.context, command)).toBe(1);
+        expect(failed.err()).toContain('Confira no outro sistema se algo foi gravado');
+    });
+});
+
+describe('nexo apps update: off the air nobody is asked (CU12)', () => {
+    it('changes at once an app that is not published', async () => {
+        const h: Harness = harness({
+            ...asking(),
+            [`GET /v1/connect/apps/${APP}`]: () => ({ ...(APP_VIEW as object), publishedSeq: null }),
+            [`PATCH /v1/connect/apps/${APP}`]: () => ({ ...(APP_VIEW as object), publishedSeq: null, name: 'Outro' })
+        });
+
+        expect(await run(h.context, ['apps', 'update', APP, '--name', 'Outro'])).toBe(0);
+
+        expect(h.posts()).toEqual([{ method: 'PATCH', path: `/v1/connect/apps/${APP}`, body: { name: 'Outro' } }]);
+        expect(h.out()).toContain('Outro atualizado.');
+    });
+
+    it('asks for the name of the app in a terminal', async () => {
+        const h: Harness = harness(
+            {
+                ...asking(APP_VIEW, { connectorId: null, appId: APP, subjectName: 'Painel de vendas' }),
+                [`GET /v1/connect/apps/${APP}`]: () => APP_VIEW
+            },
+            { typed: 'Painel de vendas\n' }
+        );
+
+        expect(await run(h.context, ['apps', 'publish', APP])).toBe(0);
+
+        expect(h.err()).toContain('digite o nome do app (Painel de vendas)');
+        expect(h.out()).toContain('No ar: versão 2');
     });
 });

@@ -97,6 +97,7 @@ function addRehearseCommand(connect: Command, context: CliContext): void {
             '--input <arquivo>',
             'a chamada de webhook de exemplo: JSON com body (texto cru), contentType e, se quiser, headers e query'
         )
+        .option('--discard-example', 'com --operation: não ensaia, pede para descartar o exemplo que o último ensaio limpo dela deixou')
         .option('-q, --quiet', 'só o resumo, sem logs, resultado nem quarentena')
         .action(async (dir: string, _options: ConnectRunOptions, command: Command) => {
             await connectRehearse(context, dir, command.optsWithGlobals());
@@ -342,7 +343,7 @@ function addWriteHostCommands(connect: Command, context: CliContext): void {
 function addLifecycleCommands(connect: Command, context: CliContext): void {
     connect
         .command('rename')
-        .description('Muda o nome do conector (e, se quiser, a descrição) e mostra o nome antigo e o novo')
+        .description('Muda o nome do conector (e, se quiser, a descrição) depois do sim de uma pessoa, e mostra o nome antigo e o novo')
         .argument('<nome>', 'nome novo')
         .argument('[pasta]', 'pasta do conector', '.')
         .option('--description <texto>', 'descrição nova (vazia apaga a descrição)')

@@ -1,6 +1,8 @@
 import { createReadStream, writeFileSync } from 'node:fs';
 import { appUrlOf } from '../config/environments.js';
 import type { Session } from '../config/session.js';
+import { changeByPerson, reportLines } from '../connect/change-requests.js';
+import { REQUESTED_CHANGES } from '../connect/change-requests.types.js';
 import { requestChange, requestLocalChange } from '../connect/changes.js';
 import { clientOf, printJson, printLine, printNotice, sessionOf } from '../context.js';
 import type { CliContext, GlobalOptions } from '../context.js';
@@ -367,29 +369,61 @@ export async function appsUpdate(context: CliContext, ref: string, options: AppO
     }
     const session: Session = sessionOf(context, options);
     const app: AppSummary = await resolveApp(context, session, ref);
-    const updated: AppSummary = (await call(context, session, 'PATCH', appPath(app.id), patch)) as AppSummary;
-    if (options.json === true) {
-        printJson(context, updated);
+    const report = (updated: AppSummary): void => {
+        printLine(context, `${updated.name} atualizado.`);
+        printLine(context, accessOf(updated));
+        printLine(context, `Link: ${linkOf(session, updated)}`);
+    };
+    const updateNow = async (): Promise<void> => {
+        const updated: AppSummary = (await call(context, session, 'PATCH', appPath(app.id), patch)) as AppSummary;
+        if (options.json === true) {
+            printJson(context, updated);
+            return;
+        }
+        report(updated);
+    };
+    if (app.publishedSeq === null) {
+        await updateNow();
         return;
     }
-    printLine(context, `${updated.name} atualizado.`);
-    printLine(context, accessOf(updated));
-    printLine(context, `Link: ${linkOf(session, updated)}`);
+    await changeByPerson(context, session, {
+        ask: { change: REQUESTED_CHANGES.updateApp, appId: app.id, app: patch },
+        options,
+        report: (result: unknown) => {
+            report(result as AppSummary);
+        },
+        legacy: updateNow
+    });
+}
+
+function publishedLines(session: Session, published: AppSummary): readonly string[] {
+    return [`No ar: versão ${String(published.publishedSeq)} em ${linkOf(session, published)}`, accessOf(published)];
 }
 
 export async function appsPublish(context: CliContext, ref: string, options: AppOptions): Promise<void> {
     const seq: number | undefined = seqOf(options.seq, '--seq', 1);
     const session: Session = sessionOf(context, options);
     const app: AppSummary = await resolveApp(context, session, ref);
+    await changeByPerson(context, session, {
+        ask: { change: REQUESTED_CHANGES.publishApp, appId: app.id, ...(seq === undefined ? {} : { seq }) },
+        options,
+        report: reportLines(context, (result: unknown) => publishedLines(session, result as AppSummary)),
+        legacy: () => publishWithToken(context, session, { ref, appId: app.id, seq }, options)
+    });
+}
+
+async function publishWithToken(
+    context: CliContext,
+    session: Session,
+    { ref, appId, seq }: { readonly ref: string; readonly appId: string; readonly seq: number | undefined },
+    options: AppOptions
+): Promise<void> {
     await requestChange(context, session, {
-        base: appPath(app.id),
+        base: appPath(appId),
         path: 'publish',
         body: seq === undefined ? {} : { seq },
         command: `nexo apps publish ${ref}${seq === undefined ? '' : ` --seq ${String(seq)}`}`,
-        summarize: (body: unknown) => {
-            const published: AppSummary = body as AppSummary;
-            return [`No ar: versão ${String(published.publishedSeq)} em ${linkOf(session, published)}`, accessOf(published)];
-        },
+        summarize: (body: unknown) => publishedLines(session, body as AppSummary),
         confirm: typeof options.confirm === 'string' ? options.confirm : undefined,
         yes: options.yes === true,
         json: options.json === true
@@ -403,6 +437,23 @@ export async function appsUnpublish(context: CliContext, ref: string, options: A
         printLine(context, `${app.name} não está publicado. Nada mudou.`);
         return;
     }
+    const report = (): void => {
+        printLine(context, `${app.name} saiu do ar.`);
+    };
+    await changeByPerson(context, session, {
+        ask: { change: REQUESTED_CHANGES.unpublishApp, appId: app.id },
+        options,
+        report,
+        legacy: () => unpublishLocally(context, session, options, { ref, app, report })
+    });
+}
+
+async function unpublishLocally(
+    context: CliContext,
+    session: Session,
+    options: AppOptions,
+    { ref, app, report }: { readonly ref: string; readonly app: AppSummary; readonly report: () => void }
+): Promise<void> {
     await requestLocalChange(context, {
         preview: {
             title: `Tirar ${app.name} do ar`,
@@ -416,9 +467,7 @@ export async function appsUnpublish(context: CliContext, ref: string, options: A
         yes: options.yes === true,
         json: options.json === true,
         apply: () => clientOf(context, session).request({ method: 'POST', path: `${appPath(app.id)}/unpublish` }),
-        report: () => {
-            printLine(context, `${app.name} saiu do ar.`);
-        }
+        report
     });
 }
 

@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 import { appsCreate, appsGet, appsList, appsOpen, appsPublish, appsPush, appsUnpublish, appsUpdate } from './commands/apps.js';
 import type { AppOptions } from './commands/apps.js';
+import { legacyApproval } from './connect/legacy-approval.js';
 import type { CliContext } from './context.js';
 
 const APP_ARGUMENT: readonly [string, string] = ['<app>', 'o endereço do app (o que vem depois de /apps/) ou o id'];
@@ -52,7 +53,7 @@ function addWriteCommands(apps: Command, context: CliContext): void {
         apps
             .command('update')
             .description(
-                'Muda o nome, a descrição, o endereço ou quem abre o app (perfis, equipes, usuários); a lista que vier troca a atual'
+                'Muda o nome, a descrição, o endereço ou quem abre o app (perfis, equipes, usuários); a lista que vier troca a atual. Com o app no ar, uma pessoa confirma'
             )
             .argument(...APP_ARGUMENT)
             .option('--name <nome>', 'o nome novo')
@@ -74,19 +75,19 @@ function addPublishCommands(apps: Command, context: CliContext): void {
             await appsPush(context, ref, file, command.optsWithGlobals());
         });
     apps.command('publish')
-        .description('Põe uma versão no ar para quem tem acesso: mostra a prévia do Nexo e publica depois do sim')
+        .description('Põe uma versão no ar para quem tem acesso: mostra o que muda e publica depois do sim de uma pessoa')
         .argument(...APP_ARGUMENT)
         .option('--seq <n>', 'a versão a publicar (padrão: a mais nova)')
-        .option('--confirm <token>', 'aplica com o token da prévia, depois do sim da pessoa')
-        .option('-y, --yes', 'aplica logo depois de mostrar a prévia')
+        .addOption(legacyApproval('--confirm <token>'))
+        .addOption(legacyApproval('-y, --yes'))
         .action(async (ref: string, _options: AppOptions, command: Command) => {
             await appsPublish(context, ref, command.optsWithGlobals());
         });
     apps.command('unpublish')
-        .description('Tira o app do ar (as versões ficam guardadas); mostra o que muda e aplica depois do sim')
+        .description('Tira o app do ar (as versões ficam guardadas); mostra o que muda e aplica depois do sim de uma pessoa')
         .argument(...APP_ARGUMENT)
-        .option('--confirm', 'aplica, depois do sim da pessoa')
-        .option('-y, --yes', 'aplica logo depois de mostrar o que muda')
+        .addOption(legacyApproval('--confirm'))
+        .addOption(legacyApproval('-y, --yes'))
         .action(async (ref: string, _options: AppOptions, command: Command) => {
             await appsUnpublish(context, ref, command.optsWithGlobals());
         });

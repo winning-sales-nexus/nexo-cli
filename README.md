@@ -115,7 +115,7 @@ O valor de um segredo só é digitado por uma pessoa num terminal (ou por `--std
 ### Renomear, apagar e a agenda
 
 ```sh
-nexo connect rename "Clientes do Omie" clientes-erp   # mostra o nome antigo e o novo; --description <texto> muda a descrição
+nexo connect rename "Clientes do Omie" clientes-erp   # espera o sim de uma pessoa; --description <texto> muda a descrição
 nexo connect delete clientes-erp                      # mostra o que some; a pessoa confirma
 ```
 
@@ -217,14 +217,13 @@ As consultas e as ações que um conector declara no manifesto (ler o estoque, i
 nexo erp list                                                    # as operações: id, chave, tipo, conector, argumentos e guia do conector
 nexo erp list estoque                                            # filtra por palavras
 nexo erp query estoque_por_sku --args '{"sku":"CAD-001"}'        # roda uma consulta (--args aceita @arquivo)
-nexo erp action incluir_pedido --args @pedido.json               # prévia do que seria gravado no outro sistema e o sim
-nexo erp action incluir_pedido --args @pedido.json --confirm <token>
+nexo erp action incluir_pedido --args @pedido.json               # pede a gravação: mostra cada valor e espera o sim de uma pessoa
 nexo erp note estoque_por_sku "Só o depósito 2."                 # nota da empresa na operação (até 500 caracteres)
 nexo erp note estoque_por_sku --field sku "Em maiúsculas."        # ou num argumento ou campo de saída
 nexo erp note estoque_por_sku --remove                           # apaga a nota
 ```
 
-`<operação>` é o id (`<conector>:<chave>`) ou a chave; a chave é resolvida pela lista, e se existir em mais de um conector a CLI pede o id. `--args` é um objeto JSON e é recusado antes de chamar o Nexo se não for. Uma consulta mostra o resultado cortado em 20 linhas (`--json` traz tudo). Uma ação mostra a prévia e só aplica depois do sim num terminal; fora dele, mostra a prévia e o comando com `--confirm <token>` (vale 10 minutos e grava uma vez, com os mesmos `--args`). Não existe `-y` aqui: gravar no sistema do cliente pede o sim da pessoa. O mesmo token de novo devolve a resposta da primeira vez, avisando que nada foi gravado de novo. `nexo erp note` mostra o texto de antes e o de depois e pede o sim (não existe `-y`: o assistente lê a nota como verdade da empresa; fora de um terminal a CLI mostra o comando e não grava, e `--confirm` aplica o que a prévia mostrou); a nota é da empresa e serve a todos que usam a operação, e `list` a mostra junto de cada operação. Erros: operação não encontrada (aponta `nexo erp list`), empresa sem o Nexo Connect no plano, e ERP fora do ar (diz que é o outro sistema, não o Nexo).
+`<operação>` é o id (`<conector>:<chave>`) ou a chave; a chave é resolvida pela lista, e se existir em mais de um conector a CLI pede o id. `--args` é um objeto JSON e é recusado antes de chamar o Nexo se não for. Uma consulta mostra o resultado cortado em 20 linhas (`--json` traz tudo). Uma ação só pede: a CLI mostra o conector, a operação e cada valor inteiro, e a gravação sai uma vez, depois do sim de uma pessoa, que confirma no link ou, num terminal e com o login dela, digitando o nome do conector. O pedido vale 10 minutos e prende estes valores: mudou um, é outro pedido. Não existe opção que pule o sim. `nexo erp note` mostra o texto de antes e o de depois e espera o mesmo sim (o assistente lê a nota como verdade da empresa); a nota é da empresa e serve a todos que usam a operação, e `list` a mostra junto de cada operação. Erros: operação não encontrada (aponta `nexo erp list`), empresa sem o Nexo Connect no plano, e ERP fora do ar (diz que é o outro sistema, não o Nexo).
 
 ## Nexo Apps: `nexo apps`
 
@@ -235,13 +234,13 @@ nexo apps list                                             # os apps: versão pu
 nexo apps create vendas --name "Painel de vendas" --file vendas.html   # cria fora do ar, com a primeira versão
 nexo apps get vendas --out vendas.html                     # grava o HTML da versão mais nova e diz a versão lida
 nexo apps push vendas vendas.html --base-seq 3 -m "tabela nova"        # versão nova; recusa se alguém gravou depois da 3
-nexo apps publish vendas                                   # prévia do Nexo e o sim; fora de um terminal, o comando com --confirm <token>
+nexo apps publish vendas                                   # mostra o que muda e espera o sim de uma pessoa
 nexo apps update vendas --profiles <id>,<id> --users ""    # nome, descrição, endereço ou quem abre (a lista troca a atual)
 nexo apps open vendas                                      # abre /apps/vendas no navegador (--no-browser só mostra o link)
-nexo apps unpublish vendas                                 # tira do ar; as versões ficam
+nexo apps unpublish vendas                                 # espera o sim de uma pessoa; as versões ficam
 ```
 
-`<app>` é o endereço ou o id. `push` grava o arquivo (até 512 KB) como versão nova e o que está no ar não muda até `publish`. Com `--base-seq`, a versão que você leu (o `get --out` mostra o comando certo), o Nexo recusa a gravação se outra pessoa ou IA gravou uma versão depois, e a CLI diz qual é a mais nova e como juntar as mudanças; sem ele, grava sobre a mais nova do momento e avisa. `publish` mostra a prévia do Nexo e publica depois do sim num terminal (`-y` aplica logo depois de mostrar); fora dele, mostra o comando com `--confirm <token>`, que vale 10 minutos para a mesma pessoa e a mesma versão. `--seq` publica uma versão anterior. `unpublish` não tem prévia no `/v1`: mostra o que muda e aplica com `-y`, ou com `--confirm` fora de um terminal, depois do sim da pessoa. Ler pede `context:read`; criar, gravar, mudar e publicar pedem `connectors:write`. Todos aceitam `--json`. O ícone do app se sobe na tela do app no Nexo.
+`<app>` é o endereço ou o id. `push` grava o arquivo (até 512 KB) como versão nova e o que está no ar não muda até `publish`. Com `--base-seq`, a versão que você leu (o `get --out` mostra o comando certo), o Nexo recusa a gravação se outra pessoa ou IA gravou uma versão depois, e a CLI diz qual é a mais nova e como juntar as mudanças; sem ele, grava sobre a mais nova do momento e avisa. `publish`, `unpublish` e o `update` de um app que está no ar mostram o que muda e esperam o sim de uma pessoa: no link ou, num terminal e com o login dela, digitando o nome do app. Com o app fora do ar, `update` muda na hora. `--seq` publica uma versão anterior. Ler pede `context:read`; criar, gravar, mudar e publicar pedem `connectors:write`. Todos aceitam `--json`. O ícone do app se sobe na tela do app no Nexo.
 
 ## As automações
 

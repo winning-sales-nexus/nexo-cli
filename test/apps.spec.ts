@@ -52,6 +52,9 @@ const VERSIONS: string = `POST /v1/connect/apps/${APP_ID}/versions`;
 const PUBLISH_PREVIEW: string = `POST /v1/connect/apps/${APP_ID}/publish/preview`;
 const PUBLISH: string = `POST /v1/connect/apps/${APP_ID}/publish`;
 
+/** A API daqui é a de antes da rota de pedidos (CU12): a sondagem leva 404 e fica fora de `calls`. Com a rota, veja `connect-confirmations.spec.ts`. */
+const CHANGE_REQUESTS: RegExp = /^\/v1\/(connect|erp)\/confirmations\//;
+
 interface Call {
     readonly method: string;
     readonly path: string;
@@ -78,6 +81,9 @@ function harness(routes: Readonly<Record<string, { status?: number; body: unknow
     const fetchFn: FetchFunction = (url: string, init?: RequestInit) => {
         const path: string = url.replace(API, '');
         const method: string = init?.method ?? 'GET';
+        if (CHANGE_REQUESTS.test(path)) {
+            return Promise.resolve(new Response(JSON.stringify({ title: 'Não encontrado', status: 404 }), { status: 404 }));
+        }
         calls.push({ method, path, body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined });
         const route: { status?: number; body: unknown } = routes[`${method} ${path}`] ?? {
             status: 404,
