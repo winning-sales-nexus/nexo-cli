@@ -16,6 +16,7 @@ import {
 import type { AccessOptions, WebhookDeliveriesOptions } from './commands/connect-access.js';
 import { hostsApprove, hostsList } from './commands/connect-hosts.js';
 import type { HostsApproveOptions } from './commands/connect-hosts.js';
+import { legacyApproval } from './connect/legacy-approval.js';
 import type { CliContext } from './context.js';
 import type { ConnectRunOptions } from './commands/connect-runs.js';
 
@@ -62,10 +63,10 @@ function addWebhookCommands(connect: Command, context: CliContext): void {
         });
     webhook
         .command('rotate')
-        .description('Troca o token do endereço: mostra o que muda e pede o sim; o endereço antigo para de valer na hora')
+        .description('Troca o token do endereço: o endereço antigo para de valer na hora (uma pessoa confirma)')
         .argument('[pasta]', FOLDER_HELP, '.')
-        .option('--confirm <token>', 'aplica com o token da prévia, depois do sim da pessoa')
-        .option('-y, --yes', YES_HELP)
+        .addOption(legacyApproval('--confirm <token>'))
+        .addOption(legacyApproval('-y, --yes'))
         .action(async (dir: string, _options: ConnectRunOptions, command: Command) => {
             await webhookRotate(context, dir, command.optsWithGlobals());
         });
@@ -86,10 +87,10 @@ function addOAuthClientCommands(oauth: Command, context: CliContext): void {
         });
     client
         .command('remove')
-        .description('Volta ao app do Nexo (as autorizações caem; pede o sim)')
+        .description('Volta ao app do Nexo (as autorizações caem; uma pessoa confirma)')
         .argument('[pasta]', FOLDER_HELP, '.')
-        .option('--confirm', CONFIRM_HELP)
-        .option('-y, --yes', YES_HELP)
+        .addOption(legacyApproval('--confirm'))
+        .addOption(legacyApproval('-y, --yes'))
         .action(async (dir: string, _options: AccessOptions, command: Command) => {
             await oauthClientRemove(context, dir, command.optsWithGlobals());
         });
@@ -146,10 +147,10 @@ function addEmailCommands(connect: Command, context: CliContext): void {
         });
     email
         .command('renew')
-        .description('Gera o endereço novo: o anterior para de valer (pede o sim)')
+        .description('Gera o endereço novo: o anterior para de valer (uma pessoa confirma)')
         .argument('[pasta]', FOLDER_HELP, '.')
-        .option('--confirm', CONFIRM_HELP)
-        .option('-y, --yes', YES_HELP)
+        .addOption(legacyApproval('--confirm'))
+        .addOption(legacyApproval('-y, --yes'))
         .action(async (dir: string, _options: AccessOptions, command: Command) => {
             await emailRenew(context, dir, command.optsWithGlobals());
         });

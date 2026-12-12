@@ -4,6 +4,8 @@ import type { Session } from '../config/session.js';
 import { CliError, usageError } from '../errors.js';
 import { EXIT_CODES } from '../exit-codes.types.js';
 import type { ApiResponse } from '../http/nexo-client.js';
+import { changeByPerson } from '../connect/change-requests.js';
+import { REQUESTED_CHANGES } from '../connect/change-requests.types.js';
 import { requestLocalChange } from '../connect/changes.js';
 import { projectDirectory, readFiles, readState, writeFiles, writeState } from '../connect/project.js';
 import type { ConnectorFiles, ConnectorState } from '../connect/project.js';
@@ -148,17 +150,24 @@ function restorePreview(target: VersionFiles, seq: number): { title: string; cha
     };
 }
 
-async function applyRestore(
-    context: CliContext,
-    session: Session,
-    where: { connectorId: string; directory: string; state: ConnectorState },
-    target: VersionFiles
-): Promise<ApiResponse> {
+interface Folder {
+    readonly connectorId: string;
+    readonly directory: string;
+    readonly state: ConnectorState;
+}
+
+async function applyRestore(context: CliContext, session: Session, where: Folder, target: VersionFiles): Promise<ApiResponse> {
     const response: ApiResponse = await clientOf(context, session).request({
         method: 'POST',
         path: `${base(where.connectorId)}/versions/${String(target.seq)}/restore`
     });
-    const created: number = (response.body as { seq?: number }).seq ?? target.seq;
+    rewriteFolder(where, target, response.body);
+    return response;
+}
+
+/** A pasta passa a ser a versão restaurada, que o Nexo guardou com um número novo. */
+function rewriteFolder(where: Folder, target: VersionFiles, restored: unknown): void {
+    const created: number = (restored as { seq?: number }).seq ?? target.seq;
     writeFiles(where.directory, { code: target.code, manifest: target.manifest });
     writeState(where.directory, {
         ...where.state,
@@ -166,7 +175,34 @@ async function applyRestore(
         baseSeq: created,
         baseDigest: filesDigest({ code: target.code, manifest: target.manifest })
     });
-    return response;
+}
+
+function reportRestored(context: CliContext, seq: number, body: unknown): void {
+    const created: number | undefined = (body as { seq?: number }).seq;
+    printLine(
+        context,
+        `A versão ${String(seq)} voltou como a versão ${String(created ?? '?')}, em edição. Ensaie com \`nexo connect rehearse\` e publique.`
+    );
+}
+
+async function restoreLocally(
+    context: CliContext,
+    session: Session,
+    where: Folder,
+    target: VersionFiles,
+    options: VersionOptions
+): Promise<void> {
+    await requestLocalChange(context, {
+        preview: restorePreview(target, target.seq),
+        command: `nexo connect restore ${String(target.seq)}`,
+        confirmed: options.confirm === true,
+        yes: options.yes === true,
+        json: options.json === true,
+        apply: () => applyRestore(context, session, where, target),
+        report: (body: unknown) => {
+            reportRestored(context, target.seq, body);
+        }
+    });
 }
 
 export async function connectRestore(
@@ -184,19 +220,15 @@ export async function connectRestore(
         await assertFolderUnchanged(context, session, connectorId, directory, state);
     }
     const target: VersionFiles = await fetchVersion(context, session, connectorId, seq);
-    await requestLocalChange(context, {
-        preview: restorePreview(target, seq),
-        command: `nexo connect restore ${String(seq)}`,
-        confirmed: options.confirm === true,
-        yes: options.yes === true,
-        json: options.json === true,
-        apply: () => applyRestore(context, session, { connectorId, directory, state }, target),
-        report: (body: unknown) => {
-            const created: number | undefined = (body as { seq?: number }).seq;
-            printLine(
-                context,
-                `A versão ${String(seq)} voltou como a versão ${String(created ?? '?')}, em edição. Ensaie com \`nexo connect rehearse\` e publique.`
-            );
-        }
+    const where: Folder = { connectorId, directory, state };
+    await changeByPerson(context, session, {
+        ask: { change: REQUESTED_CHANGES.restore, connectorId, seq },
+        options,
+        report: (result: unknown): void => {
+            rewriteFolder(where, target, result);
+            reportRestored(context, seq, result);
+        },
+        afterwards: `Esta pasta não mudou. Depois do sim, baixe a versão restaurada com \`nexo connect pull ${connectorId} <pasta nova>\`.`,
+        legacy: () => restoreLocally(context, session, where, target, options)
     });
 }

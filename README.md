@@ -108,14 +108,15 @@ nexo connect enable clientes-erp
 
 O conector vive numa pasta do seu repositório: `connector.ts`, `manifest.json`, os tipos do SDK (`connect-sdk.d.ts`, baixados de `GET /v1/connect/sdk` da API da sessão, os mesmos que o Nexo roda; sem sessão ou sem rede, a CLI copia os que vêm com ela e avisa) para checar com `tsc`, e `nexo-connector.json` com o id e a versão de onde a pasta partiu. `pull` baixa um conector que já existe; `status`, `runs` e `run <id>` mostram o estado e as execuções (`run <id>` mostra também cada escrita no CRM externo, com o estado e o motivo da recusa).
 
-Publicar, ligar e pausar mostram a prévia e pedem o sim. Fora de um terminal (numa IA ou num script), a CLI mostra a prévia e o comando para aplicar com `--confirm <token>`, que vale uma vez. O valor de um segredo só é digitado por uma pessoa num terminal (ou por `--stdin`, num script) e nunca volta pela API.
+**Toda mudança do conector espera o sim de uma pessoa.** Publicar, ligar, pausar, rodar agora, carga inicial, restaurar, desfazer, quarentena, escritas no outro sistema, trocar o endereço do webhook ou do e-mail, tirar o app OAuth, revogar agente e apagar: a CLI pede, mostra o que muda e, num terminal, a pessoa confirma digitando o nome do conector (ou do agente). Enter vazio recusa; nome errado não muda nada. Fora de um terminal (numa IA ou num script), com uma chave de API ou com `--json`, a CLI só pede e mostra o link, onde a pessoa confirma ou recusa na tela em até 10 minutos. Nenhuma opção nem variável de ambiente pula esse passo, e `nexo api` não confirma.
+
+O valor de um segredo só é digitado por uma pessoa num terminal (ou por `--stdin`, num script) e nunca volta pela API.
 
 ### Renomear, apagar e a agenda
 
 ```sh
-nexo connect rename "Clientes do Omie" clientes-erp   # mostra o nome antigo e o novo; --description <texto> muda a descrição
-nexo connect delete clientes-erp                      # prévia do Nexo; digite o nome do conector para apagar
-nexo connect delete clientes-erp --confirm <token>    # num script: o token da prévia (-y não existe aqui)
+nexo connect rename "Clientes do Omie" clientes-erp   # espera o sim de uma pessoa; --description <texto> muda a descrição
+nexo connect delete clientes-erp                      # mostra o que some; a pessoa confirma
 ```
 
 `delete` apaga o conector sem volta e só vale para um conector pausado ou em rascunho; um conector ligado é recusado com a dica de `nexo connect pause`. A pasta local continua no disco.
@@ -127,16 +128,16 @@ O gatilho `cron` do manifesto tem duas formas: `{ "type": "cron", "everyMinutes"
 ```sh
 nexo connect versions clientes-erp                       # número, resumo, origem, quem e quando, ensaio limpo; marca a publicada e a em edição
 nexo connect diff 1 3 clientes-erp                       # o que mudou no código e no manifesto (sem <para>, até a em edição)
-nexo connect restore 1 clientes-erp                      # mostra a versão, pede o sim (ou -y) e reescreve connector.ts e manifest.json
+nexo connect restore 1 clientes-erp                      # depois do sim da pessoa, reescreve connector.ts e manifest.json
 nexo connect rehearse --operation pedidos --args '{"dias":3}'   # ensaia uma operação; --args aceita @arquivo.json
 nexo connect rehearse --input chamada.json   # ensaia o webhook com uma chamada de exemplo: {"body":"<texto cru>","contentType":"...","headers":{},"query":{}}
-nexo connect run-now clientes-erp                        # roda a versão publicada ao vivo: mostra, pede o sim (ou -y) e espera
+nexo connect run-now clientes-erp                        # roda a versão publicada ao vivo, depois do sim da pessoa, e espera
 nexo connect initial-load clientes-erp                   # a carga inicial, ao vivo; --no-wait só abre a execução
-nexo connect undo <execução> clientes-erp                # prévia do Nexo; aplica depois do sim
+nexo connect undo <execução> clientes-erp                # mostra o que volta; a pessoa confirma
 nexo connect run <execução> --quiet                      # só o resumo
 ```
 
-`restore` grava a versão antiga como uma versão nova, em edição (o que está publicado não muda) e reescreve a pasta. Se a pasta tem mudanças que não subiram, recusa sem chamar o Nexo, a não ser com `--force`. `run-now` e `initial-load` gravam no Nexo de verdade: mostram qual versão roda e que o `undo` leva de volta, e só abrem a execução depois do sim (`-y`, ou `--confirm` fora de um terminal). Um conector pausado responde `connect.not_enabled` e o comando sai com código diferente de zero.
+`restore` grava a versão antiga como uma versão nova, em edição (o que está publicado não muda) e reescreve a pasta. Se a pasta tem mudanças que não subiram, recusa sem chamar o Nexo, a não ser com `--force`. Com o sim dado na tela, a pasta não muda: baixe a versão restaurada com `nexo connect pull`. `run-now` e `initial-load` gravam no Nexo de verdade, o `undo` leva de volta, e a execução só abre depois do sim. Um conector pausado responde `connect.not_enabled` e o comando sai com código diferente de zero.
 
 `rehearse` e `run <id>` mostram, depois do resumo: os **logs do script** (hora, mensagem e `data` em JSON compacto), o **resultado da operação** (`output`) e **"Iriam para a quarentena (N)"** (objeto, chave, motivo e valores). Na tela os logs e o resultado são cortados em 20 linhas e a quarentena em 10 registros; `--json` traz tudo, sem corte, e `--quiet` só o resumo. Uma resposta antiga, sem esses campos, não quebra o comando.
 
@@ -144,17 +145,17 @@ nexo connect run <execução> --quiet                      # só o resumo
 
 ```sh
 nexo connect quarantine clientes-erp                                  # os registros abertos: id, objeto, motivo, valores mascarados e execução
-nexo connect quarantine fix <registro> --set cnpj=12345678000190      # mostra campo, valor de hoje e valor novo; pede o sim
+nexo connect quarantine fix <registro> --set cnpj=12345678000190      # mostra o que muda; a pessoa confirma
 nexo connect quarantine fix <registro> --file correcao.json           # o corpo do PATCH: { "values": {...}, "properties": {...} }
-nexo connect quarantine discard <registro>                            # mostra o registro; pede o sim
-nexo connect quarantine reprocess                                     # prévia do Nexo; aplica depois do sim
+nexo connect quarantine discard <registro>                            # a pessoa confirma
+nexo connect quarantine reprocess                                     # a pessoa confirma
 nexo connect writes clientes-erp                                      # as escritas retidas e os hosts confirmados
-nexo connect writes confirm <escrita>                                 # prévia do Nexo; a escrita sai e não se desfaz
+nexo connect writes confirm <escrita>                                 # a pessoa confirma; a escrita sai e não se desfaz
 nexo connect write-hosts confirm api.erp.example.com.br               # confirma a escrita num host do manifesto
 nexo connect write-hosts revoke api.erp.example.com.br                # revoga
 ```
 
-Cada comando que muda algo mostra a prévia e pede o sim num terminal; `-y` aplica logo depois de mostrar. Fora de um terminal, a CLI mostra a prévia e o comando que aplica: `reprocess`, `writes confirm` e `write-hosts` com `--confirm <token>`, que vale uma vez; `fix` e `discard` (o `/v1` não tem prévia para eles, a prévia é montada pela CLI) com `--confirm`, sem token. Em `fix`, `--set campo=valor` mexe num campo nativo e `--set properties.chave=valor` numa propriedade; `true` e `false` viram booleano e o resto é texto (para outro tipo, use `--file`). Um campo fora do manifesto, ou um host que não é dele, volta como a recusa do Nexo, em português. Todos aceitam `--json`.
+Em `fix`, `--set campo=valor` mexe num campo nativo e `--set properties.chave=valor` numa propriedade; `true` e `false` viram booleano e o resto é texto (para outro tipo, use `--file`). Um campo fora do manifesto, ou um host que não é dele, volta como a recusa do Nexo, em português. Todos aceitam `--json`.
 
 ### Acesso do conector: hosts, segredos, OAuth, SFTP e e-mail
 
@@ -164,21 +165,21 @@ nexo connect hosts approve                          # abre a tela do conector no
 nexo connect secrets list                           # cada segredo: preenchido ou faltando, e desde quando (nunca o valor)
 nexo connect webhook                                # o endereço (que é a credencial), a autenticação declarada e os segredos que faltam
 nexo connect webhook deliveries --limit 25          # as últimas chamadas ao webhook, com o desfecho (rodou, esperando, recusada, descartada) e o motivo; --before <id> pagina
-nexo connect webhook rotate                         # troca o token do endereço: mostra o que muda e pede o sim (ou --yes); o endereço antigo para na hora
+nexo connect webhook rotate                         # troca o token do endereço; a pessoa confirma e o endereço antigo para na hora
 nexo connect oauth                                  # o app, o estado e até quando o token vale
 nexo connect oauth authorize                        # abre a página do outro sistema e espera a volta (até 10 minutos)
 nexo connect oauth client set --client-id <id>      # o app OAuth da empresa; o client secret é digitado sem eco ou vem por --stdin; pede o sim
-nexo connect oauth client remove                    # volta ao app do Nexo; pede o sim
+nexo connect oauth client remove                    # volta ao app do Nexo; a pessoa confirma
 nexo connect sftp keys                              # a chave guardada de cada servidor, com a impressão digital
 nexo connect sftp accept sftp.cliente.com.br --port 22   # mostra a impressão digital, pede o sim e apaga a chave antiga
 nexo connect email                                  # o endereço e quem pode mandar para ele
-nexo connect email renew                            # o anterior para de valer; pede o sim
+nexo connect email renew                            # o anterior para de valer; a pessoa confirma
 nexo connect email files                            # os arquivos recebidos e os deixados de fora, com o motivo
 ```
 
 **Aprovar host é da pessoa, na tela.** O token do `nexo login` nunca recebe `connectors:hosts`, e por isso a CLI não aprova nada sozinha: `hosts approve` mostra os hosts (cada um passa a receber as chamadas do conector com os segredos dele), abre a tela do conector já nos hosts, a pessoa aprova lá com a sessão dela, e a CLI só espera o host aparecer entre os aprovados e diz quais foram. Não precisa mais criar uma chave pessoal para isso; uma chave pessoal com `connectors:hosts` continua valendo, mas só com uma pessoa no terminal: a CLI mostra a prévia do `/v1` e a pessoa digita `aprovar` (ou o host) para aplicar. `hosts approve` não tem `-y` nem `--confirm`, e fora de um terminal vai sempre pela tela. Passou dos 10 minutos, a CLI sai com código 1. Num ambiente que a CLI não conhece, ela mostra o link e não abre o navegador.
 
-**Nenhum valor secreto sai na tela nem no `--json`.** `secrets list` diz só se está preenchido. O client secret do `oauth client set` é digitado sem eco ou vem por `--stdin`. **O endereço do webhook (`/webhooks/connect/<token>`) é a credencial dele** (o token vai na URL; o Nexo não exige assinatura, e `auth` no manifesto é opcional, para exigir também cabeçalho, Basic ou HMAC): `webhook` e `webhook rotate` o mostram, e quem o tem pode chamar o webhook. `webhook rotate` mostra a prévia e pede o sim (`-y`, ou `--confirm <token>` fora de um terminal); com `--json` o stdout é um JSON só e nada troca sem `--yes`. O segredo do webhook agora é um segredo comum do manifesto (`nexo connect secrets set`). `oauth client set` e `remove` avisam que as autorizações do app anterior caem; `sftp accept` e `email renew` mostram o que muda. Os quatro pedem o sim num terminal (`-y`, ou `--confirm` fora de um terminal, só depois do sim da pessoa).
+**Nenhum valor secreto sai na tela nem no `--json`.** `secrets list` diz só se está preenchido. O client secret do `oauth client set` é digitado sem eco ou vem por `--stdin`. **O endereço do webhook (`/webhooks/connect/<token>`) é a credencial dele** (o token vai na URL; o Nexo não exige assinatura, e `auth` no manifesto é opcional, para exigir também cabeçalho, Basic ou HMAC): `webhook` e `webhook rotate` o mostram, e quem o tem pode chamar o webhook. O segredo do webhook agora é um segredo comum do manifesto (`nexo connect secrets set`). `oauth client set` e `remove` avisam que as autorizações do app anterior caem; `sftp accept` e `email renew` mostram o que muda. `oauth client set` e `sftp accept` pedem o sim no próprio terminal (`-y`, ou `--confirm` fora dele, só depois do sim da pessoa).
 
 `oauth authorize` não conclui sem o navegador: a volta do outro sistema passa pela página do Nexo, no navegador em que a pessoa está logada. A CLI abre a página, espera o estado virar autorizado e diz "Autorizado". Sem app configurado para o sistema, ela abre a tela do conector no OAuth, onde a empresa traz o app dela. Todos aceitam `--json`.
 
@@ -191,10 +192,10 @@ nexo connect agents                      # id, conectado ou não, versão, últi
 nexo connect agents show <agente>        # um agente e o que a lista local dele alcança
 nexo connect agents pair                 # abre a aba Agente local e espera até 10 minutos por um agente novo; --no-wait só abre
 nexo connect agents pair --code          # com uma chave pessoal com connectors:hosts: gera o código e o mostra aqui (--name <nome>)
-nexo connect agents revoke <agente>      # mostra a máquina e os conectores que dependem dela; o túnel é cortado sem volta; pede o sim (ou -y)
+nexo connect agents revoke <agente>      # mostra a máquina e os conectores que dependem dela; o túnel é cortado sem volta; a pessoa confirma
 ```
 
-`pair` não gera o código por conta própria: com o token do `nexo login`, a pessoa gera o código na aba, com a sessão dela, e o usa na instalação do agente; a CLI só confere se um agente novo da empresa foi pareado depois do pedido e o mostra. A rota que gera o código pede `connectors:hosts`, então `--code` só funciona com uma chave pessoal que tenha esse escopo (senão a CLI sai com código 4 e aponta a aba). `revoke` não tem volta: para ter um agente de novo, instale outro com um código novo; fora de um terminal, aplique com `--confirm` só depois do sim da pessoa. Todos aceitam `--json`.
+`pair` não gera o código por conta própria: com o token do `nexo login`, a pessoa gera o código na aba, com a sessão dela, e o usa na instalação do agente; a CLI só confere se um agente novo da empresa foi pareado depois do pedido e o mostra. A rota que gera o código pede `connectors:hosts`, então `--code` só funciona com uma chave pessoal que tenha esse escopo (senão a CLI sai com código 4 e aponta a aba). `revoke` não tem volta: para ter um agente de novo, instale outro com um código novo. Todos aceitam `--json`.
 
 ### A conversa com a IA do Connect
 
@@ -216,14 +217,13 @@ As consultas e as ações que um conector declara no manifesto (ler o estoque, i
 nexo erp list                                                    # as operações: id, chave, tipo, conector, argumentos e guia do conector
 nexo erp list estoque                                            # filtra por palavras
 nexo erp query estoque_por_sku --args '{"sku":"CAD-001"}'        # roda uma consulta (--args aceita @arquivo)
-nexo erp action incluir_pedido --args @pedido.json               # prévia do que seria gravado no outro sistema e o sim
-nexo erp action incluir_pedido --args @pedido.json --confirm <token>
+nexo erp action incluir_pedido --args @pedido.json               # pede a gravação: mostra cada valor e espera o sim de uma pessoa
 nexo erp note estoque_por_sku "Só o depósito 2."                 # nota da empresa na operação (até 500 caracteres)
 nexo erp note estoque_por_sku --field sku "Em maiúsculas."        # ou num argumento ou campo de saída
 nexo erp note estoque_por_sku --remove                           # apaga a nota
 ```
 
-`<operação>` é o id (`<conector>:<chave>`) ou a chave; a chave é resolvida pela lista, e se existir em mais de um conector a CLI pede o id. `--args` é um objeto JSON e é recusado antes de chamar o Nexo se não for. Uma consulta mostra o resultado cortado em 20 linhas (`--json` traz tudo). Uma ação mostra a prévia e só aplica depois do sim num terminal; fora dele, mostra a prévia e o comando com `--confirm <token>` (vale 10 minutos e grava uma vez, com os mesmos `--args`). Não existe `-y` aqui: gravar no sistema do cliente pede o sim da pessoa. O mesmo token de novo devolve a resposta da primeira vez, avisando que nada foi gravado de novo. `nexo erp note` mostra o texto de antes e o de depois e pede o sim (não existe `-y`: o assistente lê a nota como verdade da empresa; fora de um terminal a CLI mostra o comando e não grava, e `--confirm` aplica o que a prévia mostrou); a nota é da empresa e serve a todos que usam a operação, e `list` a mostra junto de cada operação. Erros: operação não encontrada (aponta `nexo erp list`), empresa sem o Nexo Connect no plano, e ERP fora do ar (diz que é o outro sistema, não o Nexo).
+`<operação>` é o id (`<conector>:<chave>`) ou a chave; a chave é resolvida pela lista, e se existir em mais de um conector a CLI pede o id. `--args` é um objeto JSON e é recusado antes de chamar o Nexo se não for. Uma consulta mostra o resultado cortado em 20 linhas (`--json` traz tudo). Uma ação só pede: a CLI mostra o conector, a operação e cada valor inteiro, e a gravação sai uma vez, depois do sim de uma pessoa, que confirma no link ou, num terminal e com o login dela, digitando o nome do conector. O pedido vale 10 minutos e prende estes valores: mudou um, é outro pedido. Não existe opção que pule o sim. `nexo erp note` mostra o texto de antes e o de depois e espera o mesmo sim (o assistente lê a nota como verdade da empresa); a nota é da empresa e serve a todos que usam a operação, e `list` a mostra junto de cada operação. Erros: operação não encontrada (aponta `nexo erp list`), empresa sem o Nexo Connect no plano, e ERP fora do ar (diz que é o outro sistema, não o Nexo).
 
 ## Nexo Apps: `nexo apps`
 
@@ -234,13 +234,13 @@ nexo apps list                                             # os apps: versão pu
 nexo apps create vendas --name "Painel de vendas" --file vendas.html   # cria fora do ar, com a primeira versão
 nexo apps get vendas --out vendas.html                     # grava o HTML da versão mais nova e diz a versão lida
 nexo apps push vendas vendas.html --base-seq 3 -m "tabela nova"        # versão nova; recusa se alguém gravou depois da 3
-nexo apps publish vendas                                   # prévia do Nexo e o sim; fora de um terminal, o comando com --confirm <token>
+nexo apps publish vendas                                   # mostra o que muda e espera o sim de uma pessoa
 nexo apps update vendas --profiles <id>,<id> --users ""    # nome, descrição, endereço ou quem abre (a lista troca a atual)
 nexo apps open vendas                                      # abre /apps/vendas no navegador (--no-browser só mostra o link)
-nexo apps unpublish vendas                                 # tira do ar; as versões ficam
+nexo apps unpublish vendas                                 # espera o sim de uma pessoa; as versões ficam
 ```
 
-`<app>` é o endereço ou o id. `push` grava o arquivo (até 512 KB) como versão nova e o que está no ar não muda até `publish`. Com `--base-seq`, a versão que você leu (o `get --out` mostra o comando certo), o Nexo recusa a gravação se outra pessoa ou IA gravou uma versão depois, e a CLI diz qual é a mais nova e como juntar as mudanças; sem ele, grava sobre a mais nova do momento e avisa. `publish` mostra a prévia do Nexo e publica depois do sim num terminal (`-y` aplica logo depois de mostrar); fora dele, mostra o comando com `--confirm <token>`, que vale 10 minutos para a mesma pessoa e a mesma versão. `--seq` publica uma versão anterior. `unpublish` não tem prévia no `/v1`: mostra o que muda e aplica com `-y`, ou com `--confirm` fora de um terminal, depois do sim da pessoa. Ler pede `context:read`; criar, gravar, mudar e publicar pedem `connectors:write`. Todos aceitam `--json`. O ícone do app se sobe na tela do app no Nexo.
+`<app>` é o endereço ou o id. `push` grava o arquivo (até 512 KB) como versão nova e o que está no ar não muda até `publish`. Com `--base-seq`, a versão que você leu (o `get --out` mostra o comando certo), o Nexo recusa a gravação se outra pessoa ou IA gravou uma versão depois, e a CLI diz qual é a mais nova e como juntar as mudanças; sem ele, grava sobre a mais nova do momento e avisa. `publish`, `unpublish` e o `update` de um app que está no ar mostram o que muda e esperam o sim de uma pessoa: no link ou, num terminal e com o login dela, digitando o nome do app. Com o app fora do ar, `update` muda na hora. `--seq` publica uma versão anterior. Ler pede `context:read`; criar, gravar, mudar e publicar pedem `connectors:write`. Todos aceitam `--json`. O ícone do app se sobe na tela do app no Nexo.
 
 ## As automações
 

@@ -34,6 +34,8 @@ import type {
     Webhook,
     WebhookDeliveryList
 } from '../connect/access.js';
+import { changeByPerson, reportLines } from '../connect/change-requests.js';
+import { REQUESTED_CHANGES } from '../connect/change-requests.types.js';
 import { requestChange, requestLocalChange } from '../connect/changes.js';
 import { usageError } from '../errors.js';
 import { pause } from '../documents/journey-api.js';
@@ -149,26 +151,35 @@ export async function webhookDeliveries(context: CliContext, dir: string | undef
     }
 }
 
-/** Troca o token do endereço: prévia do `/v1`, o sim (ou `--yes`) e só então aplica. O endereço antigo para na hora. */
+function rotated(body: unknown): readonly string[] {
+    const url: unknown = (body as { url?: unknown } | null)?.url;
+    return typeof url === 'string'
+        ? [`Novo endereço: ${url}`, WEBHOOK_URL_WARNING, 'O endereço anterior parou de valer agora: leve este ao outro sistema.']
+        : [];
+}
+
+/** Troca o token do endereço, depois do sim da pessoa. O endereço antigo para na hora. */
 export async function webhookRotate(context: CliContext, dir: string | undefined, options: ConnectRunOptions): Promise<void> {
     if (options.confirm !== undefined && options.confirm.trim() === '') {
         throw usageError('--confirm pede o token da prévia; o valor veio vazio. Nada foi trocado.');
     }
-    await requestChange(context, sessionOf(context, options), {
-        connectorId: connectorIdOf(options, dir),
-        path: 'webhook/token',
-        command: 'nexo connect webhook rotate',
-        summarize: (body: unknown): readonly string[] =>
-            isWebhook(body)
-                ? [
-                      `Novo endereço: ${body.url}`,
-                      WEBHOOK_URL_WARNING,
-                      'O endereço anterior parou de valer agora: leve este ao outro sistema.'
-                  ]
-                : [],
-        confirm: options.confirm,
-        yes: options.yes === true,
-        json: options.json === true
+    const connectorId: string = connectorIdOf(options, dir);
+    const session: Session = sessionOf(context, options);
+    await changeByPerson(context, session, {
+        ask: { change: REQUESTED_CHANGES.renewWebhook, connectorId },
+        options,
+        report: reportLines(context, rotated),
+        afterwards: 'Depois do sim, veja o endereço novo com `nexo connect webhook` e leve-o ao outro sistema.',
+        legacy: () =>
+            requestChange(context, session, {
+                connectorId,
+                path: 'webhook/token',
+                command: 'nexo connect webhook rotate',
+                summarize: rotated,
+                confirm: options.confirm,
+                yes: options.yes === true,
+                json: options.json === true
+            })
     });
 }
 
@@ -225,19 +236,26 @@ export async function oauthClientSet(context: CliContext, dir: string | undefine
 
 export async function oauthClientRemove(context: CliContext, dir: string | undefined, options: AccessOptions): Promise<void> {
     const target: Target = targetOf(context, dir, options);
-    await requestLocalChange(context, {
-        preview: {
-            title: 'Voltar ao app OAuth do Nexo',
-            changes: [CLIENT_WARNING, 'Depois, autorize com o app do Nexo.']
-        },
-        command: 'nexo connect oauth client remove',
-        confirmed: options.confirm === true,
-        yes: options.yes === true,
-        json: options.json === true,
-        apply: () => clientOf(context, target.session).request({ method: 'DELETE', path: `${target.base}/oauth/client` }),
-        report: () => {
-            printLine(context, 'App da empresa removido. Autorize de novo com `nexo connect oauth authorize`.');
-        }
+    const report = (): void => {
+        printLine(context, 'App da empresa removido. Autorize de novo com `nexo connect oauth authorize`.');
+    };
+    await changeByPerson(context, target.session, {
+        ask: { change: REQUESTED_CHANGES.removeOAuthClient, connectorId: connectorIdOf(options, dir) },
+        options,
+        report,
+        legacy: () =>
+            requestLocalChange(context, {
+                preview: {
+                    title: 'Voltar ao app OAuth do Nexo',
+                    changes: [CLIENT_WARNING, 'Depois, autorize com o app do Nexo.']
+                },
+                command: 'nexo connect oauth client remove',
+                confirmed: options.confirm === true,
+                yes: options.yes === true,
+                json: options.json === true,
+                apply: () => clientOf(context, target.session).request({ method: 'DELETE', path: `${target.base}/oauth/client` }),
+                report
+            })
     });
 }
 
@@ -376,6 +394,24 @@ export async function emailShow(context: CliContext, dir: string | undefined, op
 
 export async function emailRenew(context: CliContext, dir: string | undefined, options: AccessOptions): Promise<void> {
     const target: Target = targetOf(context, dir, options);
+    const report = (body: unknown): void => {
+        printLine(context, 'Endereço gerado.');
+        if (isMailAddress(body)) {
+            for (const line of describeMail(body)) {
+                printLine(context, line);
+            }
+        }
+    };
+    await changeByPerson(context, target.session, {
+        ask: { change: REQUESTED_CHANGES.renewEmail, connectorId: connectorIdOf(options, dir) },
+        options,
+        report,
+        afterwards: 'Depois do sim, veja o endereço novo com `nexo connect email` e leve-o ao outro sistema.',
+        legacy: () => renewLocally(context, target, options, report)
+    });
+}
+
+async function renewLocally(context: CliContext, target: Target, options: AccessOptions, report: (body: unknown) => void): Promise<void> {
     const current: MailAddress = await read(context, target, 'email', isMailAddress, 'Endereço de e-mail');
     await requestLocalChange(context, {
         preview: {
@@ -393,14 +429,7 @@ export async function emailRenew(context: CliContext, dir: string | undefined, o
         yes: options.yes === true,
         json: options.json === true,
         apply: () => clientOf(context, target.session).request({ method: 'POST', path: `${target.base}/email` }),
-        report: (body: unknown) => {
-            printLine(context, 'Endereço gerado.');
-            if (isMailAddress(body)) {
-                for (const line of describeMail(body)) {
-                    printLine(context, line);
-                }
-            }
-        }
+        report
     });
 }
 

@@ -5,6 +5,8 @@ import { CliError, usageError } from '../errors.js';
 import { EXIT_CODES } from '../exit-codes.types.js';
 import type { ApiResponse } from '../http/nexo-client.js';
 import { readAll, readSecret } from '../input/read-input.js';
+import { changeByPerson, reportLines } from '../connect/change-requests.js';
+import { REQUESTED_CHANGES } from '../connect/change-requests.types.js';
 import { requestChange } from '../connect/changes.js';
 import type { ChangeKind } from '../connect/changes.types.js';
 import { readArgs, readWebhookCall } from '../connect/operation-args.js';
@@ -29,6 +31,7 @@ export interface ConnectRunOptions extends GlobalOptions {
     readonly quiet?: boolean;
     readonly description?: string;
     readonly input?: string;
+    readonly discardExample?: boolean;
 }
 
 export interface Rehearsal {
@@ -71,12 +74,38 @@ function rehearsalBody(options: ConnectRunOptions): Record<string, unknown> {
     };
 }
 
+/** O exemplo que o último ensaio limpo da operação deixou (argumentos e um corte da resposta): sai depois do sim de uma pessoa. */
+async function discardExample(context: CliContext, dir: string | undefined, options: ConnectRunOptions): Promise<void> {
+    const operation: string | undefined = options.operation;
+    if (operation === undefined) {
+        throw usageError('--discard-example vai com --operation.', 'Diga de qual operação é o exemplo: --operation <chave>.');
+    }
+    if (options.args !== undefined || options.input !== undefined || options.full === true) {
+        throw usageError('--discard-example não ensaia: use só com --operation.');
+    }
+    await changeByPerson(context, sessionOf(context, options), {
+        ask: { change: REQUESTED_CHANGES.discardExample, connectorId: connectorIdOf(options, dir), operation },
+        options,
+        legacy: () => {
+            throw new CliError(
+                'O Nexo desta conexão ainda não aceita descartar o exemplo pela CLI.',
+                EXIT_CODES.failure,
+                'Nada foi pedido. O próximo ensaio limpo da operação troca o exemplo.'
+            );
+        }
+    });
+}
+
 export async function connectRehearse(
     context: CliContext,
     dir: string | undefined,
     options: ConnectRunOptions,
     wait: WaitOptions = DEFAULT_WAIT
 ): Promise<void> {
+    if (options.discardExample === true) {
+        await discardExample(context, dir, options);
+        return;
+    }
     const body: Record<string, unknown> = rehearsalBody(options);
     const connectorId: string = connectorIdOf(options, dir);
     const session: Session = sessionOf(context, options);
@@ -133,13 +162,20 @@ export async function connectChange(
     dir: string | undefined,
     options: ConnectRunOptions
 ): Promise<void> {
-    await requestChange(context, sessionOf(context, options), {
-        connectorId: connectorIdOf(options, dir),
-        path: kind,
-        command: `nexo connect ${kind}`,
-        confirm: options.confirm,
-        yes: options.yes === true,
-        json: options.json === true
+    const connectorId: string = connectorIdOf(options, dir);
+    const session: Session = sessionOf(context, options);
+    await changeByPerson(context, session, {
+        ask: { change: REQUESTED_CHANGES[kind], connectorId },
+        options,
+        legacy: () =>
+            requestChange(context, session, {
+                connectorId,
+                path: kind,
+                command: `nexo connect ${kind}`,
+                confirm: options.confirm,
+                yes: options.yes === true,
+                json: options.json === true
+            })
     });
 }
 
@@ -216,6 +252,31 @@ export async function connectList(context: CliContext, options: ConnectRunOption
     }
 }
 
+interface Rename {
+    readonly connectorId: string;
+    readonly fields: Readonly<Record<string, string>>;
+    /** Guarda o nome novo na pasta do conector. */
+    readonly keep: () => void;
+    readonly report: (result: unknown) => void;
+}
+
+const FOLDER_KEEPS_NAME: string =
+    'O nome guardado nesta pasta não mudou: depois do sim na tela, rode `nexo connect pull` para trazer o novo.';
+
+function reportRename(context: CliContext, before: string, after: string, description: string | undefined): void {
+    printLine(context, `Nome: "${before}" -> "${after}".`);
+    if (description !== undefined) {
+        printLine(context, description === '' ? 'Descrição apagada.' : 'Descrição mudada.');
+    }
+}
+
+function keepNameLocally(dir: string | undefined, options: ConnectRunOptions, name: string): void {
+    if (options.connector === undefined) {
+        const directory: string = projectDirectory(dir);
+        writeState(directory, { ...readState(directory), name });
+    }
+}
+
 export async function connectRename(context: CliContext, name: string, dir: string | undefined, options: ConnectRunOptions): Promise<void> {
     const newName: string = name.trim();
     if (newName === '') {
@@ -224,28 +285,59 @@ export async function connectRename(context: CliContext, name: string, dir: stri
     const connectorId: string = connectorIdOf(options, dir);
     const session: Session = sessionOf(context, options);
     const before: string = (await fetchConnector(context, session, connectorId)).connector.name;
+    const change: Rename = {
+        connectorId,
+        fields: { name: newName, ...(options.description === undefined ? {} : { description: options.description }) },
+        keep: () => {
+            keepNameLocally(dir, options, newName);
+        },
+        report: (result: unknown) => {
+            reportRename(context, before, (result as { name?: string } | null)?.name ?? newName, options.description);
+        }
+    };
+    await changeByPerson(context, session, {
+        ask: { change: REQUESTED_CHANGES.rename, connectorId, ...change.fields },
+        options,
+        report: (result: unknown) => {
+            change.keep();
+            change.report(result);
+        },
+        ...(options.connector === undefined ? { afterwards: FOLDER_KEEPS_NAME } : {}),
+        legacy: () => renameNow(context, session, change, options)
+    });
+}
+
+/** Contra uma API sem a rota de pedidos: muda o nome na hora. */
+async function renameNow(context: CliContext, session: Session, change: Rename, options: ConnectRunOptions): Promise<void> {
     const response: ApiResponse = await clientOf(context, session).request({
         method: 'PATCH',
-        path: `/v1/connect/connectors/${connectorId}`,
-        body: { name: newName, ...(options.description === undefined ? {} : { description: options.description }) }
+        path: `/v1/connect/connectors/${change.connectorId}`,
+        body: change.fields
     });
-    if (options.connector === undefined) {
-        const directory: string = projectDirectory(dir);
-        writeState(directory, { ...readState(directory), name: newName });
-    }
+    change.keep();
     if (options.json === true) {
         printJson(context, response.body);
         return;
     }
-    printLine(context, `Nome: "${before}" -> "${(response.body as { name?: string }).name ?? newName}".`);
-    if (options.description !== undefined) {
-        printLine(context, options.description === '' ? 'Descrição apagada.' : 'Descrição mudada.');
-    }
+    change.report(response.body);
+}
+
+function deleted(): readonly string[] {
+    return ['Conector apagado, sem volta. A pasta local continua no disco: apague você, se quiser.'];
 }
 
 export async function connectDelete(context: CliContext, dir: string | undefined, options: ConnectRunOptions): Promise<void> {
     const connectorId: string = connectorIdOf(options, dir);
     const session: Session = sessionOf(context, options);
+    await changeByPerson(context, session, {
+        ask: { change: REQUESTED_CHANGES.delete, connectorId },
+        options,
+        report: reportLines(context, deleted),
+        legacy: () => deleteWithToken(context, session, connectorId, options)
+    });
+}
+
+async function deleteWithToken(context: CliContext, session: Session, connectorId: string, options: ConnectRunOptions): Promise<void> {
     await requestChange(context, session, {
         connectorId,
         path: 'delete',
@@ -254,7 +346,7 @@ export async function connectDelete(context: CliContext, dir: string | undefined
         ...(options.confirm === undefined && options.json !== true
             ? { typeToConfirm: (await fetchConnector(context, session, connectorId)).connector.name }
             : {}),
-        summarize: () => ['Conector apagado, sem volta. A pasta local continua no disco: apague você, se quiser.'],
+        summarize: deleted,
         confirm: options.confirm,
         yes: false,
         json: options.json === true
