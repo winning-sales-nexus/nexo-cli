@@ -1,0 +1,240 @@
+import { createReadStream } from 'node:fs';
+import { Command, Option } from 'commander';
+import { printLine, printNotice } from './context.js';
+import type { CliContext } from './context.js';
+import { usageError } from './errors.js';
+import { readAll } from './input/read-input.js';
+import { callTool } from './tools/call-tool.js';
+import type { CallOptions } from './tools/call-tool.js';
+import { childNamed, hasAction } from './tools/catalog-state.js';
+import type { CatalogState } from './tools/catalog-state.js';
+import type { CatalogTool, ToolCommand } from './tools/catalog.types.js';
+import { commandNames } from './tools/command-names.js';
+import type { CommandName } from './tools/command-names.js';
+import { addSchemaOptions, inputOf } from './tools/tool-options.js';
+import type { GeneratedInput } from './tools/tool-options.js';
+
+export const CATALOG_HELP_GROUP: string = 'Comandos do catálogo do Nexo (gerados do /v1/tools; mudam com o seu acesso):';
+
+interface ToolCommandOptions extends CallOptions {
+    readonly input?: string;
+    readonly server?: string;
+}
+
+async function inputFile(context: CliContext, input: string | undefined): Promise<Readonly<Record<string, unknown>>> {
+    if (input === undefined) {
+        return {};
+    }
+    const text: string = await readAll(input === '-' ? context.stdin : createReadStream(input));
+    try {
+        const value: unknown = JSON.parse(text);
+        if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+            return value as Readonly<Record<string, unknown>>;
+        }
+    } catch {
+        throw usageError(`O conteúdo de ${input === '-' ? 'stdin' : input} não é JSON válido.`);
+    }
+    throw usageError('A entrada (--input) é um objeto JSON, como { "dealId": "..." }.');
+}
+
+function footerOf(tool: CatalogTool): string {
+    const origin: string = `Ferramenta do catálogo: ${tool.name} (servidor ${tool.server}).`;
+    if (tool.kind === 'read') {
+        return `\n${origin} Lê; não grava nada.`;
+    }
+    if (tool.confirmation !== null) {
+        return `\n${origin} Grava como no MCP: mostra a prévia, pede o sim (ou --yes) e chama de novo com o ${tool.confirmation.field}.`;
+    }
+    return `\n${origin} Grava: mostra a entrada e pede o sim antes (ou --yes).`;
+}
+
+function addOwnOption(command: Command, option: Option): void {
+    if (!command.options.some((existing: Option) => existing.long === option.long)) {
+        command.addOption(option);
+    }
+}
+
+function defineTool(context: CliContext, command: Command, tool: CatalogTool, describe: boolean): void {
+    if (describe) {
+        command.summary(tool.title ?? tool.name).description(tool.description ?? tool.title ?? tool.name);
+    }
+    const generated: GeneratedInput = addSchemaOptions(command, tool);
+    addOwnOption(
+        command,
+        new Option('--input <arquivo>', 'a entrada inteira em JSON (arquivo, ou - para o stdin); as opções vão por cima')
+    );
+    if (tool.kind === 'write') {
+        addOwnOption(command, new Option('-y, --yes', 'confirma sem perguntar, depois do sim da pessoa (para script)'));
+    }
+    command.addHelpText('after', footerOf(tool));
+    command.action(async (...args: unknown[]) => {
+        const own: Command = args[args.length - 1] as Command;
+        const options: ToolCommandOptions = own.optsWithGlobals();
+        const positional: string | undefined = generated.positional === null ? undefined : (args[0] as string | undefined);
+        const base: Readonly<Record<string, unknown>> = await inputFile(context, options.input);
+        await callTool(context, tool, inputOf(generated, base, own.opts(), positional), options);
+    });
+}
+
+class CatalogRegistrar {
+    private readonly ownGroups: Set<Command> = new Set();
+
+    public constructor(
+        private readonly context: CliContext,
+        private readonly program: Command
+    ) {}
+
+    public register(tool: CatalogTool, name: CommandName): ToolCommand {
+        const [first, second] = name.path;
+        if (first === undefined) {
+            return { tool, path: null, groupAction: false };
+        }
+        const placed: boolean = second === undefined ? this.placeTop(tool, first, name.groupAction) : this.placeChild(tool, first, second);
+        return { tool, path: placed ? name.path : null, groupAction: name.groupAction };
+    }
+
+    /** `nexo <nome-com-hífen>` sempre funciona, qualquer que seja o alcance; o agrupado (`deals find`) é o atalho na ajuda. */
+    public registerKebab(tool: CatalogTool): void {
+        const name: string = tool.name.replace(/_/g, '-');
+        if (childNamed(this.program, name) !== undefined) {
+            return;
+        }
+        defineTool(this.context, this.program.command(name, { hidden: true }), tool, true);
+    }
+
+    private placeTop(tool: CatalogTool, name: string, groupAction: boolean): boolean {
+        const existing: Command | undefined = childNamed(this.program, name);
+        if (groupAction) {
+            const group: Command = existing ?? this.group(name);
+            if (hasAction(group)) {
+                return false;
+            }
+            defineTool(this.context, group, tool, this.ownGroups.has(group));
+            return true;
+        }
+        if (existing !== undefined) {
+            return false;
+        }
+        defineTool(this.context, this.program.command(name).helpGroup(CATALOG_HELP_GROUP), tool, true);
+        return true;
+    }
+
+    private placeChild(tool: CatalogTool, groupName: string, name: string): boolean {
+        const group: Command = childNamed(this.program, groupName) ?? this.group(groupName);
+        if (childNamed(group, name) !== undefined) {
+            return false;
+        }
+        const command: Command = group.command(name);
+        if (!this.ownGroups.has(group)) {
+            command.helpGroup(CATALOG_HELP_GROUP);
+        }
+        defineTool(this.context, command, tool, true);
+        return true;
+    }
+
+    private group(name: string): Command {
+        const group: Command = this.program
+            .command(name)
+            .helpGroup(CATALOG_HELP_GROUP)
+            .summary(`ferramentas do catálogo: ${name}`)
+            .description(`As ferramentas do catálogo do Nexo do grupo ${name}, geradas do /v1/tools.`);
+        this.ownGroups.add(group);
+        return group;
+    }
+}
+
+/**
+ * Gera um comando por ferramenta do manifesto. Um nome já ocupado por um comando escrito à mão fica com ele (para não
+ * quebrar script); a ferramenta segue alcançável por `nexo tool <nome>` e aparece em `nexo tools`.
+ */
+export function addGeneratedCommands(context: CliContext, program: Command, tools: readonly CatalogTool[]): readonly ToolCommand[] {
+    const names: ReadonlyMap<string, CommandName> = commandNames(tools);
+    const registrar: CatalogRegistrar = new CatalogRegistrar(context, program);
+    const seen: Set<string> = new Set();
+    return tools.map((tool: CatalogTool): ToolCommand => {
+        const name: CommandName | undefined = names.get(tool.name);
+        if (name === undefined || seen.has(tool.name)) {
+            return { tool, path: null, groupAction: false };
+        }
+        seen.add(tool.name);
+        const placed: ToolCommand = registrar.register(tool, name);
+        registrar.registerKebab(tool);
+        return placed;
+    });
+}
+
+function toolNamed(state: CatalogState, name: string, server: string | undefined): CatalogTool {
+    const known: CatalogTool | undefined = state.manifest?.tools.find(
+        (tool: CatalogTool) => tool.name === name && (server === undefined || tool.server === server)
+    );
+    return (
+        known ?? {
+            name,
+            server: server ?? '',
+            title: null,
+            description: null,
+            inputSchema: {},
+            kind: 'read',
+            hints: null,
+            confirmation: null
+        }
+    );
+}
+
+function addToolCommand(context: CliContext, program: Command, state: CatalogState): void {
+    program
+        .command('tool')
+        .description(
+            'Chama qualquer ferramenta do catálogo pelo nome, com a entrada em JSON, como o MCP (a prévia e o sim valem do mesmo jeito)'
+        )
+        .argument('<nome>', 'o nome da ferramenta, como `nexo tools` lista')
+        .option('--input <arquivo>', 'a entrada em JSON (arquivo, ou - para o stdin)')
+        .option('--server <servidor>', 'nexo, admin ou connect, quando o nome existe em mais de um')
+        .option('-y, --yes', 'confirma sem perguntar, depois do sim da pessoa (para script)')
+        .action(async (name: string, _options: ToolCommandOptions, command: Command) => {
+            const options: ToolCommandOptions = command.optsWithGlobals();
+            await callTool(context, toolNamed(state, name, options.server), await inputFile(context, options.input), options);
+        });
+}
+
+function describeSource(state: CatalogState): string {
+    const count: number = state.manifest?.tools.length ?? 0;
+    const origin: Readonly<Record<string, string>> = {
+        network: 'baixado agora',
+        not_modified: 'do cache: a API respondeu 304, nada mudou',
+        stale_cache: 'do cache, sem falar com a API'
+    };
+    return `Catálogo ${state.manifest?.version ?? '?'}: ${String(count)} ferramentas (${origin[state.source ?? 'network'] ?? ''}).`;
+}
+
+function addToolsCommand(context: CliContext, program: Command, state: CatalogState): void {
+    program
+        .command('tools')
+        .description('Lista as ferramentas do catálogo que o seu acesso alcança e o comando de cada uma')
+        .action((_options: unknown, command: Command) => {
+            if (state.manifest === null) {
+                throw usageError(state.failure ?? 'Sem o catálogo.', 'Entre com `nexo login`, ou defina NEXO_TOKEN.');
+            }
+            if (command.optsWithGlobals<{ json?: boolean }>().json === true) {
+                printLine(context, JSON.stringify(state.manifest, null, 2));
+                return;
+            }
+            printNotice(context, describeSource(state));
+            state.commands.forEach((entry: ToolCommand) => {
+                const path: string =
+                    entry.path === null ? `nexo tool ${entry.tool.name} --server ${entry.tool.server}` : `nexo ${entry.path.join(' ')}`;
+                printLine(context, `${entry.tool.name}  ${entry.tool.server}  ${entry.tool.kind}  ${path}`);
+            });
+        });
+}
+
+/** Os comandos locais do catálogo (`nexo tool`, `nexo tools`) e um comando por ferramenta do manifesto carregado. */
+export function addCatalogCommands(context: CliContext, program: Command, state: CatalogState): void {
+    addToolCommand(context, program, state);
+    addToolsCommand(context, program, state);
+    if (state.manifest === null) {
+        program.addHelpText('after', `\n${state.failure ?? 'Entre com `nexo login` para ver os comandos do catálogo do Nexo.'}`);
+        return;
+    }
+    state.commands = addGeneratedCommands(context, program, state.manifest.tools);
+}

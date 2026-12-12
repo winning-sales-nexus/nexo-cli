@@ -12,12 +12,16 @@ export interface ApiRequest {
     readonly path: string;
     readonly query?: Readonly<Record<string, string>>;
     readonly body?: unknown;
+    readonly headers?: Readonly<Record<string, string>>;
 }
 
 export interface ApiResponse {
     readonly status: number;
     readonly body: unknown;
+    readonly etag?: string | null;
 }
+
+const NOT_MODIFIED: number = 304;
 
 export type FetchFunction = (input: string, init: RequestInit) => Promise<Response>;
 
@@ -56,11 +60,11 @@ export class NexoClient {
             response = renewed === null ? response : await this.send(request, renewed);
         }
         const body: unknown = await bodyOf(response);
-        if (!response.ok) {
+        if (!response.ok && response.status !== NOT_MODIFIED) {
             const problem: Problem = problemOf(response.status, body);
             throw new NexoApiError(problem, await this.scopeHint(problem));
         }
-        return { status: response.status, body };
+        return { status: response.status, body, etag: response.headers.get('etag') };
     }
 
     /** On a scope refusal, reads the scopes the token has (best effort) to name the exact login command. */
@@ -89,7 +93,7 @@ export class NexoClient {
         try {
             return await this.fetchFn(url.toString(), {
                 method: request.method,
-                headers: this.headers(token, request.body !== undefined),
+                headers: { ...this.headers(token, request.body !== undefined), ...request.headers },
                 ...(request.body === undefined ? {} : { body: JSON.stringify(request.body) })
             });
         } catch (error: unknown) {

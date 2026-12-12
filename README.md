@@ -53,6 +53,28 @@ nexo logout                      # remove o perfil desta máquina
 
 `--json` deixa toda saída em JSON, e o erro sai no stderr como o `problem+json` da API.
 
+## Comandos do catálogo (gerados)
+
+Toda ferramenta do catálogo do Nexo (a mesma do MCP e do assistente) vira um comando, gerado do manifesto do `GET /v1/tools`. Uma ferramenta nova no Nexo aparece em `nexo --help` sem versão nova da CLI. O manifesto é o do seu token: quem define o que aparece é o seu perfil, não a CLI.
+
+```sh
+nexo tools                                   # as ferramentas que você alcança e o comando de cada uma
+nexo deals find                              # deals_find
+nexo deals brief <dealId>                    # deal_brief; o id obrigatório também vai como argumento
+nexo my-day                                  # my_day
+nexo access members                          # access_members (Nexo Admin)
+nexo deals-find                              # o nome inteiro da ferramenta, com hífen, sempre funciona
+nexo tool deal_brief --input entrada.json    # qualquer ferramenta pelo nome, com a entrada em JSON (ou - para o stdin)
+nexo tool skill_load --server admin          # --server quando o nome existe em mais de um servidor
+```
+
+- **Nomes.** `deals_find` e `deal_brief` viram `nexo deals find` e `nexo deals brief`; uma ferramenta sozinha no grupo vira `nexo my-day`. `nexo <nome-com-hífen>` vale sempre, para qualquer perfil. Quando um comando escrito à mão já ocupa o nome, a ferramenta fica em `nexo tool <nome>` (`nexo tools` mostra qual).
+- **Opções.** Saem do `inputSchema`: cada campo vira `--campo-com-hifen`, com a descrição, as escolhas e o "(obrigatório)" do schema. Lista se repete (`--partes raio_x --partes proximo_passo`); objeto vai em JSON. `--input <arquivo>` dá a entrada inteira, e as opções vão por cima.
+- **Escrita.** Igual ao MCP. Uma ferramenta que devolve prévia mostra a prévia, pede o sim e chama de novo com o `confirmationToken` (que vale uma vez). Uma escrita que grava direto mostra a entrada e pede o sim antes. Para script, depois do sim da pessoa, use `--yes`. O desfazer é a própria ferramenta (por exemplo `nexo access undo <changeSetId>`).
+- **Saída.** Em texto, o resultado do MCP (JSON identado, links como `título: uri`); com `--json`, o resultado inteiro (`content`, `structuredContent`, `isError`). Uma recusa sai com o motivo da API e o código de saída do status (403 → 4).
+- **Cache.** O manifesto fica em `~/.config/nexo/tools/`, um por perfil e endereço da API. Cada execução pergunta com `If-None-Match`; nada mudou, a API responde 304 e a CLI usa o do disco. Sem rede, usa o do disco.
+- **Comandos à mão.** Ficam os locais: `login`, `logout`, `whoami`, `use`, `companies`, `features`, `api`, `docs`, `mcp setup`, `skills install` e os de arquivos (`init`, `pull`, `push`, `status`, `import`, PDF e DOCX). Os que repetem uma ferramenta (`brain`, `skills`, `documents`, `erp`, `context`, `crm`, `billing`, `agents`, `dashboards`, `automations` e o resto) ainda rodam, com um aviso que diz o comando gerado que faz o mesmo, e saem depois. Nenhum nome mudou.
+
 ## A documentação e a sua IA
 
 ```sh
@@ -454,6 +476,8 @@ npm run docs:sync          # atualiza a documentação, os arquivos do Connect e
 ```
 
 As skills embutidas em `assets/skills/` são sincronizadas a partir do índice público do Nexo (`https://mcp-nexo.winningsales.com.br/docs/skills/`), a mesma fonte usada pelo copiloto e pelo MCP. Rode `npm run docs:sync` para trazer versões novas e remover skills que saíram do índice.
+
+Comando novo que chama o Nexo não se escreve à mão: ele nasce como ferramenta do catálogo no nexu-api e sai gerado. A regra `local/no-hand-command` conta os `.command(` de cada arquivo contra a base do `eslint.config.mjs`: `local` para os comandos locais, `legacy` para os antigos que repetem uma ferramenta, cuja conta só desce. `test/catalog.spec.ts` confere os comandos gerados de um manifesto real em `test/fixtures/tools-manifest.json`.
 
 ### Publicar uma versão
 
