@@ -5,6 +5,8 @@ import { CliError, usageError } from '../errors.js';
 import { EXIT_CODES } from '../exit-codes.types.js';
 import type { ApiResponse } from '../http/nexo-client.js';
 import { readAll, readSecret } from '../input/read-input.js';
+import { changeByPerson, reportLines } from '../connect/change-requests.js';
+import { REQUESTED_CHANGES } from '../connect/change-requests.types.js';
 import { requestChange } from '../connect/changes.js';
 import type { ChangeKind } from '../connect/changes.types.js';
 import { readArgs, readWebhookCall } from '../connect/operation-args.js';
@@ -133,13 +135,20 @@ export async function connectChange(
     dir: string | undefined,
     options: ConnectRunOptions
 ): Promise<void> {
-    await requestChange(context, sessionOf(context, options), {
-        connectorId: connectorIdOf(options, dir),
-        path: kind,
-        command: `nexo connect ${kind}`,
-        confirm: options.confirm,
-        yes: options.yes === true,
-        json: options.json === true
+    const connectorId: string = connectorIdOf(options, dir);
+    const session: Session = sessionOf(context, options);
+    await changeByPerson(context, session, {
+        ask: { change: REQUESTED_CHANGES[kind], connectorId },
+        options,
+        legacy: () =>
+            requestChange(context, session, {
+                connectorId,
+                path: kind,
+                command: `nexo connect ${kind}`,
+                confirm: options.confirm,
+                yes: options.yes === true,
+                json: options.json === true
+            })
     });
 }
 
@@ -243,9 +252,22 @@ export async function connectRename(context: CliContext, name: string, dir: stri
     }
 }
 
+function deleted(): readonly string[] {
+    return ['Conector apagado, sem volta. A pasta local continua no disco: apague você, se quiser.'];
+}
+
 export async function connectDelete(context: CliContext, dir: string | undefined, options: ConnectRunOptions): Promise<void> {
     const connectorId: string = connectorIdOf(options, dir);
     const session: Session = sessionOf(context, options);
+    await changeByPerson(context, session, {
+        ask: { change: REQUESTED_CHANGES.delete, connectorId },
+        options,
+        report: reportLines(context, deleted),
+        legacy: () => deleteWithToken(context, session, connectorId, options)
+    });
+}
+
+async function deleteWithToken(context: CliContext, session: Session, connectorId: string, options: ConnectRunOptions): Promise<void> {
     await requestChange(context, session, {
         connectorId,
         path: 'delete',
@@ -254,7 +276,7 @@ export async function connectDelete(context: CliContext, dir: string | undefined
         ...(options.confirm === undefined && options.json !== true
             ? { typeToConfirm: (await fetchConnector(context, session, connectorId)).connector.name }
             : {}),
-        summarize: () => ['Conector apagado, sem volta. A pasta local continua no disco: apague você, se quiser.'],
+        summarize: deleted,
         confirm: options.confirm,
         yes: false,
         json: options.json === true

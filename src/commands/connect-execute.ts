@@ -4,6 +4,9 @@ import type { Session } from '../config/session.js';
 import { CliError } from '../errors.js';
 import { EXIT_CODES } from '../exit-codes.types.js';
 import type { ApiResponse } from '../http/nexo-client.js';
+import { changeByPerson, reportLines } from '../connect/change-requests.js';
+import { REQUESTED_CHANGES } from '../connect/change-requests.types.js';
+import type { RequestedChange } from '../connect/change-requests.types.js';
 import { requestChange, requestLocalChange } from '../connect/changes.js';
 import { DEFAULT_WAIT, printRun, runIsClean, waitForRun } from '../connect/runs.js';
 import type { Run, WaitOptions } from '../connect/runs.js';
@@ -18,9 +21,15 @@ export interface ExecuteOptions extends Omit<ConnectRunOptions, 'confirm'> {
 
 type ExecutionKind = 'run-now' | 'initial-load';
 
-const EXECUTIONS: Readonly<Record<ExecutionKind, { readonly path: string; readonly what: string }>> = {
-    'run-now': { path: 'runs', what: 'roda agora, como o gatilho rodaria' },
-    'initial-load': { path: 'initial-load', what: 'faz a carga inicial, lendo a origem inteira' }
+interface Execution {
+    readonly path: string;
+    readonly what: string;
+    readonly change: RequestedChange;
+}
+
+const EXECUTIONS: Readonly<Record<ExecutionKind, Execution>> = {
+    'run-now': { path: 'runs', what: 'roda agora, como o gatilho rodaria', change: REQUESTED_CHANGES.runNow },
+    'initial-load': { path: 'initial-load', what: 'faz a carga inicial, lendo a origem inteira', change: REQUESTED_CHANGES.initialLoad }
 };
 
 function opened(body: unknown): Rehearsal {
@@ -29,6 +38,12 @@ function opened(body: unknown): Rehearsal {
         throw new Error('Execução aberta em formato inesperado.');
     }
     return { runId: fields.runId, link: fields.link ?? '' };
+}
+
+interface RunRequest {
+    readonly connectorId: string;
+    readonly wait: WaitOptions;
+    readonly noWait: boolean;
 }
 
 interface Outcome {
@@ -51,20 +66,25 @@ function executionPreview(kind: ExecutionKind, published: number | null): { titl
 async function openAndWait(
     context: CliContext,
     session: Session,
-    request: { connectorId: string; path: string; wait: WaitOptions; noWait: boolean },
+    path: string,
+    request: RunRequest,
     outcome: Outcome
 ): Promise<ApiResponse> {
     const response: ApiResponse = await clientOf(context, session).request({
         method: 'POST',
-        path: `/v1/connect/connectors/${request.connectorId}/${request.path}`
+        path: `/v1/connect/connectors/${request.connectorId}/${path}`
     });
-    const started: Rehearsal = opened(response.body);
+    await followRun(context, session, request, outcome, response.body);
+    return outcome.run === null ? response : { status: response.status, body: outcome.run };
+}
+
+/** Espera a execução que o sim abriu, a não ser com `--no-wait`. */
+async function followRun(context: CliContext, session: Session, request: RunRequest, outcome: Outcome, body: unknown): Promise<void> {
+    const started: Rehearsal = opened(body);
     outcome.link = started.link;
-    if (request.noWait) {
-        return response;
+    if (!request.noWait) {
+        outcome.run = await waitForRun(context, session, { connectorId: request.connectorId, runId: started.runId }, request.wait);
     }
-    outcome.run = await waitForRun(context, session, { connectorId: request.connectorId, runId: started.runId }, request.wait);
-    return { status: response.status, body: outcome.run };
 }
 
 function reportOutcome(context: CliContext, outcome: Outcome, quiet: boolean, body: unknown): void {
@@ -76,6 +96,28 @@ function reportOutcome(context: CliContext, outcome: Outcome, quiet: boolean, bo
     printLine(context, `Tela: ${outcome.link}`);
 }
 
+async function executeLocally(
+    context: CliContext,
+    session: Session,
+    kind: ExecutionKind,
+    request: RunRequest,
+    outcome: Outcome,
+    options: ExecuteOptions
+): Promise<void> {
+    const published: number | null = (await fetchConnector(context, session, request.connectorId)).connector.publishedSeq;
+    await requestLocalChange(context, {
+        preview: executionPreview(kind, published),
+        command: `nexo connect ${kind}`,
+        confirmed: options.confirm === true,
+        yes: options.yes === true,
+        json: options.json === true,
+        apply: () => openAndWait(context, session, EXECUTIONS[kind].path, request, outcome),
+        report: (body: unknown) => {
+            reportOutcome(context, outcome, options.quiet === true, body);
+        }
+    });
+}
+
 export async function connectExecute(
     context: CliContext,
     kind: ExecutionKind,
@@ -85,19 +127,21 @@ export async function connectExecute(
 ): Promise<void> {
     const connectorId: string = connectorIdOf(options, dir);
     const session: Session = sessionOf(context, options);
-    const published: number | null = (await fetchConnector(context, session, connectorId)).connector.publishedSeq;
     const outcome: Outcome = { run: null, link: '' };
-    await requestLocalChange(context, {
-        preview: executionPreview(kind, published),
-        command: `nexo connect ${kind}`,
-        confirmed: options.confirm === true,
-        yes: options.yes === true,
-        json: options.json === true,
-        apply: () =>
-            openAndWait(context, session, { connectorId, path: EXECUTIONS[kind].path, wait, noWait: options.wait === false }, outcome),
-        report: (body: unknown) => {
-            reportOutcome(context, outcome, options.quiet === true, body);
-        }
+    const request: RunRequest = {
+        connectorId,
+        wait,
+        noWait: options.wait === false
+    };
+    await changeByPerson(context, session, {
+        ask: { change: EXECUTIONS[kind].change, connectorId },
+        options,
+        report: async (result: unknown): Promise<void> => {
+            await followRun(context, session, request, outcome, result);
+            reportOutcome(context, outcome, options.quiet === true, result);
+        },
+        afterwards: 'Depois do sim, acompanhe com `nexo connect runs` e `nexo connect run <execução>`.',
+        legacy: () => executeLocally(context, session, kind, request, outcome, options)
     });
     if (outcome.run !== null && !runIsClean(outcome.run)) {
         throw new CliError(
@@ -114,13 +158,21 @@ function undoSummary(body: unknown): readonly string[] {
 }
 
 export async function connectUndo(context: CliContext, runId: string, dir: string | undefined, options: ExecuteOptions): Promise<void> {
-    await requestChange(context, sessionOf(context, options), {
-        connectorId: connectorIdOf(options, dir),
-        path: `runs/${encodeURIComponent(runId)}/undo`,
-        command: `nexo connect undo ${runId}`,
-        summarize: undoSummary,
-        confirm: typeof options.confirm === 'string' ? options.confirm : undefined,
-        yes: options.yes === true,
-        json: options.json === true
+    const connectorId: string = connectorIdOf(options, dir);
+    const session: Session = sessionOf(context, options);
+    await changeByPerson(context, session, {
+        ask: { change: REQUESTED_CHANGES.undo, connectorId, runId },
+        options,
+        report: reportLines(context, undoSummary),
+        legacy: () =>
+            requestChange(context, session, {
+                connectorId,
+                path: `runs/${encodeURIComponent(runId)}/undo`,
+                command: `nexo connect undo ${runId}`,
+                summarize: undoSummary,
+                confirm: typeof options.confirm === 'string' ? options.confirm : undefined,
+                yes: options.yes === true,
+                json: options.json === true
+            })
     });
 }

@@ -36,14 +36,13 @@ import type { AccessOptions } from './commands/connect-access.js';
 import { addAccessCommands } from './program-connect-access.js';
 import { CHANGES } from './connect/changes.types.js';
 import type { ChangeKind } from './connect/changes.types.js';
+import { legacyApproval } from './connect/legacy-approval.js';
 import type { CliContext } from './context.js';
 
-const YES_HELP: string = 'aplica logo depois de mostrar a prévia';
-
 const CHANGE_DESCRIPTIONS: Readonly<Record<ChangeKind, string>> = {
-    publish: 'Publica a versão em edição (prévia, e o sim de uma pessoa)',
-    enable: 'Liga o conector: os gatilhos passam a rodar a versão publicada (prévia e sim)',
-    pause: 'Pausa o conector (prévia e sim)'
+    publish: 'Publica a versão em edição (mostra o que muda; uma pessoa confirma)',
+    enable: 'Liga o conector: os gatilhos passam a rodar a versão publicada (uma pessoa confirma)',
+    pause: 'Pausa o conector (uma pessoa confirma)'
 };
 
 function addFileCommands(connect: Command, context: CliContext): void {
@@ -145,11 +144,11 @@ function addVersionCommands(connect: Command, context: CliContext): void {
         });
     connect
         .command('restore')
-        .description('Volta a uma versão: o Nexo guarda como versão nova em edição e a pasta é reescrita (mostra e pede o sim)')
+        .description('Volta a uma versão: o Nexo guarda como versão nova em edição e a pasta é reescrita (uma pessoa confirma)')
         .argument('<versão>', 'número da versão (veja `nexo connect versions`)')
         .argument('[pasta]', 'pasta do conector', '.')
-        .option('--confirm', 'aplica, depois do sim da pessoa')
-        .option('-y, --yes', YES_HELP)
+        .addOption(legacyApproval('--confirm'))
+        .addOption(legacyApproval('-y, --yes'))
         .option('--force', 'descarta mudanças da pasta que não foram para o Nexo')
         .action(async (seq: string, dir: string, _options: VersionOptions, command: Command) => {
             await connectRestore(context, seq, dir, command.optsWithGlobals());
@@ -162,12 +161,12 @@ function addExecuteCommands(connect: Command, context: CliContext): void {
             .command(kind)
             .description(
                 kind === 'run-now'
-                    ? 'Roda a versão publicada agora, ao vivo: grava no Nexo e o desfazer leva de volta (mostra e pede o sim)'
-                    : 'Faz a carga inicial, ao vivo: lê a origem inteira e grava no Nexo (mostra e pede o sim)'
+                    ? 'Roda a versão publicada agora, ao vivo: grava no Nexo e o desfazer leva de volta (uma pessoa confirma)'
+                    : 'Faz a carga inicial, ao vivo: lê a origem inteira e grava no Nexo (uma pessoa confirma)'
             )
             .argument('[pasta]', 'pasta do conector', '.')
-            .option('--confirm', 'aplica, depois do sim da pessoa')
-            .option('-y, --yes', YES_HELP)
+            .addOption(legacyApproval('--confirm'))
+            .addOption(legacyApproval('-y, --yes'))
             .option('--no-wait', 'só abre a execução, sem esperar')
             .option('-q, --quiet', 'só o resumo, sem logs, resultado nem quarentena')
             .action(async (dir: string, _options: ExecuteOptions, command: Command) => {
@@ -176,11 +175,11 @@ function addExecuteCommands(connect: Command, context: CliContext): void {
     }
     connect
         .command('undo')
-        .description('Desfaz uma execução: mostra a prévia do Nexo e aplica depois do sim')
+        .description('Desfaz uma execução (mostra o que volta; uma pessoa confirma)')
         .argument('<execução>', 'id da execução (veja `nexo connect runs`)')
         .argument('[pasta]', 'pasta do conector', '.')
-        .option('--confirm <token>', 'aplica com o token da prévia, depois do sim da pessoa')
-        .option('-y, --yes', YES_HELP)
+        .addOption(legacyApproval('--confirm <token>'))
+        .addOption(legacyApproval('-y, --yes'))
         .action(async (runId: string, dir: string, _options: ExecuteOptions, command: Command) => {
             await connectUndo(context, runId, dir, command.optsWithGlobals());
         });
@@ -192,8 +191,8 @@ function addChangeCommands(connect: Command, context: CliContext): void {
             .command(kind)
             .description(CHANGE_DESCRIPTIONS[kind])
             .argument('[pasta]', 'pasta do conector', '.')
-            .option('--confirm <token>', 'aplica com o token da prévia, depois do sim da pessoa')
-            .option('-y, --yes', 'aplica logo depois de mostrar a prévia')
+            .addOption(legacyApproval('--confirm <token>'))
+            .addOption(legacyApproval('-y, --yes'))
             .action(async (dir: string, _options: ConnectRunOptions, command: Command) => {
                 await connectChange(context, kind, dir, command.optsWithGlobals());
             });
@@ -254,36 +253,33 @@ function collect(value: string, previous: readonly string[]): readonly string[] 
     return [...previous, value];
 }
 
-const TOKEN_OPTION: string = '--confirm <token>';
-const TOKEN_HELP: string = 'aplica com o token da prévia, depois do sim da pessoa';
-
 function addQuarantineCommands(connect: Command, context: CliContext): void {
     const quarantine: Command = connect
         .command('quarantine')
-        .description('Os registros que o Nexo recusou: lista os abertos; corrigir, descartar e reprocessar pedem o sim')
+        .description('Os registros que o Nexo recusou: lista os abertos; corrigir, descartar e reprocessar esperam uma pessoa confirmar')
         .argument('[pasta]', 'pasta do conector', '.')
         .action(async (dir: string, _options: RetainedOptions, command: Command) => {
             await quarantineList(context, dir, command.optsWithGlobals());
         });
     quarantine
         .command('fix')
-        .description('Corrige os valores de um registro (mostra campo, valor de hoje e valor novo; pede o sim)')
+        .description('Corrige os valores de um registro (mostra o que muda; uma pessoa confirma)')
         .argument('<registro>', 'id do registro (veja `nexo connect quarantine`)')
         .argument('[pasta]', 'pasta do conector', '.')
         .option('--set <campo=valor>', 'campo nativo, ou properties.<chave> para uma propriedade; repita para vários', collect, [])
         .option('--file <json>', 'o corpo do PATCH: { "values": {...}, "properties": {...} }')
-        .option('--confirm', 'aplica, depois do sim da pessoa')
-        .option('-y, --yes', YES_HELP)
+        .addOption(legacyApproval('--confirm'))
+        .addOption(legacyApproval('-y, --yes'))
         .action(async (item: string, dir: string, _options: RetainedOptions, command: Command) => {
             await quarantineFix(context, item, dir, command.optsWithGlobals());
         });
     quarantine
         .command('discard')
-        .description('Descarta um registro: ele sai da quarentena sem ir para o Nexo (mostra o registro; pede o sim)')
+        .description('Descarta um registro: ele sai da quarentena sem ir para o Nexo (uma pessoa confirma)')
         .argument('<registro>', 'id do registro (veja `nexo connect quarantine`)')
         .argument('[pasta]', 'pasta do conector', '.')
-        .option('--confirm', 'aplica, depois do sim da pessoa')
-        .option('-y, --yes', YES_HELP)
+        .addOption(legacyApproval('--confirm'))
+        .addOption(legacyApproval('-y, --yes'))
         .action(async (item: string, dir: string, _options: RetainedOptions, command: Command) => {
             await quarantineDiscard(context, item, dir, command.optsWithGlobals());
         });
@@ -293,10 +289,10 @@ function addQuarantineCommands(connect: Command, context: CliContext): void {
 function addReprocessCommand(quarantine: Command, context: CliContext): void {
     quarantine
         .command('reprocess')
-        .description('Reprocessa os registros abertos (prévia do Nexo e o sim)')
+        .description('Reprocessa os registros abertos (uma pessoa confirma)')
         .argument('[pasta]', 'pasta do conector', '.')
-        .option(TOKEN_OPTION, TOKEN_HELP)
-        .option('-y, --yes', YES_HELP)
+        .addOption(legacyApproval('--confirm <token>'))
+        .addOption(legacyApproval('-y, --yes'))
         .action(async (dir: string, _options: RetainedOptions, command: Command) => {
             await quarantineReprocess(context, dir, command.optsWithGlobals());
         });
@@ -312,11 +308,11 @@ function addWriteCommands(connect: Command, context: CliContext): void {
         });
     writes
         .command('confirm')
-        .description('Confirma a escrita retida, que sai para o outro sistema e não se desfaz (prévia e sim)')
+        .description('Confirma a escrita retida, que sai para o outro sistema e não se desfaz (uma pessoa confirma)')
         .argument('<escrita>', 'id da escrita retida (veja `nexo connect writes`)')
         .argument('[pasta]', 'pasta do conector', '.')
-        .option(TOKEN_OPTION, TOKEN_HELP)
-        .option('-y, --yes', YES_HELP)
+        .addOption(legacyApproval('--confirm <token>'))
+        .addOption(legacyApproval('-y, --yes'))
         .action(async (id: string, dir: string, _options: RetainedOptions, command: Command) => {
             await writesConfirm(context, id, dir, command.optsWithGlobals());
         });
@@ -330,13 +326,13 @@ function addWriteHostCommands(connect: Command, context: CliContext): void {
             .command(action)
             .description(
                 action === 'confirm'
-                    ? 'Confirma a escrita num host do manifesto (prévia e sim)'
-                    : 'Revoga a escrita num host confirmado (prévia e sim)'
+                    ? 'Confirma a escrita num host do manifesto (uma pessoa confirma)'
+                    : 'Revoga a escrita num host confirmado (uma pessoa confirma)'
             )
             .argument('<host>', 'host do outro sistema, como no manifesto')
             .argument('[pasta]', 'pasta do conector', '.')
-            .option(TOKEN_OPTION, TOKEN_HELP)
-            .option('-y, --yes', YES_HELP)
+            .addOption(legacyApproval('--confirm <token>'))
+            .addOption(legacyApproval('-y, --yes'))
             .action(async (host: string, dir: string, _options: RetainedOptions, command: Command) => {
                 await writeHost(context, action, host, dir, command.optsWithGlobals());
             });
@@ -355,11 +351,9 @@ function addLifecycleCommands(connect: Command, context: CliContext): void {
         });
     connect
         .command('delete')
-        .description(
-            'Apaga o conector, sem volta (só pausado ou em rascunho): mostra a prévia e pede que você digite o nome; a pasta local fica no disco'
-        )
+        .description('Apaga o conector, sem volta (só pausado ou em rascunho; uma pessoa confirma); a pasta local fica no disco')
         .argument('[pasta]', 'pasta do conector', '.')
-        .option(TOKEN_OPTION, 'apaga com o token da prévia, depois do sim da pessoa (num script; -y não basta)')
+        .addOption(legacyApproval('--confirm <token>'))
         .action(async (dir: string, _options: ConnectRunOptions, command: Command) => {
             await connectDelete(context, dir, command.optsWithGlobals());
         });
@@ -394,10 +388,10 @@ function addAgentPairRevoke(agents: Command, context: CliContext): void {
         });
     agents
         .command('revoke')
-        .description('Revoga o agente: o túnel é cortado sem volta (mostra a máquina e os conectores dele e pede o sim)')
+        .description('Revoga o agente: o túnel é cortado sem volta (mostra a máquina e os conectores dele; uma pessoa confirma)')
         .argument('<agente>', 'id do agente (veja `nexo connect agents`)')
-        .option('--confirm', 'aplica, depois do sim da pessoa')
-        .option('-y, --yes', YES_HELP)
+        .addOption(legacyApproval('--confirm'))
+        .addOption(legacyApproval('-y, --yes'))
         .action(async (id: string, _options: AgentOptions, command: Command) => {
             await agentRevoke(context, id, command.optsWithGlobals());
         });
