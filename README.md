@@ -73,7 +73,7 @@ nexo tool skill_load --server admin          # --server quando o nome existe em 
 - **Escrita.** Igual ao MCP. Uma ferramenta que devolve prévia mostra a prévia, pede o sim e chama de novo com o `confirmationToken` (que vale uma vez). Uma escrita que grava direto mostra a entrada e pede o sim antes. Para script, depois do sim da pessoa, use `--yes`. `nexo tool` com um nome fora do catálogo carregado (o catálogo não veio, ou a ferramenta não está no seu alcance) trata a chamada como escrita: avisa e pede o sim. O desfazer é a própria ferramenta (por exemplo `nexo access undo <changeSetId>`).
 - **Saída.** Em texto, o resultado do MCP (JSON identado, links como `título: uri`); com `--json`, o resultado inteiro (`content`, `structuredContent`, `isError`). Uma recusa sai com o motivo da API e o código de saída do status (403 → 4).
 - **Cache.** O manifesto fica em `~/.config/nexo/tools/`, um por perfil e endereço da API. Cada execução pergunta com `If-None-Match`; nada mudou, a API responde 304 e a CLI usa o do disco. Sem rede, usa o do disco. Uma ferramenta de forma inesperada no manifesto é ignorada, e o comando escrito à mão nunca depende do catálogo para rodar.
-- **Comandos à mão.** Ficam os locais: `login`, `logout`, `whoami`, `use`, `companies`, `features`, `api`, `docs`, `mcp setup`, `skills install` e os de arquivos (`init`, `pull`, `push`, `status`, `import`, PDF e DOCX). Os que repetem uma ferramenta (`brain`, `skills`, `documents`, `erp`, `context`, `crm`, `billing`, `agents`, `dashboards`, `automations` e o resto) ainda rodam, com um aviso que diz o comando gerado que faz o mesmo, e saem depois. Nenhum nome mudou.
+- **Comandos à mão.** Ficam os locais: `login`, `logout`, `whoami`, `use`, `companies`, `features`, `api`, `docs`, `mcp setup`, `skills install` e os de arquivos (`init`, `pull`, `push`, `status`, `import` e os modelos de documento). Os que repetem uma ferramenta (`brain`, `skills`, `documents`, `erp`, `context`, `crm`, `billing`, `agents`, `dashboards`, `automations` e o resto) ainda rodam, com um aviso que diz o comando gerado que faz o mesmo, e saem depois. Nenhum nome mudou.
 
 ## A documentação e a sua IA
 
@@ -276,24 +276,15 @@ O painel vive em `dashboard.json`: o painel, as abas, as seções e os relatóri
 ```sh
 nexo documents templates --agent proposal
 nexo documents templates add modelo.pptx --agent proposal
-nexo documents questionnaire --agent proposal --deal <negócio> --template <modelo> -o respostas.json
-nexo documents create --answers respostas.json
-nexo documents revise <documento> --request "deixa mais direto"
-nexo documents accept <documento>
-nexo documents pdf <documento> -o proposta.pdf
-nexo documents negotiate <documento> --person "Renata Lima <renata@cliente.com.br>" --approver renata@cliente.com.br
+nexo documents templates download <modelo> --agent proposal -o modelo.pptx
 ```
 
-A jornada da proposta e do contrato, a mesma do app: o modelo, o questionário, o documento escrito, as versões e as saídas. `--agent` é `proposal` ou `contract`. Também atende por `nexo documentos`.
+Os modelos que a proposta e o contrato seguem, os mesmos do app. `--agent` é `proposal` ou `contract`. Também atende por `nexo documentos`.
 
-- **Modelos.** `templates` lista os que você pode usar; `templates add <arquivo>` envia outro (proposta: PDF, PPTX, DOCX ou HTML; contrato: DOCX, PDF ou HTML) e espera o Nexo ler; `templates download <modelo>` baixa o arquivo de origem. Sem modelo nenhum, é preciso enviar um.
-- **Questionário.** `questionnaire` imprime os blocos e os campos, cada um com o valor que o Nexo já sabe, a fonte e o que falta. Ler as calls e o WhatsApp do negócio usa a IA e conta no limite da empresa: `--no-reading` traz só o cadastro. Com `-o respostas.json`, grava o arquivo de respostas: edite o `text` de cada resposta (o `path` é o endereço do campo; o resto é só para ler). Num contrato, ponha ou tire um item de um grupo em `groups`, como `{ "group": "testemunhas", "action": "add" }` ou `{ "group": "testemunhas", "action": "remove", "item": 2 }` (a posição conta a partir de 1; sem `item`, sai o último), e responda os campos dele pelo `path` (`testemunhas.2.nome`).
-- **Escrita.** `create` manda as respostas, pede a escrita ao Nexo e espera a versão ficar pronta, mostrando a situação; `--no-wait` devolve os ids na hora e `nexo documents get <documento>` acompanha. O negócio e o modelo vêm do arquivo de respostas, ou de `--deal` e `--template`. Só segue para o Nexo a resposta que difere do que ele já preenche sozinho. Resposta obrigatória faltando, ou que não cabe no tipo do campo, sai com a lista e código de saída 1, e nada é escrito. Com `--document arquivo.html`, você manda o documento já escrito: o Nexo limpa o HTML e confere valores, datas e prazos contra as respostas, sem rodar a IA; reprovado, a CLI mostra o que não bateu e nada é guardado. No contrato, `--adaptations arquivo.json` leva a lista do que foi tirado ou adaptado em relação ao modelo (`kind`: `removed`, `adapted` ou `requested`; `clause`; `note`). Sem limite de IA no ciclo da empresa, a escrita pelo Nexo responde 429 e nada é escrito; mandar o documento já escrito com `--document` não usa a IA.
-- **Versões.** `revise` pede uma versão nova com o pedido como você diria, e a anterior fica no histórico. Para mudar uma resposta, gere o arquivo com `questionnaire --revising <documento> -o respostas.json` e mande com `revise <documento> --answers respostas.json`; `revise <documento> --document arquivo.html` manda a versão nova já escrita. Um documento só escreve uma versão por vez: com outra ainda saindo, a API responde 409. Uma versão que não passa na conferência não sai: a CLI mostra o que não bateu e sai com código 1.
-- **Saídas.** `accept` aceita a versão da proposta, que deixa de ser rascunho (o contrato não tem este passo). `pdf` e `docx` baixam o arquivo da versão; o DOCX é só do contrato. `--version-number <n>` escolhe outra versão que não a atual.
-- **Negociação.** `negotiate` mostra quem vai receber o e-mail com o link e pede o sim; fora de um terminal, só envia com `--yes`. `--person` se repete, até 10 pessoas, e `--approver` diz quem dá o de acordo que encerra a negociação.
+- **Modelos.** `templates` lista os que você pode usar; `templates add <arquivo>` envia outro (proposta: PDF, PPTX, DOCX ou HTML; contrato: DOCX, PDF ou HTML) e espera o Nexo ler; `templates download <modelo>` baixa o arquivo de origem.
+- **Escrever a proposta ou o contrato.** Quem escreve é a sua IA, com os dados do negócio, e o resultado é um artefato: siga o guia (`nexo api /v1/skills/proposta-comercial` ou `nexo api /v1/skills/contrato-comercial`), publique com `nexo deal-artifact-publish` e leia com `nexo deal-artifacts`.
 
-O token precisa de `context:read` para ler e para baixar o PDF e o DOCX, `conversations:read` para o questionário e `deals:write` para enviar modelo, escrever, aceitar e negociar. Vale a visibilidade do app: o vendedor vê os negócios dele e os documentos que criou.
+O token precisa de `context:read` para ler e `deals:write` para enviar um modelo.
 
 ## A análise do negócio e os artefatos
 

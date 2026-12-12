@@ -1,5 +1,5 @@
 import { printJson, printLine, printNotice, sessionOf } from '../context.js';
-import type { CliContext } from '../context.js';
+import type { CliContext, GlobalOptions } from '../context.js';
 import type { Session } from '../config/session.js';
 import { CliError } from '../errors.js';
 import { EXIT_CODES } from '../exit-codes.types.js';
@@ -8,7 +8,13 @@ import type { DocumentAgent, FileLink, TemplateChoice, TemplateChoices, Template
 import { templateRow } from '../documents/summary.js';
 import { download, localFile, targetOf, upload } from '../documents/transfer.js';
 import type { LocalFile } from '../documents/transfer.js';
-import type { DocumentOptions } from './documents.js';
+
+export interface TemplateOptions extends GlobalOptions {
+    readonly agent?: string;
+    readonly wait?: boolean;
+    readonly timeout?: string;
+    readonly output?: string;
+}
 
 const READING_LABELS: Readonly<Record<TemplateUpload['state'], string>> = {
     reading: 'o Nexo está lendo o modelo',
@@ -16,7 +22,7 @@ const READING_LABELS: Readonly<Record<TemplateUpload['state'], string>> = {
     failed: 'a leitura não saiu'
 };
 
-export async function templatesList(context: CliContext, options: DocumentOptions): Promise<void> {
+export async function templatesList(context: CliContext, options: TemplateOptions): Promise<void> {
     const agent: DocumentAgent = agentOf(options.agent);
     const choices: TemplateChoices = (await call(context, sessionOf(context, options), 'GET', `/${agent}/templates`)) as TemplateChoices;
     if (options.json === true) {
@@ -38,7 +44,7 @@ async function readTemplate(
     session: Session,
     agent: DocumentAgent,
     template: TemplateUpload,
-    options: DocumentOptions
+    options: TemplateOptions
 ): Promise<TemplateUpload> {
     if (options.wait === false || template.state !== 'reading') {
         return template;
@@ -52,12 +58,12 @@ async function readTemplate(
         late: new CliError(
             'O Nexo ainda está lendo o modelo.',
             EXIT_CODES.failure,
-            `Ele aparece em \`nexo documents templates --agent ${agent}\`; o questionário abre quando a leitura terminar.`
+            `Ele aparece em \`nexo documents templates --agent ${agent}\` quando a leitura terminar.`
         )
     });
 }
 
-export async function templatesAdd(context: CliContext, path: string, options: DocumentOptions): Promise<void> {
+export async function templatesAdd(context: CliContext, path: string, options: TemplateOptions): Promise<void> {
     const agent: DocumentAgent = agentOf(options.agent);
     const file: LocalFile = localFile(path);
     const session: Session = sessionOf(context, options);
@@ -86,7 +92,7 @@ export async function templatesAdd(context: CliContext, path: string, options: D
     );
 }
 
-export async function templatesDownload(context: CliContext, templateId: string, options: DocumentOptions): Promise<void> {
+export async function templatesDownload(context: CliContext, templateId: string, options: TemplateOptions): Promise<void> {
     const agent: DocumentAgent = agentOf(options.agent);
     const link: FileLink = (await call(
         context,
