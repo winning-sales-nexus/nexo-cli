@@ -37,7 +37,7 @@
     "reference": "tsx scripts/reference.ts"
   },
   "dependencies": {
-    "commander": "^14.0.0"
+    "commander": "^15.1.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.27.0",
