@@ -23,7 +23,7 @@ const HAND_COMMANDS = {
         'src/program-context.ts': 7,
         'src/program-crm.ts': 4,
         'src/program-dashboards.ts': 8,
-        'src/program-documents.ts': 12,
+        'src/program-documents.ts': 4,
         'src/program-erp.ts': 5,
         'src/program-skills.ts': 7,
         'src/program-templates.ts': 8

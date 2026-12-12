@@ -7,19 +7,7 @@ import { COMMAND_TOOLS } from './tool-manifest.js';
 import type { ToolDeclaration } from './tool-manifest.js';
 
 /** Comandos à mão que trabalham com arquivos da máquina: ficam, mesmo usando uma ferramenta por baixo. */
-const LOCAL_WORKFLOWS: ReadonlySet<string> = new Set([
-    'pull',
-    'push',
-    'status',
-    'init',
-    'import',
-    'add',
-    'download',
-    'pdf',
-    'docx',
-    'open',
-    'install'
-]);
+const LOCAL_WORKFLOWS: ReadonlySet<string> = new Set(['pull', 'push', 'status', 'init', 'import', 'add', 'download', 'open', 'install']);
 
 function pathOf(command: Command): string {
     const names: string[] = [];
