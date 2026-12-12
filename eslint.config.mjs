@@ -3,6 +3,33 @@ import tseslint from 'typescript-eslint';
 import prettier from 'eslint-config-prettier';
 import local from './eslint-rules/index.mjs';
 
+/**
+ * Comandos escritos à mão por arquivo (nexu-api#7030, CU4). `local`: os que não chamam ferramenta do catálogo (login,
+ * perfis, docs, MCP) e o gerador. `legacy`: os que repetem uma ferramenta e saem; a conta só desce.
+ */
+const HAND_COMMANDS = {
+    local: {
+        'src/program.ts': 20,
+        'src/program-catalog.ts': 6
+    },
+    legacy: {
+        'src/program-agents.ts': 10,
+        'src/program-apps.ts': 9,
+        'src/program-artifacts.ts': 5,
+        'src/program-automations.ts': 15,
+        'src/program-brain.ts': 10,
+        'src/program-connect-access.ts': 16,
+        'src/program-connect.ts': 36,
+        'src/program-context.ts': 7,
+        'src/program-crm.ts': 4,
+        'src/program-dashboards.ts': 8,
+        'src/program-documents.ts': 12,
+        'src/program-erp.ts': 5,
+        'src/program-skills.ts': 7,
+        'src/program-templates.ts': 8
+    }
+};
+
 export default tseslint.config(
     {
         ignores: [
@@ -33,6 +60,7 @@ export default tseslint.config(
             'local/no-search-in-loop': 'error',
             'local/no-nested-loops': 'error',
             'local/max-logic-lines': ['error', { max: 30 }],
+            'local/no-hand-command': ['error', HAND_COMMANDS],
             'no-lonely-if': 'error',
             complexity: ['error', 10],
             'max-depth': ['error', 2],

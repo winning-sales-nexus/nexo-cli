@@ -1,0 +1,97 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`comandos gerados do manifesto > batem com o manifesto de fixture: cada ferramenta vira um comando, ou fica em \`nexo tool\` porque a mão ocupa o nome 1`] = `
+"nexo/nexo_context -> nexo-context
+nexo/skill_load -> skill-load
+nexo/deal_brief -> deals brief
+nexo/meeting_prep -> meeting prep
+nexo/field_review -> field-review
+nexo/pipeline -> pipeline
+nexo/my_day -> my-day
+nexo/app_guide -> app-guide
+nexo/how_it_works -> how-it-works
+nexo/deals_find -> deals find
+nexo/people_find -> people find
+nexo/contact_get -> contact get
+nexo/account_get -> account-get
+nexo/conversations_find -> conversations find
+nexo/conversation_read -> conversations read
+nexo/catalog_products -> catalog products
+nexo/scorecard -> scorecard
+nexo/reports -> reports
+nexo/meeting_summary -> meeting summary
+nexo/files -> files show
+nexo/deal_next_step_set -> deals next-step-set
+nexo/deal_field_set -> deals field-set
+nexo/deal_fact_correct -> deals fact-correct
+nexo/context_note_create -> context-note-create
+nexo/contact_change -> contact change
+nexo/person_contact_create -> people contact-create
+nexo/person_deal_create -> people deal-create
+nexo/contact_report_generate -> contact report-generate
+nexo/meeting_change -> meeting change
+nexo/meeting_summary_change -> meeting summary-change
+nexo/meeting_scorecard_change -> meeting scorecard-change
+nexo/meeting_upload -> meeting upload
+nexo/file_create -> files create
+nexo/document_context -> documents context
+nexo/documents -> documents show
+nexo/document_write -> documents write
+nexo/document_outputs -> documents outputs
+nexo/agent_document_version_html -> agent-document-version-html
+nexo/team -> team
+nexo/automations -> (nexo tool)
+nexo/analyses -> analyses show
+nexo/brain_read -> brain read
+nexo/dashboards -> dashboards show
+nexo/meeting_types -> meeting types
+nexo/analysis_change -> analyses change
+nexo/brain_claim_change -> brain claim-change
+nexo/dashboard_apply -> dashboards apply
+nexo/dashboard_change -> dashboards change
+nexo/prospect_cadence -> prospect-cadence
+admin/billing -> (nexo tool)
+admin/configuration_change -> configuration change
+admin/dashboards_alert_firings -> dashboards alert-firings
+admin/dashboards_alerts -> dashboards alerts
+admin/integration_health -> integration-health
+admin/settings -> settings show
+admin/settings_preview -> settings preview
+admin/skill_load -> (nexo tool)
+admin/brain_skills -> brain skills
+admin/catalog_change -> catalog change
+admin/configuration_apply -> configuration apply
+admin/crm_pipeline_change -> crm pipeline-change
+admin/crm_property_change -> crm property-change
+admin/dashboards_alert_change -> dashboards alert-change
+admin/dashboards_alert_create -> dashboards alert-create
+admin/dashboards_alert_remove -> dashboards alert-remove
+admin/knowledge_change -> knowledge-change
+admin/meeting_types_change -> meeting types-change
+admin/settings_apply -> settings apply
+admin/access_apply -> access apply
+admin/access_change_get -> access change-get
+admin/access_changes_list -> access changes-list
+admin/access_explain_record -> access explain-record
+admin/access_member_add -> access member-add
+admin/access_member_deactivate -> access member-deactivate
+admin/access_member_person_set -> access member-person-set
+admin/access_member_reactivate -> access member-reactivate
+admin/access_member_seat_set -> access member-seat-set
+admin/access_members -> access members
+admin/access_owner_kind_set -> access owner-kind-set
+admin/access_owners -> access owners
+admin/access_preview -> access preview
+admin/access_profile_archive -> access profile-archive
+admin/access_profile_create -> access profile-create
+admin/access_profile_get -> access profile-get
+admin/access_profile_suggest -> access profile-suggest
+admin/access_profiles -> access profiles
+admin/access_undo -> access undo
+admin/dashboards_public_link_create -> dashboards public-link-create
+admin/dashboards_public_link_revoke -> dashboards public-link-revoke
+admin/dashboards_public_link_update -> dashboards public-link-update
+admin/dashboards_public_links -> dashboards public-links
+connect/skill_load -> (nexo tool)
+"
+`;

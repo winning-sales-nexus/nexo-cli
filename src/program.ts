@@ -17,6 +17,9 @@ import { addCrmCommands } from './program-crm.js';
 import { addErpCommands } from './program-erp.js';
 import { addAgentCommands } from './program-agents.js';
 import { addContextCommands } from './program-context.js';
+import { addCatalogCommands } from './program-catalog.js';
+import type { CatalogState } from './tools/catalog-state.js';
+import { noticeRepeatedTool } from './tools/legacy-notice.js';
 
 import { addDashboardCommands } from './program-dashboards.js';
 import { addSkillsCommands } from './program-skills.js';
@@ -221,7 +224,31 @@ function addCompanyBrainCommands(program: Command, context: CliContext): void {
     addWhatsAppCommands(program, context);
 }
 
-export function buildProgram(context: CliContext): Command {
+function addHandCommands(program: Command, context: CliContext): void {
+    addAuthCommands(program, context);
+    addPlatformCommands(program, context);
+    addApiCommand(program, context);
+    addDocsCommands(program, context);
+    addSkillsCommands(program, context);
+    addMcpCommand(program, context);
+    addConnectAndAppCommands(program, context);
+    addAutomationCommands(program, context);
+    addDashboardCommands(program, context);
+    addBillingCommands(program, context);
+    addDocumentCommands(program, context);
+    addDealCommands(program, context);
+    addArtifactCommands(program, context);
+    addTemplateCommands(program, context);
+    addCompanyBrainCommands(program, context);
+    addErpCommands(program, context);
+    addAgentCommands(program, context);
+}
+
+/**
+ * O programa: os comandos escritos à mão e, com um catálogo, `nexo tool`, `nexo tools` e um comando por ferramenta
+ * do `/v1/tools`. Sem catálogo (`null`), só os escritos à mão, como a referência e os testes deles leem.
+ */
+export function buildProgram(context: CliContext, catalog: CatalogState | null = null): Command {
     const program: Command = new Command('nexo')
         .description('CLI do Nexo: a API, o Connect, os dashboards, os fluxos, os documentos e as análises no terminal')
         .version(CLI_VERSION, '-v, --version', 'mostra a versão')
@@ -234,23 +261,12 @@ export function buildProgram(context: CliContext): Command {
             writeOut: (text: string) => context.stdout.write(text),
             writeErr: (text: string) => context.stderr.write(text)
         });
-    addAuthCommands(program, context);
-    addPlatformCommands(program, context);
-    addApiCommand(program, context);
-    addDocsCommands(program, context);
-    addSkillsCommands(program, context);
-    addMcpCommand(program, context);
-    addConnectAndAppCommands(program, context);
-    addAutomationCommands(program, context);
-
-    addDashboardCommands(program, context);
-    addBillingCommands(program, context);
-    addDocumentCommands(program, context);
-    addDealCommands(program, context);
-    addArtifactCommands(program, context);
-    addTemplateCommands(program, context);
-    addCompanyBrainCommands(program, context);
-    addErpCommands(program, context);
-    addAgentCommands(program, context);
+    addHandCommands(program, context);
+    if (catalog !== null) {
+        addCatalogCommands(context, program, catalog);
+        program.hook('preAction', (_root: Command, action: Command) => {
+            noticeRepeatedTool(context, catalog, action);
+        });
+    }
     return program;
 }

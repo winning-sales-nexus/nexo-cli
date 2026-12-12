@@ -616,7 +616,10 @@ describe('nexo brain legacy removal', () => {
         for (const args of removed) {
             const h: Harness = harness({});
             expect(await run(h.context, args), args.join(' ')).not.toBe(0);
-            expect(h.calls, args.join(' ')).toEqual([]);
+            expect(
+                h.calls.filter((call: Call) => call.path !== '/v1/tools'),
+                `${args.join(' ')}: um nome que a mão não tem só consulta o catálogo`
+            ).toEqual([]);
         }
 
         const help: Harness = harness({});

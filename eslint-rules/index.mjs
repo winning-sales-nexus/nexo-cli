@@ -237,12 +237,65 @@ function nodeName(node) {
     return '<anonymous>';
 }
 
+const noHandCommand = {
+    meta: {
+        type: 'problem',
+        docs: {
+            description:
+                'Comando escrito à mão (`.command(` ou `.addCommand(new Command(`) só nos arquivos da lista de base. Um ato do Nexo é uma ferramenta do catálogo e vira comando sozinho, gerado do /v1/tools; à mão ficam os comandos locais (login, perfis, docs, MCP, arquivos da máquina) e os antigos que ainda vão sair.'
+        },
+        schema: [
+            {
+                type: 'object',
+                properties: {
+                    local: { type: 'object', additionalProperties: { type: 'integer' } },
+                    legacy: { type: 'object', additionalProperties: { type: 'integer' } }
+                },
+                additionalProperties: false
+            }
+        ],
+        messages: {
+            extra: 'Comando à mão a mais ({{count}} > {{allowed}} neste arquivo). Um ato do Nexo vira ferramenta do catálogo no nexu-api e o comando sai gerado do /v1/tools, sem PR aqui. Se o comando é local (não chama ferramenta), aumente a conta do arquivo em `local` no eslint.config.mjs.',
+            shrink: 'A base de comandos à mão deste arquivo baixou para {{count}}: troque {{allowed}} por {{count}} em `legacy` no eslint.config.mjs (a base só desce).'
+        }
+    },
+    create(context) {
+        const options = context.options[0] ?? {};
+        const file = context.filename.slice(context.cwd.length + 1).replaceAll('\\', '/');
+        const legacy = options.legacy?.[file];
+        const allowed = options.local?.[file] ?? legacy ?? 0;
+        let count = 0;
+        const counted = (node) => {
+            count += 1;
+            if (count > allowed) {
+                context.report({ node, messageId: 'extra', data: { count: String(count), allowed: String(allowed) } });
+            }
+        };
+        return {
+            'CallExpression[callee.type="MemberExpression"][callee.property.name="command"]'(node) {
+                counted(node);
+            },
+            'CallExpression[callee.type="MemberExpression"][callee.property.name="addCommand"] > NewExpression.arguments[callee.name="Command"]'(
+                node
+            ) {
+                counted(node.parent);
+            },
+            'Program:exit'(node) {
+                if (legacy !== undefined && count < legacy) {
+                    context.report({ node, messageId: 'shrink', data: { count: String(count), allowed: String(legacy) } });
+                }
+            }
+        };
+    }
+};
+
 export default {
     rules: {
         'no-comments': noComments,
         'no-else': noElse,
         'no-search-in-loop': noSearchInLoop,
         'no-nested-loops': noNestedLoops,
-        'max-logic-lines': maxLogicLines
+        'max-logic-lines': maxLogicLines,
+        'no-hand-command': noHandCommand
     }
 };

@@ -1,0 +1,3772 @@
+{
+  "version": "5ab83d19053673dfb9b9cb2d1692eb79",
+  "tools": [
+    {
+      "name": "nexo_context",
+      "server": "nexo",
+      "title": "Quem sou eu, a empresa e o time",
+      "description": "A pessoa, a empresa (fuso), o contexto em Markdown (o que vende, ICP, personas, provas), o perfil medido, o ICP, os vendedores, a identidade visual da marca (cores, fontes, guia e logos disponíveis), os guias e a memória do Cérebro.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "partes": {
+            "description": "Ausente: pessoa, empresa, contexto, perfil, icp e time; marca traz a identidade visual da empresa",
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string", "enum": ["pessoa", "empresa", "contexto", "perfil", "icp", "time", "marca"] }
+          }
+        }
+      },
+      "kind": "read",
+      "hints": {
+        "title": "Quem sou eu, a empresa e o time",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "skill_load",
+      "server": "nexo",
+      "title": "Abrir um guia",
+      "description": "O texto de um guia da conexão ou de um item do Cérebro, que o índice de nexo_context resume. `regras`: índice das regras do Nexo; o id de uma linha, a seção. Nome ou id fora do índice volta recusado.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "nome": {
+            "description": "O nome de um guia ou o id de um item de contexto do índice de nexo_context, ou `regras` e os ids delas",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          }
+        },
+        "required": ["nome"]
+      },
+      "kind": "read",
+      "hints": { "title": "Abrir um guia", "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false },
+      "confirmation": null
+    },
+    {
+      "name": "deal_brief",
+      "server": "nexo",
+      "title": "Ler um negócio",
+      "description": "A leitura do negócio: conversas (objeções, combinados, próximo passo, resumo, linha do tempo), raio X (fatos, etapa, pessoas, reuniões, concorrentes) e próximo passo. estado traz a fonte; contexto, como o modelo lê; memoria, o que o Cérebro lembra.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "dealId": { "description": "Id do negócio no Nexo", "type": "string", "format": "uuid" },
+          "partes": {
+            "description": "Ausente: leitura, raio_x e proximo_passo",
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string", "enum": ["leitura", "raio_x", "proximo_passo", "estado", "contexto"] }
+          }
+        },
+        "required": ["dealId"]
+      },
+      "kind": "read",
+      "hints": {
+        "title": "Ler um negócio",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "meeting_prep",
+      "server": "nexo",
+      "title": "Preparar a próxima reunião",
+      "description": "O preparo da próxima conversa de um negócio: a leitura do negócio, a da última reunião lida e memoria, o índice do que o Cérebro tem a dizer para este negócio (itens da Base e guias, por título e descrição, do mais ao menos relevante para o preparo), para objeções e condições; o texto de uma afirmação, e a regra com limite e aprovador, vêm de brain_read.",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "dealId": { "description": "Id do negócio no Nexo", "type": "string", "format": "uuid" } },
+        "required": ["dealId"]
+      },
+      "kind": "read",
+      "hints": {
+        "title": "Preparar a próxima reunião",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "field_review",
+      "server": "nexo",
+      "title": "Revisar os campos do negócio",
+      "description": "As sugestões de campo em aberto, como a revisão do Nexo: sem dealId, a fila (um cartão por negócio e os resumos de reunião sem negócio); com dealId, cada sugestão com o valor registrado, o lido, o motivo e as evidências. Com decisao e suggestionIds, aprova, recusa ou desfaz e devolve a situação de cada uma.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "dealId": { "description": "Ausente: a fila", "type": "string", "format": "uuid" },
+          "ownerId": {
+            "description": "Vendedor da fila. Aceita ownerId, userId ou nome completo ou parcial de nexo_context.time",
+            "type": "string",
+            "minLength": 1
+          },
+          "vendedor": {
+            "description": "Alias de ownerId. Aceita ownerId, userId ou nome completo ou parcial de nexo_context.time",
+            "type": "string",
+            "minLength": 1
+          },
+          "decisao": {
+            "description": "Com dealId e suggestionIds, decide: aprovar (com o valor lido, e o campo segue gravado no negócio), recusar, manter_crm (fica o valor mudado depois da leitura), desfazer (antes de gravar) ou desfazer_gravado (volta o valor de antes). Ausente: só lê",
+            "type": "string",
+            "enum": ["aprovar", "recusar", "manter_crm", "desfazer", "desfazer_gravado"]
+          },
+          "suggestionIds": {
+            "description": "Com decisao: as sugestões do negócio que ela vale",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 30,
+            "items": { "description": "Id de uma sugestão, como field_review devolveu", "type": "string", "format": "uuid" }
+          }
+        }
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Revisar os campos do negócio",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "pipeline",
+      "server": "nexo",
+      "title": "Resumo do pipeline",
+      "description": "O pipeline do time ou de um vendedor: ritmo, forecast, cobertura, risco, funil e perdas aceitam filtro de vendedor; indicadores e metas (admin e líder) são do time; o de um vendedor, em team. Um período por chamada.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "partes": {
+            "description": "Ausente: ritmo, forecast, cobertura e risco. indicadores (painel completo do período) e metas são apenas do time, sem vendedor",
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string", "enum": ["ritmo", "forecast", "cobertura", "risco", "funil", "perdas", "indicadores", "metas"] }
+          },
+          "periodo": {
+            "description": "Não em forecast, risco e metas: current (padrão, o mês até hoje), last-month, last-2-months, last-3-months ou last-3-months-to-date",
+            "type": "string",
+            "enum": ["current", "last-month", "last-2-months", "last-3-months", "last-3-months-to-date"]
+          },
+          "ownerId": {
+            "description": "Vendedor para ritmo, forecast, cobertura, risco, funil e perdas; não vale em indicadores nem metas. Aceita ownerId, userId ou nome completo ou parcial de nexo_context.time",
+            "type": "string",
+            "minLength": 1
+          },
+          "vendedor": {
+            "description": "Alias de ownerId. Aceita ownerId, userId ou nome completo ou parcial de nexo_context.time",
+            "type": "string",
+            "minLength": 1
+          },
+          "mes": { "description": "metas: AAAA-MM. Ausente: este mês", "type": "string", "pattern": "^\\d{4}-(0[1-9]|1[0-2])$" }
+        }
+      },
+      "kind": "read",
+      "hints": {
+        "title": "Resumo do pipeline",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "my_day",
+      "server": "nexo",
+      "title": "O que fazer hoje",
+      "description": "O Hoje de quem pergunta, como a tela: a agenda do dia pela hora, as pendências de todos os negócios pelo prazo (combinados, objeções, o cliente que espera resposta, os campos a aprovar e a retomada pronta de cliente) e a meta do mês. pending é o número do menu: as pendências vencidas, paradas e de hoje. reminders: os lembretes abertos de quem pergunta, só no próprio dia. Um vendedor dentro do alcance da pessoa pode ser escolhido pelo filtro.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ownerId": {
+            "description": "Vendedor. Aceita ownerId, userId ou nome completo ou parcial de nexo_context.time",
+            "type": "string",
+            "minLength": 1
+          },
+          "vendedor": {
+            "description": "Alias de ownerId. Aceita ownerId, userId ou nome completo ou parcial de nexo_context.time",
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "kind": "read",
+      "hints": {
+        "title": "O que fazer hoje",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "app_guide",
+      "server": "nexo",
+      "title": "Onde fica no app",
+      "description": "Onde configurar ou ver algo no app do Nexo (suas tarefas, as Regras do Nexo, o scorecard, a Base de conhecimento, o perfil, a equipe, as integrações): a tela, onde clicar e o link para abrir, só das telas que o papel da pessoa abre. Tela que ela não abre vem à parte, com quem abre, sem link. Ligar outro sistema (ERP, planilha, banco de dados, API interna, pasta do Drive) volta com o caminho do Nexo Connect para essa pessoa, em ligarSistema.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "assunto": {
+            "description": "O que a pessoa quer configurar ou ver, em português (ex.: \"minhas tarefas\", \"scorecard\"). Ausente: o índice das telas",
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 160
+          },
+          "sistema": {
+            "description": "Outro sistema que a pessoa quer ligar ao Nexo, pelo nome ou pelo tipo, e onde fica (ex.: \"Mercos\", \"o Protheus do servidor da empresa\"). Com ele, volta o caminho em ligarSistema",
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 150
+          }
+        }
+      },
+      "kind": "read",
+      "hints": {
+        "title": "Onde fica no app",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "how_it_works",
+      "server": "nexo",
+      "title": "Como o Nexo funciona",
+      "description": "Como o Nexo calcula e decide, com o texto das regras do produto: metas e ritmo, forecast, indicadores e funil, revisão e preenchimento de campos, perfil de cliente, higiene do dado, avisos, integrações, quem vê e configura o quê e a franquia de IA, com o link da tela. Cada regra traz a seção (fonte, a mesma que a ferramenta de guias abre) e é a regra padrão do Nexo (procedencia), a mesma para toda empresa: a resposta fiel diz que é a regra do Nexo e que o valor configurado pela empresa pode diferir. Assunto sem regra no índice volta com aviso; o resto das regras, por seção: a ferramenta de guias com o nome `regras`.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "assunto": {
+            "description": "O que a pessoa quer entender de como o Nexo funciona ou calcula, em português (ex.: \"como é calculado o ritmo da meta\")",
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          },
+          "regra": {
+            "description": "O código de uma regra que a própria ferramenta já devolveu (o campo regra do resultado), para abrir só ela",
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 60
+          }
+        },
+        "required": ["assunto"]
+      },
+      "kind": "read",
+      "hints": {
+        "title": "Como o Nexo funciona",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "deals_find",
+      "server": "nexo",
+      "title": "Encontrar negócios",
+      "description": "Os negócios que a pessoa enxerga, com o id de deal_brief: carteira, os abertos dos funis em análise (ou todos/um funil com funis/pipelineId), com filtros e páginas (pageSize padrão 20, máximo 50); busca, por nome, vendedor, situação e data real de fechamento (fechadoDe, fechadoAte), ordenados por maior valor ou fechamento mais recente (devolve fechadoEm). Com o pipelineId de um funil de pré-vendas a carteira vem sem valor nem forecast, com flag responded/untouched, cut entry/mine e sort priority. Funil de lead: traz os leads abertos (tipo lead; o id é do lead, não serve para deal_brief). Funil de negócio com papel de pré-vendas (a Prospecção): traz os negócios com a cadência do prospecto (toques, retorno) e os filtros return_overdue e no_next_step.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "modo": { "description": "carteira (padrão) ou busca", "type": "string", "enum": ["carteira", "busca"] },
+          "search": { "description": "Parte do nome do negócio (na carteira, também da conta)", "type": "string" },
+          "ownerId": {
+            "description": "Vendedor na carteira ou na busca. Aceita ownerId, userId ou nome completo ou parcial de nexo_context.time",
+            "type": "string",
+            "minLength": 1
+          },
+          "pipelineId": { "description": "carteira: só negócios deste funil (inclusive pós-venda)", "type": "string", "format": "uuid" },
+          "funis": {
+            "description": "carteira: em_analise (padrão, só funis de venda em análise em etapas abertas) ou todos (inclui pós-venda)",
+            "type": "string",
+            "enum": ["em_analise", "todos"]
+          },
+          "phase": {
+            "description": "carteira: a fase padronizada, nos trechos da empresa (sem separar, connection conta em prospecting, solution_demo e validation em discovery, closing em negotiation)",
+            "type": "string",
+            "enum": [
+              "prospecting",
+              "connection",
+              "qualification",
+              "discovery",
+              "solution_demo",
+              "validation",
+              "proposal",
+              "negotiation",
+              "closing"
+            ]
+          },
+          "temperature": { "type": "string", "enum": ["cold", "warm", "hot"] },
+          "flag": {
+            "description": "carteira: um atalho. Funil de pré-vendas (pipelineId de um funil de lead ou de um funil de negócio com papel de pré-vendas, a Prospecção): responded (respondeu depois do último toque), untouched (sem toque há 5 dias ou mais, fora quem já parou a cadência) e, só no funil de negócio, no_next_step e return_overdue (o retorno marcado já passou). No funil de vendas valem no_next_step, stalled, commit, buyer_owing e no_forecast",
+            "type": "string",
+            "enum": [
+              "no_next_step",
+              "stalled",
+              "commit",
+              "buyer_owing",
+              "no_forecast",
+              "responded",
+              "untouched",
+              "return_overdue",
+              "icp_high"
+            ]
+          },
+          "cut": {
+            "description": "carteira, só em funil de pré-vendas (lead ou negócio): entry é a Entrada (sem dono), mine são os de quem pede",
+            "type": "string",
+            "enum": ["entry", "mine"]
+          },
+          "sort": { "type": "string", "enum": ["impact", "stage", "close_date", "last_contact", "priority"] },
+          "page": { "description": "Página, de 1", "type": "integer", "minimum": 1 },
+          "pageSize": {
+            "description": "carteira: negócios por página (padrão 20, máximo 50)",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "vendedor": {
+            "description": "Alias de ownerId. Aceita ownerId, userId ou nome completo ou parcial de nexo_context.time",
+            "type": "string",
+            "minLength": 1
+          },
+          "situacao": { "description": "busca", "type": "string", "enum": ["aberto", "ganho", "perdido"] },
+          "fechadoDe": {
+            "description": "busca: data real de fechamento a partir deste dia, inclusive (AAAA-MM-DD, fuso da empresa)",
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "fechadoAte": {
+            "description": "busca: data real de fechamento até este dia, inclusive (AAAA-MM-DD, fuso da empresa)",
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "ordenar": {
+            "description": "busca: valor (maior valor primeiro, padrão) ou fechamento (fechamento real mais recente primeiro; padrão com fechadoDe/fechadoAte)",
+            "type": "string",
+            "enum": ["valor", "fechamento"]
+          },
+          "limite": { "description": "busca: até 20", "type": "integer", "minimum": 1, "maximum": 20 }
+        }
+      },
+      "kind": "read",
+      "hints": {
+        "title": "Encontrar negócios",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "people_find",
+      "server": "nexo",
+      "title": "Encontrar pessoas e contas",
+      "description": "As pessoas do Nexo (cadastradas como contato ou não) ou as contas, a atividade mais nova primeiro, com busca e páginas. O vendedor vê as com quem conversou. O id é o de contact_get e account_get.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tipo": { "description": "pessoa (padrão) ou conta", "type": "string", "enum": ["pessoa", "conta"] },
+          "cadastrados": { "description": "true: só contatos cadastrados, por q e limit (para vincular)", "type": "boolean" },
+          "q": { "description": "Nome, e-mail, telefone, conta ou domínio", "type": "string" },
+          "filter": {
+            "description": "Padrão: talking_no_deal (pessoa), all (conta). no_open_deal só conta, ignored só pessoa",
+            "type": "string",
+            "enum": ["talking_no_deal", "open_deal", "no_open_deal", "all", "ignored"]
+          },
+          "userId": {
+            "description": "Vendedor que conversou na lista de pessoas ou contas. Aceita ownerId, userId ou nome completo ou parcial de nexo_context.time",
+            "type": "string",
+            "minLength": 1
+          },
+          "vendedor": {
+            "description": "Alias de userId. Aceita ownerId, userId ou nome completo ou parcial de nexo_context.time",
+            "type": "string",
+            "minLength": 1
+          },
+          "from": { "description": "Desde, ISO 8601", "type": "string", "format": "date-time" },
+          "to": { "description": "Até, ISO 8601", "type": "string", "format": "date-time" },
+          "page": { "description": "Página, de 1", "type": "integer", "minimum": 1 },
+          "pageSize": { "type": "integer", "minimum": 1, "maximum": 50 },
+          "limit": { "description": "cadastrados", "type": "integer", "minimum": 1, "maximum": 20 }
+        }
+      },
+      "kind": "read",
+      "hints": {
+        "title": "Encontrar pessoas e contas",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "contact_get",
+      "server": "nexo",
+      "title": "Uma pessoa",
+      "description": "Com id, a página da pessoa: cadastro, telefones e e-mails, última conversa, negócios, nota do time, e a memoria do Cérebro (contexto dela). Com conversa, o vínculo da pessoa de fora a um contato. incluir junta o resto numa chamada.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "description": "Id da pessoa ou do contato", "type": "string", "format": "uuid" },
+          "conversa": {
+            "description": "No lugar do id: a pessoa de fora desta conversa",
+            "type": "object",
+            "properties": {
+              "channel": { "type": "string", "enum": ["whatsapp", "mailbox_thread", "meeting"] },
+              "conversationId": { "type": "string", "format": "uuid" },
+              "participantId": { "description": "Na reunião: subjects[].participantId", "type": "string" }
+            },
+            "required": ["channel", "conversationId"]
+          },
+          "incluir": {
+            "description": "relatorio (ler não roda IA), conversas, sugestoes (com conversa: contatos parecidos), cadastro (se pode cadastrar)",
+            "type": "array",
+            "items": { "type": "string", "enum": ["relatorio", "conversas", "sugestoes", "cadastro"] }
+          },
+          "channel": { "description": "conversas: um canal", "type": "string" },
+          "page": { "description": "Página, de 1", "type": "integer", "minimum": 1 },
+          "pageSize": { "description": "Itens por página", "type": "integer", "minimum": 1, "maximum": 100 }
+        }
+      },
+      "kind": "read",
+      "hints": { "title": "Uma pessoa", "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false },
+      "confirmation": null
+    },
+    {
+      "name": "account_get",
+      "server": "nexo",
+      "title": "Uma conta",
+      "description": "A página da conta: fatos, o que o Nexo guarda dela, resumo e negócios (os detalhes só para quem pode, canSeeDetails) e a memoria do Cérebro (contexto da conta). incluir: contatos e a leitura do relacionamento (sem IA).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "description": "Id da conta", "type": "string", "format": "uuid" },
+          "incluir": {
+            "description": "contatos e leitura (quem decide, dores, objeções, sinais por negócio)",
+            "type": "array",
+            "items": { "type": "string", "enum": ["contatos", "leitura"] }
+          },
+          "filter": { "type": "string", "enum": ["talking_no_deal", "open_deal", "all", "ignored"] },
+          "q": { "type": "string" },
+          "page": { "description": "Página, de 1", "type": "integer", "minimum": 1 },
+          "pageSize": { "type": "integer", "minimum": 1, "maximum": 50 }
+        },
+        "required": ["id"]
+      },
+      "kind": "read",
+      "hints": { "title": "Uma conta", "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false },
+      "confirmation": null
+    },
+    {
+      "name": "conversations_find",
+      "server": "nexo",
+      "title": "Encontrar conversas",
+      "description": "As conversas que a pessoa enxerga, das mais novas para as mais antigas, com o channel e o id de conversation_read. As de uma pessoa ficam em contact_get.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "lista": {
+            "description": "todas (padrão), negocio (com dealId), reunioes, whatsapp, whatsapp_trancadas (pendentes do dono), email, visitas (só status) ou notas (por cursor). Filtro não usado pela lista é recusado",
+            "type": "string",
+            "enum": ["todas", "negocio", "reunioes", "whatsapp", "whatsapp_trancadas", "email", "visitas", "notas"]
+          },
+          "channel": {
+            "description": "todas: canais (meeting, note, call, email, whatsapp, whatsapp_note, context_note), por vírgula; negocio: um só",
+            "type": "string"
+          },
+          "dealId": { "description": "todas, negocio, reunioes e notas", "type": "string", "format": "uuid" },
+          "from": { "description": "Desde, ISO 8601 (não em negocio)", "type": "string", "format": "date-time" },
+          "to": { "description": "Até, ISO 8601 (não em negocio)", "type": "string", "format": "date-time" },
+          "q": { "description": "Busca (não em todas): título, telefone, assunto ou o que foi dito", "type": "string" },
+          "userId": {
+            "description": "Vendedor em reunioes, whatsapp e email. Aceita ownerId, userId ou nome completo ou parcial de nexo_context.time",
+            "type": "string",
+            "minLength": 1
+          },
+          "vendedor": {
+            "description": "Alias de userId. Aceita ownerId, userId ou nome completo ou parcial de nexo_context.time",
+            "type": "string",
+            "minLength": 1
+          },
+          "status": { "description": "reunioes (recorded, scheduled...), whatsapp (open, closed) ou visitas", "type": "string" },
+          "contactLink": { "description": "whatsapp e email", "type": "string", "enum": ["linked", "unlinked", "ignored"] },
+          "dealLinkState": {
+            "description": "reunioes; pending: \"Não vinculadas\"",
+            "type": "string",
+            "enum": ["unlinked", "linked_ambiguous", "linked_confident", "pending"]
+          },
+          "cursor": { "description": "todas e notas: o nextCursor", "type": "string" },
+          "limit": { "description": "todas e notas", "type": "integer", "minimum": 1, "maximum": 200 },
+          "page": { "description": "Página, de 1 (não em todas)", "type": "integer", "minimum": 1 },
+          "pageSize": { "description": "Itens por página", "type": "integer", "minimum": 1, "maximum": 100 },
+          "detalhe": { "description": "reunioes: resumo (padrão, enxuto) ou completo", "type": "string", "enum": ["resumo", "completo"] }
+        }
+      },
+      "kind": "read",
+      "hints": {
+        "title": "Encontrar conversas",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "conversation_read",
+      "server": "nexo",
+      "title": "Ler uma conversa",
+      "description": "Uma conversa, pelo channel e pelo id de conversations_find. Cada leitura fica registrada.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "modo": {
+            "description": "leitura (o que o Nexo leu, cada item com os trechos e1, e4...), trechos (os de refs, ou todos), transcricao (reunião ou WhatsApp), dados (a reunião, ou a visita com channel visita) ou fechamento",
+            "type": "string",
+            "enum": ["leitura", "trechos", "transcricao", "dados", "fechamento"]
+          },
+          "channel": { "description": "Canal: meeting, note, call, email, whatsapp, whatsapp_note ou context_note", "type": "string" },
+          "conversationId": { "description": "Id da conversa", "type": "string" },
+          "refs": { "description": "trechos: e1,e4", "type": "string" },
+          "desde": {
+            "description": "Posição do primeiro item a devolver: o pagina.proximo da chamada anterior. Ausente: do começo",
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": ["modo", "channel", "conversationId"]
+      },
+      "kind": "read",
+      "hints": {
+        "title": "Ler uma conversa",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "catalog_products",
+      "server": "nexo",
+      "title": "Catálogo de produtos",
+      "description": "Os produtos do catálogo (preço em centavos, null sem preço; recorrência, imposto, ativo, attributes) ou um pelo id; filtra por attribute e attributeValue. Por faixas: priceTiers e fromPriceInCents; productId com quantity traz priceForQuantity.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "productId": { "description": "Ausente: a lista", "type": "string", "format": "uuid" },
+          "quantity": { "description": "Com productId: o preço dessa quantidade", "type": "integer", "minimum": 0, "maximum": 1000000000 },
+          "searchText": { "description": "Nome ou código", "type": "string" },
+          "origin": { "type": "string", "enum": ["nexu", "imported"] },
+          "active": { "type": "boolean" },
+          "attribute": { "description": "Atributo (Linha); vai com attributeValue", "type": "string" },
+          "attributeValue": { "description": "Valor do atributo, rótulo ou código", "type": "string" },
+          "page": { "description": "Página, de 1", "type": "integer", "minimum": 1 },
+          "pageSize": { "description": "Itens por página", "type": "integer", "minimum": 1, "maximum": 100 }
+        }
+      },
+      "kind": "read",
+      "hints": {
+        "title": "Catálogo de produtos",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "scorecard",
+      "server": "nexo",
+      "title": "Scorecard das calls",
+      "description": "O scorecard das calls, só no Nexo (scoreModel diz a régua da média). reuniao traz state e history; tendencia, periodo e time trazem focus com os erros e critérios mais recorrentes (key estável, label, contagem e reuniões de exemplo). O vendedor vê as próprias.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "visao": {
+            "description": "reuniao {meetingId}, tendencia {ownerUserId}, periodo {from, to, ownerUserId}, referencia, veredictos {meetingIds} ou time",
+            "type": "string",
+            "enum": ["reuniao", "tendencia", "periodo", "referencia", "veredictos", "time"]
+          },
+          "meetingId": { "type": "string", "format": "uuid" },
+          "ownerUserId": {
+            "description": "Vendedor em tendencia e periodo. Aceita ownerId, userId ou nome completo ou parcial de nexo_context.time",
+            "type": "string",
+            "minLength": 1
+          },
+          "vendedor": {
+            "description": "Alias de ownerUserId. Aceita ownerId, userId ou nome completo ou parcial de nexo_context.time",
+            "type": "string",
+            "minLength": 1
+          },
+          "from": { "description": "Desde, ISO 8601", "type": "string", "format": "date-time" },
+          "to": { "description": "Até, exclusive; até 366 dias", "type": "string", "format": "date-time" },
+          "meetingIds": { "description": "Por vírgula, até 100", "type": "string" }
+        },
+        "required": ["visao"]
+      },
+      "kind": "read",
+      "hints": {
+        "title": "Scorecard das calls",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "reports",
+      "server": "nexo",
+      "title": "Relatórios",
+      "description": "Os relatórios do Nexo: os gerados e o do mês, refeito às 7h. Ler não roda IA.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "visao": {
+            "description": "gerados, um {id}, mensal (o bloco da pessoa) ou mensal_time {month}",
+            "type": "string",
+            "enum": ["gerados", "um", "mensal", "mensal_time"]
+          },
+          "id": { "type": "string", "format": "uuid" },
+          "recurringReportId": { "description": "gerados: só deste recorrente", "type": "string", "format": "uuid" },
+          "month": { "description": "Ausente: o mais recente", "type": "string", "pattern": "^\\d{4}-(0[1-9]|1[0-2])$" },
+          "page": { "description": "Página, de 1", "type": "integer", "minimum": 1 },
+          "pageSize": { "type": "integer", "minimum": 1, "maximum": 50 },
+          "incluirZerados": { "description": "mensal_time: inclui vendedores totalmente zerados no mês (padrão false)", "type": "boolean" }
+        },
+        "required": ["visao"]
+      },
+      "kind": "read",
+      "hints": { "title": "Relatórios", "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false },
+      "confirmation": null
+    },
+    {
+      "name": "meeting_summary",
+      "server": "nexo",
+      "title": "O resumo da reunião no negócio",
+      "description": "Como a call vai para o negócio: participantes, o resumo no modelo do tipo e a situação (aprovação, registro, falha, matchedMeeting). A aprovação é na Revisão.",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "meetingId": { "description": "Id da reunião", "type": "string" } },
+        "required": ["meetingId"]
+      },
+      "kind": "read",
+      "hints": {
+        "title": "O resumo da reunião no negócio",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "files",
+      "server": "nexo",
+      "title": "Arquivos pedidos",
+      "description": "Sem id, as exportações e os pacotes pedidos; com id, a situação e, pronto, o link (15 minutos). Os arquivos somem em 7 dias.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "exportId": { "type": "string", "format": "uuid" },
+          "bundleId": { "description": "Um pacote pedido no app", "type": "string", "format": "uuid" }
+        }
+      },
+      "kind": "read",
+      "hints": {
+        "title": "Arquivos pedidos",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "deal_next_step_set",
+      "server": "nexo",
+      "title": "Registrar o próximo passo do negócio",
+      "description": "Registra o próximo passo do negócio no Nexo, como o Radar, e substitui o atual.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "dealId": { "description": "Id do negócio no Nexo", "type": "string", "format": "uuid" },
+          "what": { "description": "O que foi combinado", "type": "string" },
+          "dueDate": { "description": "AAAA-MM-DD, de hoje em diante", "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+          "owedBy": { "description": "Quem deve", "type": "string", "enum": ["seller", "client"] },
+          "note": { "type": ["string", "null"] }
+        },
+        "required": ["dealId", "what", "dueDate", "owedBy"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Registrar o próximo passo do negócio",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "deal_field_set",
+      "server": "nexo",
+      "title": "Mudar um campo do negócio",
+      "description": "Muda um campo do negócio, da empresa ou de um contato dele, inclusive a etapa, em dois passos. Sem confirmationToken só mostra a prévia (valor novo, o atual e quem pôs, se troca o de alguém) e devolve o token do cartão que pede o sim. Com o token, registra uma vez e responde status: written, pending, nexo_only ou failed. Campo marcado para o Nexo não preencher é recusado. Chaves: deal_brief e field_review; arquivado sim ou não arquiva ou restaura o negócio guardado no Nexo.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "dealId": { "description": "Id do negócio no Nexo", "type": "string", "format": "uuid" },
+          "field": {
+            "description": "Chave do campo, como deal_brief e field_review trazem (amount, closeDate, stage, nextStep, campo:…)",
+            "type": "string"
+          },
+          "value": {
+            "description": "O valor novo como a pessoa disse: texto, número em reais, data AAAA-MM-DD ou o nome da opção ou da etapa",
+            "type": "string"
+          },
+          "contactId": { "description": "Só campo de contato: id de um contato do negócio", "type": "string", "format": "uuid" },
+          "confirmationToken": { "description": "O confirmation.token da prévia", "type": "string" }
+        },
+        "required": ["dealId", "field", "value"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Mudar um campo do negócio",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "confirmation": { "field": "confirmationToken", "required": false }
+    },
+    {
+      "name": "deal_fact_correct",
+      "server": "nexo",
+      "title": "Corrigir um fato do contexto do negócio",
+      "description": "Corrige um combinado, objeção, concorrente ou item de call que o Nexo leu errado, pelo subjectKey da linha: descartar, não foi dito, corrigir texto ou data, ou reabrir. Sem confirmationToken mostra o fato como está e como fica e devolve o token do cartão que pede o sim; com ele, corrige uma vez e recompila o negócio. Sem subjectKey, registre uma nota de contexto.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "dealId": { "description": "Id do negócio no Nexo", "type": "string", "format": "uuid" },
+          "subjectKey": {
+            "description": "O subjectKey da linha do contexto (deal_brief). Sem ele o fato não se corrige: a resposta orienta uma nota de contexto",
+            "type": "string"
+          },
+          "action": {
+            "description": "discard ou not_said: sai da leitura; correct: troca o texto ou a data de um combinado; reopen: desfaz a palavra; só no combinado: confirm, fulfilled (feito), closed (encerrado); só na objeção em aberto: handling, not_applicable",
+            "type": "string",
+            "enum": ["discard", "not_said", "correct", "reopen", "confirm", "fulfilled", "closed", "handling", "not_applicable"]
+          },
+          "what": { "description": "correct: o texto certo do combinado", "type": "string" },
+          "dueDate": { "description": "correct: a data certa, AAAA-MM-DD", "type": "string" },
+          "confirmationToken": { "description": "O confirmation.token da prévia", "type": "string" }
+        },
+        "required": ["dealId", "action"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Corrigir um fato do contexto do negócio",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "confirmation": { "field": "confirmationToken", "required": false }
+    },
+    {
+      "name": "context_note_create",
+      "server": "nexo",
+      "title": "Registrar uma nota de contexto",
+      "description": "Registra no negócio, contato, empresa ou call uma conversa que o Nexo não viu, escrita ou colada, com a data e com quem falou. Sem confirmationToken devolve a prévia; com ele, grava uma vez. Ids: deals_find, deal_brief, people_find.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "anchor": {
+            "description": "deal, contact, account ou meeting (call) e o id",
+            "type": "object",
+            "properties": {
+              "type": { "type": "string", "enum": ["deal", "contact", "account", "meeting"] },
+              "id": { "type": "string", "format": "uuid" }
+            },
+            "required": ["type", "id"]
+          },
+          "kind": {
+            "description": "note: escrita; whatsapp_paste: colada como veio",
+            "type": "string",
+            "enum": ["note", "whatsapp_paste"]
+          },
+          "body": { "description": "20 a 20.000 caracteres", "type": "string" },
+          "occurredAt": { "description": "Quando a conversa aconteceu, ISO 8601", "type": "string", "format": "date-time" },
+          "contactIds": { "description": "Com quem a pessoa falou", "type": "array", "items": { "type": "string", "format": "uuid" } },
+          "confirmationToken": { "description": "O confirmation.token da prévia", "type": "string" }
+        },
+        "required": ["anchor", "kind", "body", "occurredAt"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Registrar uma nota de contexto",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "confirmation": { "field": "confirmationToken", "required": false }
+    },
+    {
+      "name": "contact_change",
+      "server": "nexo",
+      "title": "Mudar uma pessoa no Nexo",
+      "description": "A nota, ignorar e os vínculos de uma pessoa ou de uma conversa a um contato, só no Nexo. O vínculo leva a conversa ao negócio do contato.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "acao": {
+            "description": "id: nota {text}, ignorar, reativar, vincular_contato {contactId}, desvincular_contato. channel+conversationId: vincular_conversa {contactId; participantId}, ignorar_conversa, limpar_conversa. gateId: ativar_whatsapp_trancado {contactId|contact}, descartar_whatsapp_trancado",
+            "type": "string",
+            "enum": [
+              "nota",
+              "ignorar",
+              "reativar",
+              "vincular_contato",
+              "desvincular_contato",
+              "vincular_conversa",
+              "ignorar_conversa",
+              "limpar_conversa",
+              "ativar_whatsapp_trancado",
+              "descartar_whatsapp_trancado"
+            ]
+          },
+          "id": { "description": "Id da pessoa ou do contato", "type": "string", "format": "uuid" },
+          "text": { "type": "string" },
+          "contactId": { "description": "O contato cadastrado", "type": "string", "format": "uuid" },
+          "channel": {
+            "description": "meeting não em ignorar_conversa",
+            "type": "string",
+            "enum": ["whatsapp", "mailbox_thread", "meeting"]
+          },
+          "conversationId": { "type": "string", "format": "uuid" },
+          "participantId": { "type": "string" },
+          "gateId": { "description": "Card trancado do WhatsApp", "type": "string", "format": "uuid" },
+          "contact": {
+            "description": "Novo contato em ativar_whatsapp_trancado",
+            "type": "object",
+            "properties": { "name": { "type": "string", "minLength": 1 }, "email": { "type": "string" }, "phone": { "type": "string" } },
+            "required": ["name"]
+          }
+        },
+        "required": ["acao"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Mudar uma pessoa no Nexo",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "person_contact_create",
+      "server": "nexo",
+      "title": "Cadastrar um contato",
+      "description": "Cadastra um contato com os dados que a pessoa digitou; com id, liga a ele a pessoa do Nexo. Um e-mail ou telefone que já é de um contato é recusado com o id dele. Com async: true, num CRM externo o cadastro segue em segundo plano e a resposta traz o pedido (status pending); um contato já existente que a pessoa alcança é usado.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "description": "A pessoa do Nexo a ligar. Ausente: só o contato", "type": "string", "format": "uuid" },
+          "firstName": { "type": "string" },
+          "lastName": { "type": ["string", "null"] },
+          "email": { "type": ["string", "null"] },
+          "phone": { "description": "Com DDD", "type": ["string", "null"] },
+          "jobTitle": { "type": ["string", "null"] },
+          "accountId": { "description": "A conta", "type": ["string", "null"], "format": "uuid" },
+          "associateOpenDeal": { "description": "Entrar no negócio aberto da conta (padrão true)", "type": "boolean" },
+          "link": {
+            "description": "Sem id: a conversa a vincular",
+            "type": "object",
+            "properties": {
+              "channel": { "type": "string", "enum": ["whatsapp", "mailbox_thread"] },
+              "conversationId": { "type": "string", "format": "uuid" }
+            },
+            "required": ["channel", "conversationId"]
+          },
+          "async": {
+            "description": "true: num CRM externo o cadastro roda em segundo plano e volta { status: pending, requestId }; a conversa ou a pessoa é ligada quando o contato existir. Ausente: espera o CRM, como antes",
+            "type": "boolean"
+          }
+        },
+        "required": ["firstName"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Cadastrar um contato",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "person_deal_create",
+      "server": "nexo",
+      "title": "Criar negócio para o contato",
+      "description": "Cria o negócio do contato cadastrado, com quem pede como dono, associado ao contato e à empresa dele, no funil e na etapa escolhidos ou no primeiro funil analisado. O negócio aparece no Nexo na hora.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "description": "Id da pessoa ou do contato", "type": "string", "format": "uuid" },
+          "name": { "description": "O nome do negócio", "type": "string" },
+          "pipelineId": { "description": "O funil; ausente: o primeiro funil analisado", "type": ["string", "null"], "format": "uuid" },
+          "stageId": { "description": "A etapa aberta do funil; ausente: a primeira", "type": ["string", "null"], "format": "uuid" }
+        },
+        "required": ["id", "name"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Criar negócio para o contato",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "contact_report_generate",
+      "server": "nexo",
+      "title": "Gerar o relatório do contato",
+      "description": "Gera o relatório inteligente do contato. Roda a IA do Nexo e gasta a franquia da empresa.",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "id": { "description": "Id da pessoa ou do contato", "type": "string", "format": "uuid" } },
+        "required": ["id"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Gerar o relatório do contato",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "meeting_change",
+      "server": "nexo",
+      "title": "Mudar uma reunião",
+      "description": "Tipo, lado de quem falou, vínculo e fechamento.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "acao": {
+            "description": "tipo {type}, lado {participantId, side; relê com IA}, vincular_negocio {dealId}, desvincular_negocio, fechar_tarefas {approve, reject}, fechar_campos {approve}",
+            "type": "string",
+            "enum": ["tipo", "lado", "vincular_negocio", "desvincular_negocio", "fechar_tarefas", "fechar_campos", "fechar_resumo"]
+          },
+          "meetingId": { "description": "Id da reunião", "type": "string" },
+          "type": {
+            "description": "O id de um dos tipos de reunião ativos da empresa; os cinco padrão também aceitam o código de origem (sales_discovery, sales_proposal, customer_success, onboarding, internal). internal não vai para o negócio",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "side": { "description": "null devolve ao Nexo", "type": ["string", "null"], "enum": ["internal", "external", null] },
+          "participantId": { "description": "speaker.participantId da transcrição", "type": "string" },
+          "dealId": { "description": "Id do negócio no Nexo", "type": "string", "format": "uuid" },
+          "approve": { "type": "array", "items": { "type": "string" } },
+          "reject": { "type": "array", "items": { "type": "string" } },
+          "confirmationToken": { "type": "string" }
+        },
+        "required": ["acao", "meetingId"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Mudar uma reunião",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": { "field": "confirmationToken", "required": false }
+    },
+    {
+      "name": "meeting_summary_change",
+      "server": "nexo",
+      "title": "Corrigir o resumo da reunião no negócio",
+      "description": "Corrige o resumo da reunião no negócio, o que meeting_summary mostra.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "acao": {
+            "description": "reenviar (o resumo que falhou) ou outra_reuniao (a reunião que o Nexo ia completar não é esta)",
+            "type": "string",
+            "enum": ["reenviar", "outra_reuniao"]
+          },
+          "meetingId": { "description": "Id da reunião", "type": "string" }
+        },
+        "required": ["acao", "meetingId"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Corrigir o resumo da reunião no negócio",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "meeting_scorecard_change",
+      "server": "nexo",
+      "title": "Corrigir o scorecard da call",
+      "description": "Corrige o scorecard: o vendedor, as próprias calls; admin e líder, as do time.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "acao": {
+            "description": "objetivo {objective; recalcula a nota da call e roda IA}, nao_se_aplica {criterion, reason} ou se_aplica {criterion}",
+            "type": "string",
+            "enum": ["objetivo", "nao_se_aplica", "se_aplica"]
+          },
+          "meetingId": { "description": "Id da reunião", "type": "string", "format": "uuid" },
+          "objective": { "description": "O resultado que a call precisava", "type": "string" },
+          "criterion": { "description": "Como o scorecard devolve", "type": "string" },
+          "reason": { "type": ["string", "null"] }
+        },
+        "required": ["acao", "meetingId"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Corrigir o scorecard da call",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "meeting_upload",
+      "server": "nexo",
+      "title": "Subir uma reunião gravada fora",
+      "description": "Uma reunião gravada fora (vídeo, áudio ou transcrição), em duas etapas: abrir devolve a URL do PUT e concluir fecha o envio.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "etapa": { "description": "abrir (padrão) ou concluir, depois do PUT", "type": "string", "enum": ["abrir", "concluir"] },
+          "recordingId": { "description": "concluir: o que abrir devolveu", "type": "string", "format": "uuid" },
+          "dealId": { "description": "Ausente: o Nexo sugere", "type": ["string", "null"], "format": "uuid" },
+          "participants": {
+            "description": "Quem participou, com side (external: cliente, o padrão); quem sobe não entra",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string" },
+                "email": { "type": ["string", "null"] },
+                "contactId": { "type": ["string", "null"], "format": "uuid" },
+                "side": { "type": "string", "enum": ["internal", "external"] }
+              },
+              "required": ["name"]
+            }
+          },
+          "consentConfirmed": { "description": "Os participantes concordaram; precisa ser true", "type": "boolean" },
+          "startedAt": { "description": "ISO 8601. Ausente: agora", "type": ["string", "null"] },
+          "fileName": { "description": "Com a extensão (mp4, mp3, wav, m4a, txt, vtt, docx...)", "type": "string" },
+          "mimeType": { "type": ["string", "null"] },
+          "sizeBytes": { "description": "Até 200 MB; transcrição até 10 MB", "type": "integer", "minimum": 1 }
+        }
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Subir uma reunião gravada fora",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "file_create",
+      "server": "nexo",
+      "title": "Gerar um arquivo",
+      "description": "Um arquivo do que a pessoa enxerga, devolvido num link de 15 minutos. Todo download fica registrado e conta no limite de arquivos.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "tipo": {
+            "description": "transcricao (PDF; channel meeting, whatsapp ou email), audio (MP3 da reunião), video (MP4 da chamada gravada pelo assistente, quando hasVideo), conversa (de qualquer canal, em format) ou exportacao {kind, filters}, acompanhada em files",
+            "type": "string",
+            "enum": ["transcricao", "audio", "video", "conversa", "exportacao"]
+          },
+          "channel": { "description": "Canal: meeting, note, call, email, whatsapp, whatsapp_note ou context_note", "type": "string" },
+          "conversationId": { "description": "Id da conversa", "type": "string" },
+          "format": { "type": "string", "enum": ["pdf", "txt", "json"] },
+          "kind": {
+            "description": "deals: os negócios que o perfil alcança; everything: só administradores",
+            "type": "string",
+            "enum": ["conversations", "deal", "deals", "context", "everything"]
+          },
+          "filters": {
+            "description": "dealId é obrigatório em deal",
+            "type": "object",
+            "properties": {
+              "channels": { "type": "array", "items": { "type": "string" } },
+              "from": { "description": "Desde, ISO 8601", "type": "string", "format": "date-time" },
+              "to": { "description": "Até, ISO 8601", "type": "string", "format": "date-time" },
+              "dealId": { "type": "string", "format": "uuid" }
+            }
+          }
+        },
+        "required": ["tipo"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Gerar um arquivo",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "document_context",
+      "server": "nexo",
+      "title": "Tudo para escrever a proposta ou o contrato",
+      "description": "O material para escrever na conversa a proposta ou o contrato de um negócio. Proposta: guidance (o objetivo), context (como a empresa e a pessoa costumam trabalhar), references (exemplos de modelo e de proposta já feita da empresa), business (o cadastro, as calls, o WhatsApp e o CRM do negócio, com a fonte de cada trecho), knowledge (o índice da Base e, com busca, o detalhe dos materiais), brand (a identidade e o logo) e design (o sistema de desenho do formato, document ou presentation). Contrato: o roteiro em script, os modelos e, com o modelo escolhido, o questionário com a fonte de cada valor e as regras da escrita; com answers, as respostas no formato do tipo, com as contas do Nexo. Nada é gravado. Trechos são falas de terceiros.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "parte": {
+            "description": "tudo (padrão: o contexto do documento), agentes (os agentes da empresa) ou agente (as entregas de um agente)",
+            "type": "string",
+            "enum": ["tudo", "agentes", "agente"]
+          },
+          "agent": { "description": "proposal (padrão) ou contract", "type": "string", "enum": ["proposal", "contract"] },
+          "dealId": { "description": "Id do negócio no Nexo", "type": "string", "format": "uuid" },
+          "templateId": {
+            "description": "Contrato: o modelo que a pessoa escolheu, de templates. Proposta: o modelo que serviu de exemplo, se algum",
+            "type": "string",
+            "format": "uuid"
+          },
+          "documentId": { "description": "O documento que ganha a próxima versão", "type": "string", "format": "uuid" },
+          "proposalDocumentId": { "description": "Contrato: a proposta pronta de onde ele parte", "type": "string", "format": "uuid" },
+          "answers": {
+            "description": "As respostas confirmadas, todas: [{path (o do campo no questionário), text (como a pessoa disse)}]",
+            "type": "array",
+            "items": { "type": "object", "properties": {} }
+          },
+          "groups": {
+            "description": "Contrato: [{group, action: add|remove, item (remove: a posição, de 0)}], antes das respostas",
+            "type": "array",
+            "items": { "type": "object", "properties": {} }
+          },
+          "notes": {
+            "description": "Proposta: o que a pessoa disse na conversa que vale para a escrita (valores, prazos, condições, pedidos)",
+            "type": "string"
+          },
+          "format": {
+            "description": "Proposta: document (A4, o padrão) ou presentation (slides 16:9, com PPTX). No contexto, escolhe o sistema de desenho que volta; na escrita, o formato do HTML",
+            "type": "string",
+            "enum": ["document", "presentation"]
+          },
+          "exampleIds": {
+            "description": "Proposta, no contexto: os ids de references.examples cujo conteúdo vem em references.chosen, até 3. Ausente: o Nexo escolhe o exemplo para este negócio",
+            "type": "array",
+            "maxItems": 3,
+            "items": { "type": "string", "format": "uuid" }
+          },
+          "products": {
+            "description": "Produtos escolhidos do catálogo: [{productId, tier: {upTo}, quantity}]",
+            "type": "array",
+            "items": { "type": "object", "properties": {} }
+          },
+          "busca": { "description": "Proposta: o que procurar na Base (produtos, planos, serviços que o negócio cita)", "type": "string" }
+        }
+      },
+      "kind": "read",
+      "hints": {
+        "title": "Tudo para escrever a proposta ou o contrato",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "documents",
+      "server": "nexo",
+      "title": "Propostas e contratos",
+      "description": "As propostas e os contratos, com o link de cada um no Nexo, as versões, a revisão do contrato e a negociação; registro é o registro oficial do contrato aceito; outros (com dealId) são os demais documentos do negócio, como a análise escrita dele.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "visao": {
+            "description": "lista (padrão), um, versao, revisao (do contrato), negociacao, registro (o registro oficial do contrato aceito) ou outros (dealId: os demais documentos do negócio, como a análise escrita dele)",
+            "type": "string",
+            "enum": ["lista", "um", "versao", "revisao", "negociacao", "registro", "outros"]
+          },
+          "documentId": { "type": "string", "format": "uuid" },
+          "versionId": { "type": "string", "format": "uuid" },
+          "agent": { "description": "proposal (Proposta) ou contract (Contrato)", "type": "string", "enum": ["proposal", "contract"] },
+          "dealId": { "description": "Id do negócio no Nexo", "type": "string", "format": "uuid" }
+        }
+      },
+      "kind": "read",
+      "hints": {
+        "title": "Propostas e contratos",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "document_write",
+      "server": "nexo",
+      "title": "Mandar a proposta ou o contrato escrito",
+      "description": "Recebe o documento escrito na conversa. Proposta: o HTML inteiro, pelo sistema de desenho de design do contexto, sem modelo nem questionário. O Nexo limpa o HTML, guarda uma versão nova, desenha o documento, gera o PDF (e o PPTX na apresentação) e confere valores, datas e prazos só para avisar: warnings lista o que não bateu. Contrato: templateId, as respostas do questionário, o HTML e a lista do que foi adaptado; reprovado, nada é guardado e problems lista o que não bateu. Aprovado, vira uma versão em rascunho, com número e link. A escrita não roda a IA do Nexo. acao modelo_enviar e modelo_abrir enviam outro modelo, e só modelo_abrir roda a IA do Nexo, que lê o modelo. acao ajustar pede à IA do Nexo a versão nova de uma proposta, com o pedido da pessoa: roda a IA e gasta a franquia.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "acao": {
+            "description": "Ausente: o documento escrito. modelo_enviar (a URL do PUT de outro modelo), modelo_abrir (depois do PUT, o Nexo lê) ou ajustar (documentId e changeRequest: a IA do Nexo reescreve só os slides ou as seções da proposta que o pedido toca)",
+            "type": "string",
+            "enum": ["modelo_enviar", "modelo_abrir", "ajustar"]
+          },
+          "agent": { "description": "proposal (padrão) ou contract", "type": "string", "enum": ["proposal", "contract"] },
+          "dealId": { "description": "Id do negócio no Nexo", "type": "string", "format": "uuid" },
+          "templateId": {
+            "description": "Contrato: o modelo que a pessoa escolheu, de templates. Proposta: o modelo que serviu de exemplo, se algum",
+            "type": "string",
+            "format": "uuid"
+          },
+          "documentId": { "description": "O documento que ganha a próxima versão", "type": "string", "format": "uuid" },
+          "proposalDocumentId": { "description": "Contrato: a proposta pronta de onde ele parte", "type": "string", "format": "uuid" },
+          "answers": {
+            "description": "As respostas confirmadas, todas: [{path (o do campo no questionário), text (como a pessoa disse)}]",
+            "type": "array",
+            "items": { "type": "object", "properties": {} }
+          },
+          "groups": {
+            "description": "Contrato: [{group, action: add|remove, item (remove: a posição, de 0)}], antes das respostas",
+            "type": "array",
+            "items": { "type": "object", "properties": {} }
+          },
+          "notes": {
+            "description": "Proposta: o que a pessoa disse na conversa que vale para a escrita (valores, prazos, condições, pedidos)",
+            "type": "string"
+          },
+          "format": {
+            "description": "Proposta: document (A4, o padrão) ou presentation (slides 16:9, com PPTX). No contexto, escolhe o sistema de desenho que volta; na escrita, o formato do HTML",
+            "type": "string",
+            "enum": ["document", "presentation"]
+          },
+          "exampleIds": {
+            "description": "Proposta, no contexto: os ids de references.examples cujo conteúdo vem em references.chosen, até 3. Ausente: o Nexo escolhe o exemplo para este negócio",
+            "type": "array",
+            "maxItems": 3,
+            "items": { "type": "string", "format": "uuid" }
+          },
+          "products": {
+            "description": "Produtos escolhidos do catálogo: [{productId, tier: {upTo}, quantity}]",
+            "type": "array",
+            "items": { "type": "object", "properties": {} }
+          },
+          "html": { "description": "O documento inteiro em HTML, pelas regras de writing. Até 120 mil caracteres", "type": "string" },
+          "adaptations": {
+            "description": "Contrato: [{kind: removed|adapted|requested, clause (o id da cláusula, s3, ou null), note}]",
+            "type": "array",
+            "items": { "type": "object", "properties": {} }
+          },
+          "changeRequest": {
+            "description": "Nova versão: o pedido de mudança da pessoa, palavra por palavra, guardado nela",
+            "type": "string"
+          },
+          "fileName": { "description": "modelo_enviar e modelo_abrir: o nome do arquivo (.pdf, .pptx, .docx ou .html)", "type": "string" },
+          "sizeInBytes": { "description": "modelo_enviar: o tamanho (PDF até 4 MB, os outros até 15 MB)", "type": "integer", "minimum": 1 },
+          "uploadId": { "description": "modelo_abrir: o que modelo_enviar devolveu", "type": "string", "format": "uuid" }
+        }
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Mandar a proposta ou o contrato escrito",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "document_outputs",
+      "server": "nexo",
+      "title": "Aceitar a versão e as saídas do documento",
+      "description": "O aceite e as saídas de uma versão pronta. aceitar marca a versão da proposta como aceita (no contrato a versão escrita já tem as saídas) e devolve as saídas e os contatos do negócio com e-mail; pdf, docx e pptx devolvem o link do arquivo (docx só no contrato, pptx só na proposta em apresentação); negociar abre a negociação e manda por e-mail um link para cada pessoa de people, com exatamente uma que aprova.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "saida": {
+            "description": "aceitar (e ver as saídas), pdf, docx (só o contrato), pptx (só a proposta em apresentação) ou negociar (manda e-mail ao cliente)",
+            "type": "string",
+            "enum": ["aceitar", "pdf", "docx", "pptx", "negociar"]
+          },
+          "documentId": { "description": "O documento", "type": "string", "format": "uuid" },
+          "versionId": { "description": "A versão. Ausente: a atual", "type": "string", "format": "uuid" },
+          "people": {
+            "description": "negociar: [{name, email, approver (true em exatamente uma)}], de 1 a 10",
+            "type": "array",
+            "items": { "type": "object", "properties": {} }
+          },
+          "message": { "description": "negociar: mensagem opcional no e-mail", "type": "string" }
+        },
+        "required": ["saida", "documentId"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Aceitar a versão e as saídas do documento",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "agent_document_version_html",
+      "server": "nexo",
+      "title": "O documento da versão",
+      "description": "A tela do app Prévia do Nexo: o HTML limpo da versão guardada e a situação dela. Só o app a vê; o texto do resultado não traz o HTML.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "documentId": { "description": "O document.id que o app mostra", "type": "string", "format": "uuid" },
+          "versionId": { "description": "O document.versionId que o app mostra", "type": "string", "format": "uuid" }
+        },
+        "required": ["documentId", "versionId"]
+      },
+      "kind": "read",
+      "hints": {
+        "title": "O documento da versão",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "team",
+      "server": "nexo",
+      "title": "Pauta do time e de um vendedor",
+      "description": "Para líderes: quem pede atenção hoje e por quê, com a pergunta do 1:1, e o painel de cada vendedor; com ownerId, o dele contra o time e o mês anterior.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ownerId": {
+            "description": "Vendedor para a pauta do 1:1. Aceita ownerId, userId ou nome completo ou parcial de nexo_context.time",
+            "type": "string",
+            "minLength": 1
+          },
+          "vendedor": {
+            "description": "Alias de ownerId. Aceita ownerId, userId ou nome completo ou parcial de nexo_context.time",
+            "type": "string",
+            "minLength": 1
+          },
+          "pipelineId": { "description": "Um funil. Ausente: todos", "type": "string", "format": "uuid" }
+        }
+      },
+      "kind": "read",
+      "hints": {
+        "title": "Pauta do time e de um vendedor",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "automations",
+      "server": "nexo",
+      "title": "Ler as automações",
+      "description": "As automações do Nexo (\"quando acontecer X, o Nexo faz Y\"): a lista com a regra em português e a última execução, uma em detalhe, o catálogo do que dá para montar (que vem antes de criar ou mudar), as entidades que os gatilhos entidade.criada, entidade.alterada e entidade.apagada escutam, com os campos de cada uma, e o que cada automação rodou. Só admin e líder. As mudanças são por automation_change e automation_apply. Com registros que vêm de fora do Nexo a regra reage a toda mudança que chega, e lead de fora só aceita criar tarefa, avisar e criar o negócio a partir do lead.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "parte": {
+            "description": "lista {status}, detalhe {flowId}, catalogo (o que dá para montar, com as entidades e os gatilhos genéricos), entidades {entity} (os registros que um gatilho escuta, com os campos; com entity, uma só), execucoes {flowId, state, limit} e modelos {modeloId, canal, registro}: a biblioteca de modelos de mensagem, com as variáveis do registro da regra, as chaves dos blocos e, no e-mail, a marca (nomes de cor, diretriz do guia, logos e o que falta)",
+            "type": "string",
+            "enum": ["lista", "detalhe", "catalogo", "entidades", "execucoes"]
+          },
+          "flowId": { "description": "A automação, como lista devolve", "type": "string", "format": "uuid" },
+          "status": {
+            "description": "lista: só as automações neste estado",
+            "type": "string",
+            "enum": ["draft", "active", "paused", "archived"]
+          },
+          "secao": {
+            "description": "catalogo: a parte do guia. Sem ela vem a forma do documento, as regras, as receitas e o índice; o detalhe de cada gatilho (gatilhos), ação (acoes), registro (registros) e entidade (entidades) vem na parte própria",
+            "type": "string",
+            "enum": ["forma", "gatilhos", "acoes", "registros", "entidades"]
+          },
+          "chaves": {
+            "description": "catalogo: nas partes de detalhe, só estas chaves, como o índice da forma as lista; sem elas, todas",
+            "type": "array",
+            "maxItems": 40,
+            "items": { "type": "string", "minLength": 1, "maxLength": 80 }
+          },
+          "state": {
+            "description": "execucoes: só neste estado",
+            "type": "string",
+            "enum": ["queued", "running", "waiting", "completed", "failed", "canceled"]
+          },
+          "limit": { "description": "execucoes: quantas, até 50", "type": "integer", "minimum": 1, "maximum": 50 },
+          "entity": {
+            "description": "entidades: uma entidade em detalhe (negócio, lead...), pela chave que a lista devolve",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "modeloId": { "description": "modelos: um modelo em detalhe, como a lista devolve", "type": "string", "format": "uuid" },
+          "canal": { "description": "modelos: só os modelos deste canal", "type": "string", "enum": ["email", "whatsapp"] },
+          "registro": {
+            "description": "modelos: as variáveis que a regra deste registro alcança; sem ele, as de todos os registros",
+            "type": "string",
+            "enum": ["negocio", "lead", "contato", "empresa", "reuniao"]
+          }
+        },
+        "required": ["parte"]
+      },
+      "kind": "read",
+      "hints": {
+        "title": "Ler as automações",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "analyses",
+      "server": "nexo",
+      "title": "Análises",
+      "description": "As análises do painel Análises: uma leitura escrita pela IA como página, com os números só do Nexo, avulsa ou enviada por e-mail de tempos em tempos. Lista as que a pessoa vê, dá o link da página, o histórico de envios e quem pode receber.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "parte": {
+            "description": "lista: as análises que a pessoa vê; pagina: o link da página atual de uma análise (analysisId); envios: o histórico de envios por e-mail (analysisId); pessoas: quem pode receber",
+            "type": "string",
+            "enum": ["lista", "pagina", "envios", "pessoas"]
+          },
+          "analysisId": { "description": "Id da análise, o de analyses parte lista", "type": "string", "format": "uuid" }
+        },
+        "required": ["parte"]
+      },
+      "kind": "read",
+      "hints": { "title": "Análises", "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false },
+      "confirmation": null
+    },
+    {
+      "name": "brain_read",
+      "server": "nexo",
+      "title": "Cérebro da empresa",
+      "description": "O Cérebro em vigor no alcance da pessoa: índice (index), busca híbrida e lista (search), detalhe com fontes e revisões (claim), avisos de conflito (notices) e link de material (material).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "acao": {
+            "description": "index, search (padrão), claim {id}, notices ou material {materialId}",
+            "type": "string",
+            "enum": ["index", "search", "claim", "notices", "material"]
+          },
+          "id": { "description": "claim: id da afirmação", "type": "string", "format": "uuid" },
+          "materialId": { "description": "material: id do material", "type": "string", "format": "uuid" },
+          "q": { "description": "search: busca híbrida", "type": "string", "minLength": 1, "maxLength": 500 },
+          "kind": { "description": "search: norm, fact ou manner", "type": "string", "enum": ["norm", "fact", "manner"] },
+          "level": {
+            "description": "search: company, area, team ou person",
+            "type": "string",
+            "enum": ["company", "area", "team", "person"]
+          },
+          "scopeId": { "description": "search: id de área, time ou pessoa", "type": "string", "format": "uuid" },
+          "origin": {
+            "description": "search: origem",
+            "type": "string",
+            "enum": ["human", "source", "inferred_team", "inferred_customer"]
+          },
+          "audience": { "description": "search: internal ou external", "type": "string", "enum": ["internal", "external"] },
+          "status": {
+            "description": "search: active (padrão), disabled, superseded ou expired",
+            "type": "string",
+            "enum": ["active", "disabled", "superseded", "expired"]
+          },
+          "subjectType": {
+            "description": "search: company, account, contact ou user",
+            "type": "string",
+            "enum": ["company", "account", "contact", "user"]
+          },
+          "subjectId": { "description": "search: id do sujeito", "type": "string", "format": "uuid" },
+          "limit": { "description": "search: limite", "type": "integer", "minimum": 1, "maximum": 200 }
+        }
+      },
+      "kind": "read",
+      "hints": {
+        "title": "Cérebro da empresa",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "dashboards",
+      "server": "nexo",
+      "title": "Painéis de relatórios",
+      "description": "Os painéis que a pessoa vê e os números de um relatório salvo, com o alcance do perfil da tela (\"quanto vendemos por origem\"). Para montar: catalogo e formato, os campos de cada operação de dashboard_change.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "parte": {
+            "description": "lista; painel: abas, relatórios e versões (dashboardId); catalogo: fontes, campos e medidas (text); relatorio: os números (dashboardId, reportId); valores: o que um filtro escolhe (source, field); formato: os campos de uma operação (op)",
+            "type": "string",
+            "enum": ["lista", "painel", "catalogo", "relatorio", "valores", "formato"]
+          },
+          "dashboardId": { "type": "string", "format": "uuid" },
+          "reportId": { "type": "string", "format": "uuid" },
+          "text": { "description": "catalogo: uma palavra do nome ou da descrição", "type": "string", "minLength": 1, "maxLength": 120 },
+          "source": { "description": "catalogo e valores: a fonte", "type": "string", "minLength": 1, "maxLength": 60 },
+          "kind": { "type": "string", "enum": ["field", "measure", "source", "link"] },
+          "field": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "search": { "type": "string", "maxLength": 100 },
+          "tabId": { "type": "string", "format": "uuid" },
+          "values": {
+            "description": "relatorio: por id de variável do painel (chave inexistente volta 400), um período ({ preset } entre today, yesterday, this_week, last_week, last_7_days, last_30_days, last_90_days, this_month, last_month, this_quarter, last_quarter, this_year, last_year, ou { from, to }) ou uma lista de valores",
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "tabValues": {
+            "description": "relatorio: values de cada aba, pelo id da aba e id da variável (chave inexistente volta 400)",
+            "type": "object",
+            "additionalProperties": { "type": "object", "additionalProperties": {} }
+          },
+          "op": {
+            "description": "formato: a operação",
+            "type": "string",
+            "enum": [
+              "set_panel",
+              "add_tab",
+              "add_tab_from_template",
+              "rename_tab",
+              "set_tab_variables",
+              "remove_tab",
+              "add_section",
+              "change_section",
+              "remove_section",
+              "add_report",
+              "change_report",
+              "remove_report",
+              "set_tab_audience",
+              "set_report_audience"
+            ]
+          },
+          "desde": { "type": "integer", "minimum": 0 }
+        },
+        "required": ["parte"]
+      },
+      "kind": "read",
+      "hints": {
+        "title": "Painéis de relatórios",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "meeting_types",
+      "server": "nexo",
+      "title": "Os tipos de reunião da empresa",
+      "description": "Os tipos de reunião ativos da empresa, cada um com id, nome, campo aberto (o que a empresa espera do tipo) e o padrão de origem, mais as últimas mudanças com quem fez. O id é o que meeting_change recebe em type.",
+      "inputSchema": { "type": "object", "properties": {} },
+      "kind": "read",
+      "hints": {
+        "title": "Os tipos de reunião da empresa",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "analysis_change",
+      "server": "nexo",
+      "title": "Montar, salvar ou mudar uma análise",
+      "description": "Monta a prévia de uma análise com os dados de hoje (roda a IA e gasta a franquia; nada é salvo), gera a análise escrita de um negócio (acao negocio com dealId: roda a IA e grava uma versão nova do artefato do negócio), salva a análise da prévia aprovada, muda, liga ou desliga o envio por e-mail (agenda e destinatários) ou apaga. Salvar, mudar, ligar, desligar e apagar mostram o que muda e devolvem o confirmationToken; com ele, gravam uma vez. Só o dono da análise muda, liga, desliga o envio ou apaga.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "acao": {
+            "description": "previa (title, brief e, se quiser, periodicity: monta a página com os dados de hoje, roda a IA e nada é salvo); negocio (dealId e, se quiser, brief: gera a análise escrita de um negócio, roda a IA e grava uma versão nova do artefato dele); salvar (title, brief e o previewId da previa); mudar (analysisId e o que muda: title, brief ou um previewId novo); ligar_envio (analysisId, periodicity, recipientUserIds e hour; também muda um envio já ligado); desligar_envio ou apagar (analysisId; apagar não tem volta)",
+            "type": "string",
+            "enum": ["previa", "negocio", "salvar", "mudar", "ligar_envio", "desligar_envio", "apagar"]
+          },
+          "analysisId": { "description": "Id da análise, o de analyses parte lista", "type": "string", "format": "uuid" },
+          "dealId": { "description": "Id do negócio, o de deal_brief ou deals_find", "type": "string", "format": "uuid" },
+          "title": { "description": "Título da análise, 1 a 120 caracteres", "type": "string", "minLength": 1, "maxLength": 120 },
+          "brief": {
+            "description": "O que a pessoa quer acompanhar, nas palavras dela, até 1.500 caracteres",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1500
+          },
+          "previewId": {
+            "description": "O previewId da prévia que a pessoa aprovou (ação previa de analysis_change); vale 2 horas",
+            "type": "string",
+            "format": "uuid"
+          },
+          "periodicity": {
+            "description": "Quando a análise é enviada: weekly {weekday}, monthly {dayOfMonth} ou custom {everyDays}",
+            "type": "object",
+            "properties": {
+              "kind": {
+                "description": "weekly, monthly ou custom (a cada N dias)",
+                "type": "string",
+                "enum": ["weekly", "monthly", "custom"]
+              },
+              "weekday": { "description": "weekly: 1 = segunda … 7 = domingo", "type": "integer", "minimum": 1, "maximum": 7 },
+              "dayOfMonth": { "description": "monthly: o dia do mês, 1 a 28", "type": "integer", "minimum": 1, "maximum": 28 },
+              "everyDays": { "description": "custom: a cada quantos dias, 1 a 90", "type": "integer", "minimum": 1, "maximum": 90 }
+            },
+            "required": ["kind"]
+          },
+          "hour": {
+            "description": "A hora do envio, 0 a 23, no fuso da empresa (padrão 8)",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 23
+          },
+          "recipientUserIds": {
+            "description": "Quem recebe por e-mail: os userId de analyses parte pessoas, de 1 a 20, sem repetir",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": { "type": "string", "format": "uuid" }
+          },
+          "confirmationToken": {
+            "description": "O confirmation.token que analysis_change devolveu para esta mudança; vale 10 minutos",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": ["acao"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Montar, salvar ou mudar uma análise",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "confirmation": { "field": "confirmationToken", "required": false }
+    },
+    {
+      "name": "brain_claim_change",
+      "server": "nexo",
+      "title": "Mudar afirmação do Cérebro",
+      "description": "Cria ou edita afirmações do Cérebro com vigência imediata (save), ativa ou desliga (set_status), publica ou revoga para clientes (set_external, admin) e desfaz revisão ou consolidação (undo).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "acao": {
+            "description": "save (cria com {kind, level, text, ...} ou edita com id + {expectedVersion, ...}), set_status (id + {expectedVersion, status: active|disabled}), set_external (id + {expectedVersion, publish}, admin em company), undo (id + {expectedVersion, revisionId|consolidationRunId})",
+            "type": "string",
+            "enum": ["save", "set_external", "set_status", "undo"]
+          },
+          "id": { "description": "Id da afirmação (ausente ao criar em save)", "type": "string", "format": "uuid" },
+          "dados": { "description": "Campos da ação", "type": "object", "properties": {} }
+        },
+        "required": ["acao"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Mudar afirmação do Cérebro",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "dashboard_apply",
+      "server": "nexo",
+      "title": "Salvar, restaurar ou apagar um painel",
+      "description": "Salva a prévia de dashboard_change como versão nova (ou cria o painel), traz de volta uma versão anterior ou apaga o painel. Recusa a prévia vencida e o painel que mudou depois dela. Escopo dashboards:write.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "acao": {
+            "description": "salvar: a prévia de dashboard_change; restaurar: uma versão anterior; apagar: o painel",
+            "type": "string",
+            "enum": ["salvar", "restaurar", "apagar"]
+          },
+          "proposalId": { "description": "salvar: o proposal.id da prévia", "type": "string", "format": "uuid" },
+          "summary": { "description": "salvar: a linha do histórico; sem ela vale a da prévia", "type": "string", "maxLength": 300 },
+          "dashboardId": { "description": "restaurar e apagar: o painel", "type": "string", "format": "uuid" },
+          "seq": { "description": "restaurar: a versão a trazer de volta, das versions de painel", "type": "integer", "minimum": 1 },
+          "baseSeq": { "description": "restaurar: o headSeq lido em painel; recusa se o painel andou", "type": "integer", "minimum": 0 }
+        },
+        "required": ["acao"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Salvar, restaurar ou apagar um painel",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "dashboard_change",
+      "server": "nexo",
+      "title": "Prévia de uma mudança em painel",
+      "description": "Prévia de criar ou mudar painel, aba, seção ou relatório: confere contra o catálogo, roda as consultas e devolve o proposal.id, o que muda e os números. Não salva; vale 2 horas e se salva com dashboard_apply. Escopo dashboards:write.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "dashboardId": { "description": "O painel a mudar; sem ele cria um painel novo", "type": "string", "format": "uuid" },
+          "summary": {
+            "description": "Uma linha dizendo o que a mudança faz, para o histórico de versões",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "operations": {
+            "description": "As operações, em ordem, cada uma com op e os campos que dashboards parte formato descreve. Aba, seção e relatório vão pela chave do painel; um novo leva a chave escolhida aqui",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 120,
+            "items": {
+              "type": "object",
+              "properties": {
+                "op": {
+                  "type": "string",
+                  "enum": [
+                    "set_panel",
+                    "add_tab",
+                    "add_tab_from_template",
+                    "rename_tab",
+                    "set_tab_variables",
+                    "remove_tab",
+                    "add_section",
+                    "change_section",
+                    "remove_section",
+                    "add_report",
+                    "change_report",
+                    "remove_report",
+                    "set_tab_audience",
+                    "set_report_audience"
+                  ]
+                }
+              },
+              "required": ["op"]
+            }
+          }
+        },
+        "required": ["summary", "operations"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Prévia de uma mudança em painel",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "prospect_cadence",
+      "server": "nexo",
+      "title": "Cadência do prospecto",
+      "description": "Cadência e ICP do prospecto de pré-vendas: estado, resumo (contatos por canal, últimos toques com o resultado de cada um, resposta, última interação e próximo passo), card (dados da empresa, cada um com a fonte), toque, resultado, parar, desfazer o último registro, padrão, rascunho (roda a IA), icp, ranking, medida (marcada, realizada, aceita e taxas).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "acao": {
+            "type": "string",
+            "enum": ["estado", "resumo", "card", "toque", "resultado", "parar", "desfazer", "padrao", "rascunho", "medida"]
+          },
+          "subjectType": { "type": "string", "enum": ["deal", "lead"] },
+          "subjectId": { "description": "Id do negócio ou lead", "type": "string", "format": "uuid" },
+          "dados": {
+            "description": "toque/resultado: channel, outcome, summary, nextChannel, returnAt; parar: reason; ranking: band, limit; medida: from, to, funnelRole, pipelineIds, ownerIds, stages (nexo ou crm: traz também a saúde do funil)",
+            "type": "object",
+            "additionalProperties": {}
+          }
+        },
+        "required": ["acao"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Cadência do prospecto",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "billing",
+      "server": "admin",
+      "title": "Plano e cobrança",
+      "description": "Como está o plano da empresa e as faturas, só leitura e só para administradores: assentos contratados e em uso, IA em %, excedente, próximo pagamento, situação da cobrança e cartão (bandeira e final), e a lista e o detalhe das faturas. Valores em centavos. Mudar assentos, pagar e trocar o cartão são da tela.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "parte": {
+            "description": "plano (assentos, IA em %, próximo pagamento, situação, cartão), faturas {page, pageSize} e fatura {invoiceId}",
+            "type": "string",
+            "enum": ["plano", "faturas", "fatura"]
+          },
+          "invoiceId": { "description": "fatura: o id, como faturas devolve", "type": "string", "format": "uuid" },
+          "page": { "description": "Página, de 1", "type": "integer", "minimum": 1 },
+          "pageSize": { "description": "Itens por página", "type": "integer", "minimum": 1, "maximum": 100 }
+        },
+        "required": ["parte"]
+      },
+      "kind": "read",
+      "hints": {
+        "title": "Plano e cobrança",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "configuration_change",
+      "server": "admin",
+      "title": "Prévia de uma mudança nas Configurações",
+      "description": "Prévia, sem gravar, do que o Copiloto muda nas Configurações: os números de WhatsApp (trocar o dono, pedir a conexão), a janela de envio e o e-mail pausado, as pendências por pessoa (convite, dicas, \"Não se aplica\"), os dados da empresa e o contexto da empresa (empresa, ICP, persona, proposta de valor, posicionamento, oferta e prova: trocar um campo, somar ou tirar um item de lista, confirmar um bloco como está; só admin, escopo context:write). Devolve o antes e o depois e o confirmation.token de configuration_apply. Conectar ou desconectar número, CRM ou agenda e criar token são pela tela, com a autorização do provedor.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "mudanca": {
+            "description": "whatsapp {acao: trocar_vendedor | pedir_conexao | lembrar | cancelar_pedido, numero, pessoa}; envio {ajuste: janela | religar_email, abre, fecha, dias}; pendencia {acao: convidar | mandar_dicas | nao_se_aplica | voltar_a_contar, pessoas, pendencia, motivo, nota}; empresa {nome, fuso, jeitoDeVender, periodoDoValor}; contexto {bloco: empresa | icp | persona | proposta_de_valor | posicionamento | oferta | prova, acao: campo_mudar | item_somar | item_tirar | bloco_confirmar, campo, valor, item, confirmaBlocoConfirmado}",
+            "type": "string",
+            "enum": ["whatsapp", "envio", "pendencia", "empresa", "contexto"]
+          },
+          "dados": { "description": "Os campos da mudança, como mudanca diz", "type": "object", "properties": {} }
+        },
+        "required": ["mudanca"]
+      },
+      "kind": "read",
+      "hints": {
+        "title": "Prévia de uma mudança nas Configurações",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "dashboards_alert_firings",
+      "server": "admin",
+      "title": "Disparos de um alerta",
+      "description": "As últimas 20 vezes que o alerta disparou, com o número que passou do limite e o que houve com o webhook.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "dashboardId": { "description": "O painel, pelo id que dashboards_list devolveu", "type": "string", "format": "uuid" },
+          "alertId": { "description": "O alerta, pelo id que dashboards_alerts devolveu", "type": "string", "format": "uuid" }
+        },
+        "required": ["dashboardId", "alertId"]
+      },
+      "kind": "read",
+      "hints": {
+        "title": "Disparos de um alerta",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "dashboards_alerts",
+      "server": "admin",
+      "title": "Alertas de um painel",
+      "description": "Os alertas do painel: quem edita o painel vê todos, os outros só os que criaram. O endereço de um webhook nunca volta, só o tipo e o host.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "dashboardId": { "description": "O painel, pelo id que dashboards_list devolveu", "type": "string", "format": "uuid" }
+        },
+        "required": ["dashboardId"]
+      },
+      "kind": "read",
+      "hints": {
+        "title": "Alertas de um painel",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "integration_health",
+      "server": "admin",
+      "title": "Saúde das integrações e como ligar um sistema",
+      "description": "Os problemas abertos das integrações (agenda, gravação, Assistente Nexo, WhatsApp), com o impacto e como resolver. A falha de conexão do WhatsApp aparece aqui com a pessoa e a última tentativa, e responde \"por que a empresa não conectou?\". Com ligar, o caminho para ligar outro sistema ao Nexo (ERP, planilha, banco de dados, API interna, pasta do Drive) pelo Nexo Connect, para essa pessoa, pelo plano e pelo perfil, em ligarSistema. Só lê: não cria conector.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "problema": { "description": "Um código (ex.: meet_scopes_missing). Ausente: todos", "type": "string" },
+          "ligar": {
+            "description": "Outro sistema que a pessoa quer ligar ao Nexo, e onde fica (ex.: \"o Protheus do servidor da empresa\"). Com ele, volta o caminho",
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 150
+          }
+        }
+      },
+      "kind": "read",
+      "hints": {
+        "title": "Saúde das integrações e como ligar um sistema",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "settings",
+      "server": "admin",
+      "title": "Ler regras e configurações",
+      "description": "O que a empresa configurou: as Regras do Nexo e a Base de conhecimento (só administradores), os alertas da liderança e os agentes de Proposta e Contrato (admin e líder), com o índice dos guias da pessoa. As mudanças são por settings_preview e settings_apply.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "secao": {
+            "description": "regras (as seções das Regras do Nexo), regra (uma, com section: os valores e o formato de changes), alertas_padrao, alertas, modelo (com agent), identidade, materiais e uso_base (a Base) e metas (filtros: month, metric)",
+            "type": "string",
+            "enum": ["regras", "regra", "alertas_padrao", "alertas", "modelo", "identidade", "materiais", "uso_base", "icp", "metas"]
+          },
+          "section": { "description": "A seção, como regras devolve", "type": "string" },
+          "agent": { "description": "proposal (Proposta) ou contract (Contrato)", "type": "string", "enum": ["proposal", "contract"] },
+          "filtros": {
+            "description": "materiais: searchText, category, usedBy, page, pageSize; metas: month, metric",
+            "type": "object",
+            "properties": {}
+          }
+        },
+        "required": ["secao"]
+      },
+      "kind": "read",
+      "hints": {
+        "title": "Ler regras e configurações",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "settings_preview",
+      "server": "admin",
+      "title": "Prévia de uma mudança",
+      "description": "O antes, o depois e o efeito de uma mudança nas regras e configurações, sem gravar, com o confirmation.token de settings_apply. Os formatos são os que settings devolve.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "acao": {
+            "description": "regra {section, changes ou reset}, alertas_padrao {alerts}, alerta {text: a IA do Nexo vira regra}, identidade_site {siteUrl}, identidade_modelo {templateId, colors, fonts, logos}, material_remover {materialId}",
+            "type": "string",
+            "enum": ["regra", "alertas_padrao", "alerta", "identidade_site", "identidade_modelo", "material_remover"]
+          },
+          "dados": { "description": "Os campos da ação, como acao diz", "type": "object", "properties": {} }
+        },
+        "required": ["acao"]
+      },
+      "kind": "read",
+      "hints": {
+        "title": "Prévia de uma mudança",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "skill_load",
+      "server": "admin",
+      "title": "Abrir um guia",
+      "description": "O texto de um guia da conexão ou de um item do Cérebro, que o índice de settings resume. `regras`: índice das regras do Nexo; o id de uma linha, a seção. Nome ou id fora do índice volta recusado.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "nome": {
+            "description": "O nome de um guia ou o id de um item de contexto do índice de settings, ou `regras` e os ids delas",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          }
+        },
+        "required": ["nome"]
+      },
+      "kind": "read",
+      "hints": { "title": "Abrir um guia", "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false },
+      "confirmation": null
+    },
+    {
+      "name": "brain_skills",
+      "server": "admin",
+      "title": "Skills do Cérebro",
+      "description": "Skills do Cérebro no alcance da pessoa (empresa, áreas, times e pessoal), servida no Nexo Admin: lista ativas e desligadas (list), detalhe com versões (get), criação ativa sem id ou edição e troca de status active/disabled com id (save) e remoção (remove).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "acao": {
+            "description": "list (skills no alcance, ativas e desligadas), get (detalhe e versões por id), save (criar sem id ou editar/ligar/desligar com id) ou remove (apagar por id)",
+            "type": "string",
+            "enum": ["list", "get", "save", "remove"]
+          },
+          "id": { "description": "Id da skill em get, save (edição) e remove", "type": "string", "minLength": 1, "maxLength": 160 },
+          "level": {
+            "description": "Camada da skill em list ou save (criação): company, area, team ou person",
+            "type": "string",
+            "enum": ["company", "area", "team", "person"]
+          },
+          "scopeId": {
+            "description": "Id da área ou do time em list ou save (criação: obrigatório em area/team; omitir em company; em person omitir ou usar o próprio userId)",
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "description": "Situação em list (filtro) ou save (edição: active ou disabled)",
+            "type": "string",
+            "enum": ["active", "disabled"]
+          },
+          "name": { "description": "Nome curto da skill em save", "type": "string", "minLength": 1, "maxLength": 160 },
+          "description": { "description": "Linha única de quando usar em save", "type": "string", "minLength": 1, "maxLength": 300 },
+          "body": { "description": "Corpo do procedimento em save", "type": "string", "minLength": 1, "maxLength": 4000 },
+          "expectedVersion": { "description": "Versão esperada em save (edição, controle de versão)", "type": "integer", "minimum": 1 },
+          "skillRole": {
+            "description": "Papel da skill (apenas copiloto; guias sdr/cs vivem nos agentes de atendimento)",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          }
+        },
+        "required": ["acao"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Skills do Cérebro",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "catalog_change",
+      "server": "admin",
+      "title": "Mudar o catálogo",
+      "description": "Cadastra, muda ou remove produtos (com preço único ou com tabela de faixas, priceTiers), ou importa uma planilha com prévia e token. Admin e líder.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "acao": {
+            "description": "criar ou mudar {name, code, unit, unitPriceInCents (opcional: null é sem preço no catálogo, diferente de 0), recurrence, taxRateInBasisPoints, taxLabel, active, shortDescription, longDescription, priceTiers: a tabela de faixas no lugar do preço único, { mode: flat ou per_unit, measure, tiers: [{ upTo, amountInCents }] }, upTo null só na última; mudar: ausente mantém a tabela, null tira, e trocar de preço único para faixas pede o novo e null no antigo}; remover; a planilha em etapas: modelo_planilha, enviar_planilha {fileName, sizeInBytes: a URL do PUT}, previa_planilha {uploadId e fileName, ou text em CSV: o token} e importar_planilha {importId, skipRowNumbers}",
+            "type": "string",
+            "enum": ["criar", "mudar", "remover", "modelo_planilha", "enviar_planilha", "previa_planilha", "importar_planilha"]
+          },
+          "productId": { "description": "mudar e remover: o produto", "type": "string", "format": "uuid" },
+          "dados": {
+            "description": "Os campos da ação. Preço em centavos: R$ 1.200,00 é 120000. Sem preço é null, nunca 0",
+            "type": "object",
+            "properties": {}
+          },
+          "confirmationToken": { "description": "O confirmation.token da prévia", "type": "string" }
+        },
+        "required": ["acao"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Mudar o catálogo",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "confirmation": { "field": "confirmationToken", "required": false }
+    },
+    {
+      "name": "configuration_apply",
+      "server": "admin",
+      "title": "Aplicar a mudança da prévia",
+      "description": "Grava a prévia que a pessoa aceitou, com o token dela, que vale uma vez e só enquanto a configuração não mudou.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "mudanca": {
+            "description": "whatsapp {acao: trocar_vendedor | pedir_conexao | lembrar | cancelar_pedido, numero, pessoa}; envio {ajuste: janela | religar_email, abre, fecha, dias}; pendencia {acao: convidar | mandar_dicas | nao_se_aplica | voltar_a_contar, pessoas, pendencia, motivo, nota}; empresa {nome, fuso, jeitoDeVender, periodoDoValor}; contexto {bloco: empresa | icp | persona | proposta_de_valor | posicionamento | oferta | prova, acao: campo_mudar | item_somar | item_tirar | bloco_confirmar, campo, valor, item, confirmaBlocoConfirmado}; a mesma da prévia",
+            "type": "string",
+            "enum": ["whatsapp", "envio", "pendencia", "empresa", "contexto"]
+          },
+          "dados": { "description": "Os campos da mudança, os mesmos da prévia", "type": "object", "properties": {} },
+          "confirmationToken": { "description": "O confirmation.token da prévia", "type": "string" }
+        },
+        "required": ["mudanca", "confirmationToken"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Aplicar a mudança da prévia",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "confirmation": { "field": "confirmationToken", "required": true }
+    },
+    {
+      "name": "crm_pipeline_change",
+      "server": "admin",
+      "title": "Mudar os funis do Nexo",
+      "description": "Cria, renomeia, reordena ou arquiva um funil de negócio, ticket ou lead, e acrescenta, muda, reordena ou arquiva as etapas dele. Nada se apaga; arquivar uma etapa com registros pede para onde movê-los. Lista os funis de qualquer CRM com o papel e a sugestão do Nexo (ação listar, só o escopo context:read) e escolhe o papel do funil: pré-vendas, vendas, pós-venda (com o recurso de pós-venda) ou fora (ação papel, vale para o funil de qualquer CRM). Lista as fases de etapa com o bloco de cada uma (ação fases, escopo context:read). Corrige como o Nexo lê o funil de qualquer CRM: a fase da etapa (etapa_fase), a fase que não se aplica (fase_nao_se_aplica) e o que a etapa significa (etapa_significado). Aplica na hora, com o token como autor e o escopo crm:schema; o acesso é o do perfil (editar a estrutura do CRM).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "acao": {
+            "description": "criar (objectType, name, stages), renomear (pipelineId, name), ordenar (objectType, pipelineIds), arquivar (pipelineId), etapa_criar (pipelineId, name, phase, outcome, probability), etapa_mudar (pipelineId, stageId e o que muda), etapa_ordenar (pipelineId, stageIds), etapa_arquivar (pipelineId, stageId, moveToStageId), listar (objectType opcional: os funis de qualquer CRM com o papel e a sugestão), papel (pipelineId, role), fases (role opcional, ou all), etapa_fase (pipelineId, stageId, phases, block num funil misto), fase_nao_se_aplica (pipelineId, phase, notApplicable), etapa_significado (pipelineId, stageId, entryFact, withinStage, normalHere). As três últimas valem para o funil de qualquer CRM",
+            "type": "string",
+            "enum": ["listar", "papel", "fases", "etapa_fase", "fase_nao_se_aplica", "etapa_significado"]
+          },
+          "objectType": {
+            "description": "Record type the pipeline holds: `deal`, `ticket` or `lead`",
+            "type": "string",
+            "enum": ["deal", "ticket", "lead"]
+          },
+          "pipelineId": { "type": "string", "format": "uuid" },
+          "stageId": { "type": "string", "format": "uuid" },
+          "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+          "stages": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "description": "Stage name, unique inside the pipeline", "type": "string", "minLength": 1, "maxLength": 100 },
+                "phase": {
+                  "description": "Canonical phase that feeds Radar and the readings (catalogue at GET /pipelines/phases). Required on deal stages; `won`/`lost` go with the same outcome",
+                  "type": ["string", "null"],
+                  "enum": ["prospecting", "qualification", "discovery", "proposal", "negotiation", "won", "lost", null]
+                },
+                "outcome": {
+                  "description": "Null for an open stage; `won` or `lost` closes the record that enters it",
+                  "type": ["string", "null"],
+                  "enum": ["won", "lost", null]
+                },
+                "probability": {
+                  "description": "Chance of winning a deal in this stage, from 0 to 1",
+                  "type": ["number", "null"],
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              },
+              "required": ["name", "phase", "outcome", "probability"]
+            }
+          },
+          "pipelineIds": { "type": "array", "minItems": 1, "items": { "type": "string", "format": "uuid" } },
+          "stageIds": { "type": "array", "minItems": 1, "items": { "type": "string", "format": "uuid" } },
+          "phase": {
+            "description": "etapa_criar e etapa_mudar: a fase da etapa (won e lost com o mesmo desfecho); fase_nao_se_aplica: a fase aberta do padrão",
+            "type": ["string", "null"],
+            "enum": [
+              "prospecting",
+              "qualification",
+              "discovery",
+              "proposal",
+              "negotiation",
+              "won",
+              "lost",
+              "connection",
+              "solution_demo",
+              "validation",
+              "closing",
+              null
+            ]
+          },
+          "outcome": {
+            "description": "Null for an open stage; `won` or `lost` closes the record that enters it",
+            "type": ["string", "null"],
+            "enum": ["won", "lost", null]
+          },
+          "probability": {
+            "description": "Chance of winning a deal in this stage, from 0 to 1",
+            "type": ["number", "null"],
+            "minimum": 0,
+            "maximum": 1
+          },
+          "role": {
+            "description": "Papel do funil: `pre_sales` (prospecto até virar oportunidade; fora do forecast e das metas de vendas), `sales` (entra na análise: Radar, conversão, forecast), `post_sales` (o cliente depois da venda: onboarding, renovação, cancelamento; fora do forecast e das metas; pede o recurso de pós-venda) ou `out` (suporte e o que não é jornada). Na ação fases, all lista todos os blocos",
+            "type": "string",
+            "enum": ["pre_sales", "sales", "post_sales", "out", "all"]
+          },
+          "moveToStageId": {
+            "description": "etapa_arquivar: a etapa ativa que recebe os registros",
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "phases": {
+            "description": "As fases do padrão que a etapa cobre, em qualquer ordem (o id, como crm_pipeline_phases devolve); vazio diz que a etapa não é fase de vendas",
+            "type": "array",
+            "maxItems": 7,
+            "items": {
+              "description": "Phase id of the standard; the catalogue at GET /pipelines/phases carries meaning and examples. The nine phases include connection, solution_demo, validation and closing; a pre-sales funnel (GET /pipelines/phases?role=pre_sales) uses prospecting, connection, qualification, opportunity_accepted and disqualified; a post-sales funnel (GET /pipelines/phases?role=post_sales) uses onboarding, active, renewal, renewed, expanded, reduced and cancelled",
+              "type": "string",
+              "enum": [
+                "prospecting",
+                "connection",
+                "qualification",
+                "discovery",
+                "solution_demo",
+                "validation",
+                "proposal",
+                "negotiation",
+                "closing",
+                "won",
+                "lost",
+                "opportunity_accepted",
+                "disqualified",
+                "onboarding",
+                "active",
+                "renewal",
+                "renewed",
+                "expanded",
+                "reduced",
+                "cancelled"
+              ]
+            }
+          },
+          "block": {
+            "description": "O bloco das fases num funil de vendas misto: pre_sales (prospecting, connection, qualification, disqualified), sales ou post_sales (com o recurso de pós-venda). Sem ele, as fases dizem o bloco; fases de dois blocos são recusadas",
+            "type": ["string", "null"],
+            "enum": ["pre_sales", "sales", "post_sales", null]
+          },
+          "notApplicable": {
+            "description": "true marks the phase \"não se aplica\" for this pipeline, false takes the mark off; repeating it changes nothing",
+            "type": "boolean"
+          },
+          "entryFact": {
+            "description": "O fato que faz o negócio entrar na etapa; null apaga",
+            "type": ["string", "null"],
+            "maxLength": 600
+          },
+          "withinStage": { "description": "O caminho dentro da etapa; null apaga", "type": ["string", "null"], "maxLength": 600 },
+          "normalHere": { "description": "O que é normal acontecer na etapa; null apaga", "type": ["string", "null"], "maxLength": 600 }
+        },
+        "required": ["acao"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Mudar os funis do Nexo",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "crm_property_change",
+      "server": "admin",
+      "title": "Mudar as propriedades do Nexo",
+      "description": "Lista as propriedades com o propertyId que as outras ações pedem (ação listar), cria, renomeia, arquiva ou restaura uma propriedade de um tipo de registro, ou um atributo dos produtos do catálogo (objectType product, em qualquer empresa), e acrescenta, reordena, renomeia, arquiva ou restaura as opções de uma lista. O nome interno e o valor de uma opção nunca mudam. Listar pede só o escopo context:read; as outras ações: Aplica na hora, com o token como autor e o escopo crm:schema; o acesso é o do perfil (editar a estrutura do CRM).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "objectType": {
+            "description": "deal, company, contact, ticket or lead, which need the records in the Nexo; or product, an attribute of the products of the catalog, which any company defines",
+            "type": "string",
+            "enum": ["deal", "company", "contact", "ticket", "lead", "product"]
+          },
+          "name": {
+            "description": "Internal name: lowercase letter first, then lowercase letters, digits and _; it never changes after creation",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "label": {
+            "description": "Name the screens show; renaming changes only this",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "description": { "description": "What the property means for the company", "type": ["string", "null"], "maxLength": 2000 },
+          "groupName": { "description": "Group the property is shown under", "type": ["string", "null"], "maxLength": 100 },
+          "valueType": {
+            "description": "text, number, money (whole cents), date (AAAA-MM-DD), datetime, bool, option (one of a list) or options (many)",
+            "type": "string",
+            "enum": ["text", "number", "money", "date", "datetime", "bool", "option", "options"]
+          },
+          "nature": {
+            "description": "What kind of information it is, as Nexo reads it: profile, channel, process, post_sale or other; other by default",
+            "type": "string",
+            "enum": ["profile", "channel", "process", "post_sale", "other"]
+          },
+          "options": {
+            "description": "Options of a list property, in display order",
+            "type": "array",
+            "maxItems": 1000,
+            "items": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "description": "Internal value of the option, stored on each record; it never changes after creation and cannot hold ;",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "label": { "description": "Label the screens show for the option", "type": "string", "minLength": 1, "maxLength": 200 }
+              },
+              "required": ["value", "label"]
+            }
+          },
+          "acao": {
+            "description": "listar (objectType, opcional: as propriedades com o propertyId que as outras ações pedem; product lista os atributos dos produtos), criar (objectType, name, label, valueType, options), renomear (propertyId, label e description, a atual para mantê-la), arquivar e restaurar (propertyId), opcao_criar (propertyId, value, label), opcao_ordenar (propertyId, values), opcao_renomear (propertyId, value, label), opcao_arquivar e opcao_restaurar (propertyId, value)",
+            "type": "string",
+            "enum": [
+              "listar",
+              "criar",
+              "renomear",
+              "arquivar",
+              "restaurar",
+              "opcao_criar",
+              "opcao_ordenar",
+              "opcao_renomear",
+              "opcao_arquivar",
+              "opcao_restaurar"
+            ]
+          },
+          "propertyId": { "type": "string", "format": "uuid" },
+          "value": { "description": "O valor interno de uma opção", "type": "string", "minLength": 1, "maxLength": 100 },
+          "values": {
+            "description": "opcao_ordenar: todos os valores, na ordem nova",
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string" }
+          }
+        },
+        "required": ["acao"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Mudar as propriedades do Nexo",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "dashboards_alert_change",
+      "server": "admin",
+      "title": "Mudar, pausar ou retomar um alerta",
+      "description": "Só quem criou o alerta muda a regra, os canais ou o horário; quem edita o painel pausa ou retoma. Retomar um alerta parado confere de novo na hora. Exige o escopo dashboards:write.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": { "description": "Name of the alert, as it appears in the message", "type": "string", "minLength": 1, "maxLength": 120 },
+          "rule": {
+            "description": "What is watched and when it fires",
+            "type": "object",
+            "properties": {
+              "series": {
+                "description": "Series of the report that is watched, written query key and measure position: A:m0 is the first measure of query A",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80,
+                "pattern": "^[A-Za-z0-9_-]+:m\\d$"
+              },
+              "reduce": {
+                "description": "How the rows of the report become one number: last = the latest time bucket (or the only row), sum, avg, min or max of all rows",
+                "type": "string",
+                "enum": ["last", "sum", "avg", "min", "max"],
+                "default": "last"
+              },
+              "condition": {
+                "description": "When the alert fires",
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": { "type": "string", "enum": ["above"] },
+                      "value": {
+                        "description": "Fires when the value goes above this; in the unit of the series (money in cents, percent 0 to 100)",
+                        "type": "number"
+                      }
+                    },
+                    "required": ["kind", "value"]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": { "type": "string", "enum": ["below"] },
+                      "value": {
+                        "description": "Fires when the value goes below this; in the unit of the series (money in cents, percent 0 to 100)",
+                        "type": "number"
+                      }
+                    },
+                    "required": ["kind", "value"]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": { "type": "string", "enum": ["change"] },
+                      "direction": {
+                        "description": "up = rose, down = fell, any = either way",
+                        "type": "string",
+                        "enum": ["up", "down", "any"]
+                      },
+                      "percent": {
+                        "description": "Fires when the value moved this much, in percent, against the previous period; the query of the series must have a comparison",
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100000
+                      }
+                    },
+                    "required": ["kind", "direction", "percent"]
+                  }
+                ]
+              }
+            },
+            "required": ["series", "condition"]
+          },
+          "notify": {
+            "type": "object",
+            "properties": {
+              "nexo": { "type": "boolean" },
+              "email": { "type": "boolean" },
+              "recipients": {
+                "description": "People of the company who also get the Nexo notification and the e-mail, besides the creator. They get it even if they cannot see the report; the creator is warned when the alert is created",
+                "type": "array",
+                "maxItems": 20,
+                "items": { "type": "string", "format": "uuid" }
+              },
+              "webhook": {
+                "description": "Message to a channel of the company",
+                "type": ["object", "null"],
+                "properties": {
+                  "kind": {
+                    "description": "slack = incoming webhook of Slack (hooks.slack.com); google_chat = incoming webhook of a Google Chat space (chat.googleapis.com); generic = any public HTTPS address, which receives a JSON document",
+                    "type": "string",
+                    "enum": ["slack", "google_chat", "generic"]
+                  },
+                  "url": {
+                    "description": "Incoming webhook address, HTTPS only. It is stored encrypted and never returned; a private or internal address is refused",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048
+                  }
+                },
+                "required": ["kind", "url"]
+              }
+            }
+          },
+          "intervalMinutes": {
+            "description": "How often the report is checked, in minutes: 15, 30, 60, 360, 1440",
+            "anyOf": [
+              { "type": "number", "minimum": 15, "maximum": 15 },
+              { "type": "number", "minimum": 30, "maximum": 30 },
+              { "type": "number", "minimum": 60, "maximum": 60 },
+              { "type": "number", "minimum": 360, "maximum": 360 },
+              { "type": "number", "minimum": 1440, "maximum": 1440 }
+            ]
+          },
+          "cooldownMinutes": {
+            "description": "Minimum time between two messages of the same alert, in minutes, even if the condition stays true or comes back",
+            "type": "integer",
+            "minimum": 15,
+            "maximum": 10080
+          },
+          "status": {
+            "description": "paused stops the checks; active starts them again (a stopped alert needs its creator to have access again)",
+            "type": "string",
+            "enum": ["active", "paused"]
+          },
+          "dashboardId": { "description": "O painel, pelo id que dashboards_list devolveu", "type": "string", "format": "uuid" },
+          "alertId": { "description": "O alerta, pelo id que dashboards_alerts devolveu", "type": "string", "format": "uuid" }
+        },
+        "required": ["dashboardId", "alertId"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Mudar, pausar ou retomar um alerta",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "dashboards_alert_create",
+      "server": "admin",
+      "title": "Criar um alerta num relatório do painel",
+      "description": "Vigia um número do relatório e avisa quando passa de um limite ou varia uma porcentagem contra o período anterior, pela notificação e pelo e-mail do Nexo e por um webhook de Slack, Google Chat ou genérico (só HTTPS e endereço público). Lê o número agora. Pede poder editar o painel. Exige o escopo dashboards:write.",
+      "inputSchema": {
+        "description": "A rule that watches a number of a report",
+        "type": "object",
+        "properties": {
+          "reportId": { "description": "Report of the panel that is watched", "type": "string", "format": "uuid" },
+          "name": { "description": "Name of the alert, as it appears in the message", "type": "string", "minLength": 1, "maxLength": 120 },
+          "rule": {
+            "description": "What is watched and when it fires",
+            "type": "object",
+            "properties": {
+              "series": {
+                "description": "Series of the report that is watched, written query key and measure position: A:m0 is the first measure of query A",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80,
+                "pattern": "^[A-Za-z0-9_-]+:m\\d$"
+              },
+              "reduce": {
+                "description": "How the rows of the report become one number: last = the latest time bucket (or the only row), sum, avg, min or max of all rows",
+                "type": "string",
+                "enum": ["last", "sum", "avg", "min", "max"],
+                "default": "last"
+              },
+              "condition": {
+                "description": "When the alert fires",
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": { "type": "string", "enum": ["above"] },
+                      "value": {
+                        "description": "Fires when the value goes above this; in the unit of the series (money in cents, percent 0 to 100)",
+                        "type": "number"
+                      }
+                    },
+                    "required": ["kind", "value"]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": { "type": "string", "enum": ["below"] },
+                      "value": {
+                        "description": "Fires when the value goes below this; in the unit of the series (money in cents, percent 0 to 100)",
+                        "type": "number"
+                      }
+                    },
+                    "required": ["kind", "value"]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": { "type": "string", "enum": ["change"] },
+                      "direction": {
+                        "description": "up = rose, down = fell, any = either way",
+                        "type": "string",
+                        "enum": ["up", "down", "any"]
+                      },
+                      "percent": {
+                        "description": "Fires when the value moved this much, in percent, against the previous period; the query of the series must have a comparison",
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100000
+                      }
+                    },
+                    "required": ["kind", "direction", "percent"]
+                  }
+                ]
+              }
+            },
+            "required": ["series", "condition"]
+          },
+          "notify": {
+            "description": "Where the message goes; at least one channel",
+            "type": "object",
+            "properties": {
+              "nexo": {
+                "description": "Notification in the Nexo, to the person who created the alert",
+                "type": "boolean",
+                "default": true
+              },
+              "email": { "description": "E-mail to the person who created the alert", "type": "boolean", "default": false },
+              "recipients": {
+                "description": "People of the company who also get the Nexo notification and the e-mail, besides the creator. They get it even if they cannot see the report; the creator is warned when the alert is created",
+                "type": "array",
+                "maxItems": 20,
+                "items": { "type": "string", "format": "uuid" },
+                "default": []
+              },
+              "webhook": {
+                "description": "Message to a channel of the company",
+                "type": ["object", "null"],
+                "properties": {
+                  "kind": {
+                    "description": "slack = incoming webhook of Slack (hooks.slack.com); google_chat = incoming webhook of a Google Chat space (chat.googleapis.com); generic = any public HTTPS address, which receives a JSON document",
+                    "type": "string",
+                    "enum": ["slack", "google_chat", "generic"]
+                  },
+                  "url": {
+                    "description": "Incoming webhook address, HTTPS only. It is stored encrypted and never returned; a private or internal address is refused",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048
+                  }
+                },
+                "required": ["kind", "url"]
+              }
+            }
+          },
+          "intervalMinutes": {
+            "description": "How often the report is checked, in minutes: 15, 30, 60, 360, 1440",
+            "default": 60,
+            "anyOf": [
+              { "type": "number", "minimum": 15, "maximum": 15 },
+              { "type": "number", "minimum": 30, "maximum": 30 },
+              { "type": "number", "minimum": 60, "maximum": 60 },
+              { "type": "number", "minimum": 360, "maximum": 360 },
+              { "type": "number", "minimum": 1440, "maximum": 1440 }
+            ]
+          },
+          "cooldownMinutes": {
+            "description": "Minimum time between two messages of the same alert, in minutes, even if the condition stays true or comes back",
+            "type": "integer",
+            "minimum": 15,
+            "maximum": 10080,
+            "default": 1440
+          },
+          "dashboardId": { "description": "O painel, pelo id que dashboards_list devolveu", "type": "string", "format": "uuid" }
+        },
+        "required": ["reportId", "name", "rule", "notify", "dashboardId"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Criar um alerta num relatório do painel",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "dashboards_alert_remove",
+      "server": "admin",
+      "title": "Apagar um alerta",
+      "description": "Quem criou o alerta ou quem edita o painel; o endereço do webhook é apagado. Exige o escopo dashboards:write.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "dashboardId": { "description": "O painel, pelo id que dashboards_list devolveu", "type": "string", "format": "uuid" },
+          "alertId": { "description": "O alerta, pelo id que dashboards_alerts devolveu", "type": "string", "format": "uuid" }
+        },
+        "required": ["dashboardId", "alertId"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Apagar um alerta",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "knowledge_change",
+      "server": "admin",
+      "title": "Materiais da Base",
+      "description": "Envia, confirma e muda materiais da Base (nome, tipo, agentes, nível, público). Afirmações individuais mudam por brain_claim_change. Remover material: material_remover em settings_preview. Só administradores.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "acao": {
+            "description": "material_enviar {fileName, sizeInBytes, category, name, agents, level, scopeId, audience (internal padrão, ou external para clientes — só no nível company), topics: a URL do PUT}, material_confirmar {materialId, versionId}, material_mudar {materialId, name, category, agents, level, scopeId: a empresa ou uma área; alargar quem lê devolve placeMove.sees e um token, e a mesma chamada com confirmationToken faz a troca; colisão no destino recusa sem gravar e lista em placeMove.leftOut; descer um material externo o torna interno junto com as afirmações exclusivas, e voltar para a empresa não publica de novo, avise a pessoa antes; audience internal ou external (só no nível company) vale para as próximas leituras, sem publicar o que já existe}",
+            "type": "string",
+            "enum": ["material_enviar", "material_confirmar", "material_mudar"]
+          },
+          "dados": { "description": "Os campos da ação", "type": "object", "properties": {} },
+          "confirmationToken": { "description": "O confirmation.token da prévia", "type": "string" }
+        },
+        "required": ["acao"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Materiais da Base",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "confirmation": { "field": "confirmationToken", "required": false }
+    },
+    {
+      "name": "meeting_types_change",
+      "server": "admin",
+      "title": "Mudar os tipos de reunião da empresa",
+      "description": "Cria, renomeia, edita o campo aberto ou remove um tipo de reunião da empresa. Remover não muda as reuniões já lidas, que ficam com o nome da época. Aplica na hora, com o token como autor. Só admin, com o escopo calibration:write.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "acao": {
+            "description": "criar {name, openField}, renomear {meetingTypeId, name}, editar_campo {meetingTypeId, openField} ou remover {meetingTypeId}",
+            "type": "string",
+            "enum": ["criar", "renomear", "editar_campo", "remover"]
+          },
+          "meetingTypeId": { "description": "O id do tipo, de meeting_types", "type": "string", "format": "uuid" },
+          "name": { "description": "O nome do tipo novo ou o nome novo", "type": "string", "minLength": 1, "maxLength": 80 },
+          "openField": {
+            "description": "O texto do campo aberto: o que a empresa espera desse tipo de reunião; vazio ou nulo limpa o campo",
+            "type": ["string", "null"],
+            "maxLength": 3000
+          }
+        },
+        "required": ["acao"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Mudar os tipos de reunião da empresa",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "settings_apply",
+      "server": "admin",
+      "title": "Aplicar uma mudança",
+      "description": "Grava a mudança da prévia com o token dela; o token vale uma vez.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "acao": {
+            "description": "Com o token: regra {section, changes}, regra_padrao {section}, alertas_padrao {alerts}, alerta_criar {text, rule}, identidade_modelo {templateId, colors, fonts, logos}, material_remover {materialId}. Sem: alerta_ligar {ruleId, enabled}, alerta_remover {ruleId}, identidade {primaryColor, secondaryColor, textColor, titleFont, bodyFont}, guia_da_marca {brandGuide: o guia inteiro, ou null para apagar}, logo_importar {variant, url}, logo_remover {variant}, meta {month, ownerId (nulo: o time), amountInCents ou metric com quantity (nulo tira), repeatMonths}",
+            "type": "string",
+            "enum": [
+              "regra",
+              "regra_padrao",
+              "alertas_padrao",
+              "alerta_criar",
+              "alerta_ligar",
+              "alerta_remover",
+              "identidade",
+              "guia_da_marca",
+              "identidade_modelo",
+              "logo_importar",
+              "logo_remover",
+              "material_remover",
+              "icp_corrigir",
+              "icp_limpar",
+              "meta"
+            ]
+          },
+          "dados": { "description": "Os campos da ação, os mesmos da prévia", "type": "object", "properties": {} },
+          "confirmationToken": { "description": "O confirmation.token da prévia", "type": "string" }
+        },
+        "required": ["acao"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Aplicar uma mudança",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "confirmation": { "field": "confirmationToken", "required": false }
+    },
+    {
+      "name": "access_apply",
+      "server": "admin",
+      "title": "Aplicar a mudança de acesso da prévia",
+      "description": "Segundo passo, só depois do sim da pessoa: aplica exatamente a prévia de access_preview pelo changeSetId dela, uma vez só. Recusa a prévia vencida e a de um acesso que mudou depois dela. status=awaiting_approval quer dizer que não foi aplicada: warnings diz o motivo e approvalUrl é a tela onde um admin decide. Toda mudança aplicada se desfaz por 30 dias com access_undo. Só administradores, com o escopo access:admin.",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "changeSetId": { "description": "Id of the access change, from the preview", "type": "string", "format": "uuid" } },
+        "required": ["changeSetId"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Aplicar a mudança de acesso da prévia",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "access_change_get",
+      "server": "admin",
+      "title": "Uma mudança de acesso",
+      "description": "Uma mudança de acesso da empresa: a situação, quem pediu e por onde (pessoa, agente ou token), as mudanças, quem ganhou e quem perdeu acesso e até quando se desfaz. Só administradores, com o escopo access:admin.",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "changeSetId": { "description": "Id of the access change, from the preview", "type": "string", "format": "uuid" } },
+        "required": ["changeSetId"]
+      },
+      "kind": "read",
+      "hints": {
+        "title": "Uma mudança de acesso",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "access_changes_list",
+      "server": "admin",
+      "title": "Mudanças de acesso da empresa",
+      "description": "As últimas 50 mudanças de acesso da empresa, mais novas primeiro, com quem pediu e por onde (pessoa, agente ou token), as mudanças e a situação. Sem status, todas menos as prévias nunca aplicadas; com status=awaiting_approval, as que esperam um admin na tela. Só administradores, com o escopo access:admin.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "description": "`pending` (preview not applied yet), `awaiting_approval` (held until an admin approves on screen), `applied`, `rejected`, `expired` or `undone`",
+            "type": "string",
+            "enum": ["pending", "awaiting_approval", "applied", "rejected", "expired", "undone"]
+          }
+        }
+      },
+      "kind": "read",
+      "hints": {
+        "title": "Mudanças de acesso da empresa",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "access_explain_record",
+      "server": "admin",
+      "title": "Por que alguém vê ou não vê um negócio",
+      "description": "O que decidiu se a pessoa vê o negócio (o escopo que cada perfil dela dá, o mais amplo que vale e a relação com o dono) e a correção possível, já no formato de access_preview (profile_permissions), com o impacto. Só administradores, com o escopo access:admin.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "userId": { "description": "Person whose access is explained", "type": "string", "format": "uuid" },
+          "object": {
+            "description": "`deals`; companies and contacts come when their screens add the profile reach to what the person already sees",
+            "type": "string",
+            "enum": ["deals"]
+          },
+          "recordId": { "description": "Id of the record", "type": "string", "format": "uuid" }
+        },
+        "required": ["userId", "object", "recordId"]
+      },
+      "kind": "read",
+      "hints": {
+        "title": "Por que alguém vê ou não vê um negócio",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "access_member_add",
+      "server": "admin",
+      "title": "Adicionar uma pessoa à equipe",
+      "description": "Só depois do sim da pessoa: cria a conta com nome, e-mail, perfil e assento (viewer quando ausente; o pago entra na cobrança). O e-mail de quem está só na lista escolhe essa pessoa: o perfil substitui os que ela tinha e assento ausente mantém o dela. Nos dois casos a pessoa ganha login e recebe uma vez o e-mail \"Você tem acesso ao Nexo\"; não há convite a aceitar. Admin não entra por aqui: adicione com outro perfil e dê o de admin com access_preview, que espera um admin na tela. Só administradores, com o escopo access:admin.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": { "description": "Name of the person being added", "type": "string", "minLength": 2, "maxLength": 120 },
+          "email": { "description": "E-mail the person will sign in with", "type": "string", "format": "email" },
+          "profileId": {
+            "description": "Active profile of the company the person gets, not an admin one: giving the admin profile goes through the preview, which waits for an admin on screen. Someone chosen from the list leaves the profiles they held for this one",
+            "type": "string",
+            "format": "uuid"
+          },
+          "seat": {
+            "description": "`paid` pays the seat and the Nexo reads their meetings, WhatsApp, e-mail and the deals they own; `viewer` costs nothing, sees what is on the platform and nothing of theirs is read by the AI",
+            "type": "string",
+            "enum": ["paid", "viewer"]
+          }
+        },
+        "required": ["name", "email", "profileId"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Adicionar uma pessoa à equipe",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "access_member_deactivate",
+      "server": "admin",
+      "title": "Inativar uma pessoa",
+      "description": "Só depois do sim da pessoa: encerra as sessões e os tokens dela na hora e bloqueia novas entradas; o histórico e os negócios ficam. Ninguém inativa a própria conta nem o último admin. Volta com access_member_reactivate. Só administradores, com o escopo access:admin.",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "userId": { "description": "Id of the member", "type": "string", "format": "uuid" } },
+        "required": ["userId"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Inativar uma pessoa",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "access_member_person_set",
+      "server": "admin",
+      "title": "Pessoa ou usuário de integração",
+      "description": "Só depois do sim da pessoa: isPerson false marca um usuário de integração do CRM, que nunca entra nem tem token, e encerra as sessões e os tokens dele na hora; true volta a ser pessoa. Ninguém marca a própria conta nem o último admin, e virar pessoa quem tem o perfil de admin é na tela. Só administradores, com o escopo access:admin.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "userId": { "description": "Id of the member", "type": "string", "format": "uuid" },
+          "isPerson": {
+            "description": "true: uma pessoa, que entra e recebe código; false: um usuário de integração, que nunca entra nem tem token",
+            "type": "boolean"
+          }
+        },
+        "required": ["userId", "isPerson"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Pessoa ou usuário de integração",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "access_member_reactivate",
+      "server": "admin",
+      "title": "Reativar uma pessoa",
+      "description": "Só depois do sim da pessoa: traz de volta quem um admin inativou. Quem foi desativado no CRM volta sozinho quando é reativado lá. Quem voltaria como admin só um admin reativa, na tela. Só administradores, com o escopo access:admin.",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "userId": { "description": "Id of the member", "type": "string", "format": "uuid" } },
+        "required": ["userId"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Reativar uma pessoa",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "access_member_seat_set",
+      "server": "admin",
+      "title": "Assento pago ou viewer",
+      "description": "Só depois do sim da pessoa: o assento pago entra na cobrança de cada ciclo e o Nexo passa a ler o que é da pessoa; o viewer não custa nada e só vê o que já está na plataforma. O assento pago também escolhe quem está só na lista: a pessoa ganha login e recebe uma vez o e-mail \"Você tem acesso ao Nexo\". Passar para viewer não dá acesso. Quem está só na lista com o perfil de admin é escolhido na tela. Só administradores, com o escopo access:admin.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "userId": { "description": "Id of the member", "type": "string", "format": "uuid" },
+          "seat": {
+            "description": "`paid` pays the seat and the Nexo reads their meetings, WhatsApp, e-mail and the deals they own; `viewer` costs nothing, sees what is on the platform and nothing of theirs is read by the AI",
+            "type": "string",
+            "enum": ["paid", "viewer"]
+          }
+        },
+        "required": ["userId", "seat"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Assento pago ou viewer",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "access_members",
+      "server": "admin",
+      "title": "Equipe da empresa",
+      "description": "Todas as pessoas da empresa, ativas ou não: perfis, assento (pago ou viewer), time, situação e último acesso, com o id que as outras ferramentas de equipe usam. Só administradores, com o escopo access:admin.",
+      "inputSchema": { "type": "object", "properties": {} },
+      "kind": "read",
+      "hints": {
+        "title": "Equipe da empresa",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "access_owner_kind_set",
+      "server": "admin",
+      "title": "Confirmar o tipo de um dono",
+      "description": "Só depois do sim da pessoa: marca o dono como pessoa, fila ou conta de sistema, com um motivo curto. O dono sai (ou volta) das médias do time, da lista de vendedores e do relatório mensal; os negócios e o alcance ficam. Só administradores, com o escopo access:admin.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "description": "Kind the admin confirms; `person` puts the owner back in the team numbers",
+            "type": "string",
+            "enum": ["person", "queue", "system"]
+          },
+          "kindReason": {
+            "description": "Short reason shown next to the owner (fila de pré-venda, conta de sistema, ex-funcionário); ignored for `person`",
+            "type": ["string", "null"],
+            "maxLength": 200
+          },
+          "ownerId": { "description": "The owner, by the id access_owners returned", "type": "string", "format": "uuid" }
+        },
+        "required": ["kind", "ownerId"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Confirmar o tipo de um dono",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "access_owners",
+      "server": "admin",
+      "title": "Donos de negócio",
+      "description": "Quem é dono de negócio, com a pessoa do Nexo ligada, quantos negócios abertos, decididos e ganhos tem, o tipo que um admin confirmou e o que o Nexo sugere. Ligar uma pessoa a um dono muda o alcance dela e fica na tela. Só administradores, com o escopo access:admin.",
+      "inputSchema": { "type": "object", "properties": {} },
+      "kind": "read",
+      "hints": {
+        "title": "Donos de negócio",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "access_preview",
+      "server": "admin",
+      "title": "Prévia de uma mudança de acesso",
+      "description": "Primeiro passo para mudar o acesso: as permissões de um perfil (profile_permissions, a lista inteira), criar um perfil (profile_create, com um id perfil:<nome> que as mudanças seguintes usam), dar (profile_give) e tirar (profile_take) um perfil de pessoas, e criar, renomear, mover ou apagar times, com o líder e as pessoas (uma árvore inteira vai numa prévia só, cada time novo com um id nova:<nome>). A pessoa soma os perfis que tem; Admin e Somente leitura valem sozinhos, e dar um deles substitui os perfis dela. A prévia compara a soma de cada pessoa antes e depois: quem ganha e quem perde acesso e o quê, com as contagens do Nexo (nunca invente esses números), os avisos da trava e o confirmation.changeSetId, que vale 2 horas. Nada muda antes de access_apply: mostre o resultado e peça a confirmação. Uma mudança que aumentaria o acesso de quem pede, ou daria um perfil de admin a alguém, não é aplicada por aqui: fica aguardando um admin na tela do Nexo (outro admin, quando é o acesso de quem pede que cresce). Só administradores, com o escopo access:admin.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "changes": {
+            "description": "Changes applied in order: profile policy, record reach or permissions, a profile given to people, a team created, renamed, moved or deleted, people in or out of a team, a new leader. A whole tree of teams goes in one list: each team_create first, then the changes that point to it by its nova: id",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 40,
+            "items": {
+              "description": "One proposed change, in the same shape as the body of the route that applies it",
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "description": "The whole list of permissions of a profile (Admin and Somente leitura are fixed and never change)",
+                      "type": "string",
+                      "enum": ["profile_permissions"]
+                    },
+                    "profileId": { "description": "Profile id, from the profiles of the company", "type": "string", "format": "uuid" },
+                    "permissions": {
+                      "description": "The permissions the profile ends up with, one entry per resource and action, resource ids from the access catalog; what is not listed is not allowed",
+                      "type": "array",
+                      "maxItems": 400,
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "resource": {
+                            "description": "Id of a resource of the access catalog, e.g. `record.deals` or `module.meetings`",
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 80
+                          },
+                          "action": {
+                            "description": "`view`, `edit` (create, change and delete) or `export`",
+                            "type": "string",
+                            "enum": ["view", "edit", "export", "use", "create", "delete", "approve"]
+                          },
+                          "scope": {
+                            "description": "`own` (their own), `team` (their team and the teams below) or `all`; only on record resources, on Time and on tool.flows",
+                            "type": "string",
+                            "enum": ["own", "team", "all"]
+                          }
+                        },
+                        "required": ["resource", "action"]
+                      }
+                    }
+                  },
+                  "required": ["kind", "profileId", "permissions"]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "description": "Create a profile; the changes after it in the list point to it by its perfil: id",
+                      "type": "string",
+                      "enum": ["profile_create"]
+                    },
+                    "profileId": {
+                      "description": "Id of a profile this same list creates, chosen by whoever asks: perfil: and a slug (perfil:closer)",
+                      "type": "string",
+                      "pattern": "^perfil:[a-z0-9-]{1,40}$"
+                    },
+                    "name": {
+                      "description": "Name shown in Perfis, unique among the active profiles of the company",
+                      "type": "string",
+                      "minLength": 2,
+                      "maxLength": 60
+                    },
+                    "description": { "description": "What the profile is for", "type": "string", "maxLength": 280, "default": "" },
+                    "permissions": {
+                      "description": "What a profile allows: one entry per resource and action, with the scope on records and on Time. Nothing listed is denied",
+                      "type": "array",
+                      "maxItems": 400,
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "resource": {
+                            "description": "Id of a resource of the access catalog, e.g. `record.deals` or `module.meetings`",
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 80
+                          },
+                          "action": {
+                            "description": "`view`, `edit` (create, change and delete) or `export`",
+                            "type": "string",
+                            "enum": ["view", "edit", "export", "use", "create", "delete", "approve"]
+                          },
+                          "scope": {
+                            "description": "`own` (their own), `team` (their team and the teams below) or `all`; only on record resources, on Time and on tool.flows",
+                            "type": "string",
+                            "enum": ["own", "team", "all"]
+                          }
+                        },
+                        "required": ["resource", "action"]
+                      },
+                      "default": []
+                    }
+                  },
+                  "required": ["kind", "profileId", "name"]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "description": "Give a profile to people, who keep the ones they have; Admin and Somente leitura replace them",
+                      "type": "string",
+                      "enum": ["profile_give"]
+                    },
+                    "profileId": {
+                      "description": "Profile id, from the profiles of the company, or the perfil: id of a profile_create earlier in this list",
+                      "anyOf": [
+                        { "type": "string", "format": "uuid" },
+                        {
+                          "description": "Id of a profile this same list creates, chosen by whoever asks: perfil: and a slug (perfil:closer)",
+                          "type": "string",
+                          "pattern": "^perfil:[a-z0-9-]{1,40}$"
+                        }
+                      ]
+                    },
+                    "userIds": {
+                      "description": "People ids, from the team of the company",
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 200,
+                      "items": { "type": "string", "format": "uuid" }
+                    }
+                  },
+                  "required": ["kind", "profileId", "userIds"]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "description": "Take a profile from people; each one must keep at least one",
+                      "type": "string",
+                      "enum": ["profile_take"]
+                    },
+                    "profileId": { "description": "Profile id, from the profiles of the company", "type": "string", "format": "uuid" },
+                    "userIds": {
+                      "description": "People ids, from the team of the company",
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 200,
+                      "items": { "type": "string", "format": "uuid" }
+                    }
+                  },
+                  "required": ["kind", "profileId", "userIds"]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": { "description": "Put a team under another, or at the top with null", "type": "string", "enum": ["team_move"] },
+                    "teamId": { "description": "Team id, from the teams of the company", "type": "string", "format": "uuid" },
+                    "parentTeamId": {
+                      "anyOf": [
+                        {
+                          "description": "Team id, from the teams of the company, or the nova: id of a team_create earlier in this list",
+                          "anyOf": [
+                            { "type": "string", "format": "uuid" },
+                            {
+                              "description": "Id of a team this same list creates, chosen by whoever asks: nova: and a slug (nova:closers)",
+                              "type": "string",
+                              "pattern": "^nova:[a-z0-9-]{1,40}$"
+                            }
+                          ]
+                        },
+                        { "type": "null" }
+                      ]
+                    }
+                  },
+                  "required": ["kind", "teamId", "parentTeamId"]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "description": "Put people in a team of the Nexo; each leaves the team they had",
+                      "type": "string",
+                      "enum": ["team_members_add"]
+                    },
+                    "teamId": {
+                      "description": "Team id, from the teams of the company, or the nova: id of a team_create earlier in this list",
+                      "anyOf": [
+                        { "type": "string", "format": "uuid" },
+                        {
+                          "description": "Id of a team this same list creates, chosen by whoever asks: nova: and a slug (nova:closers)",
+                          "type": "string",
+                          "pattern": "^nova:[a-z0-9-]{1,40}$"
+                        }
+                      ]
+                    },
+                    "userIds": {
+                      "description": "People ids, from the team of the company",
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 200,
+                      "items": { "type": "string", "format": "uuid" }
+                    }
+                  },
+                  "required": ["kind", "teamId", "userIds"]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "description": "Take one person out of a team of the Nexo",
+                      "type": "string",
+                      "enum": ["team_member_remove"]
+                    },
+                    "teamId": {
+                      "description": "Team id, from the teams of the company, or the nova: id of a team_create earlier in this list",
+                      "anyOf": [
+                        { "type": "string", "format": "uuid" },
+                        {
+                          "description": "Id of a team this same list creates, chosen by whoever asks: nova: and a slug (nova:closers)",
+                          "type": "string",
+                          "pattern": "^nova:[a-z0-9-]{1,40}$"
+                        }
+                      ]
+                    },
+                    "userId": { "description": "Person leaving the team", "type": "string", "format": "uuid" }
+                  },
+                  "required": ["kind", "teamId", "userId"]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": { "description": "Change the leader of a team", "type": "string", "enum": ["team_leader"] },
+                    "teamId": {
+                      "description": "Team id, from the teams of the company, or the nova: id of a team_create earlier in this list",
+                      "anyOf": [
+                        { "type": "string", "format": "uuid" },
+                        {
+                          "description": "Id of a team this same list creates, chosen by whoever asks: nova: and a slug (nova:closers)",
+                          "type": "string",
+                          "pattern": "^nova:[a-z0-9-]{1,40}$"
+                        }
+                      ]
+                    },
+                    "userId": {
+                      "description": "New leader; null leaves the team without one",
+                      "type": ["string", "null"],
+                      "format": "uuid"
+                    }
+                  },
+                  "required": ["kind", "teamId", "userId"]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "description": "Create a team of the Nexo; the changes after it in the list point to it by its nova: id",
+                      "type": "string",
+                      "enum": ["team_create"]
+                    },
+                    "teamId": {
+                      "description": "Id of a team this same list creates, chosen by whoever asks: nova: and a slug (nova:closers)",
+                      "type": "string",
+                      "pattern": "^nova:[a-z0-9-]{1,40}$"
+                    },
+                    "name": {
+                      "description": "Name of the team, unique in the company regardless of case (Vendas SP, Suporte)",
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "parentTeamId": {
+                      "anyOf": [
+                        {
+                          "description": "Team id, from the teams of the company, or the nova: id of a team_create earlier in this list",
+                          "anyOf": [
+                            { "type": "string", "format": "uuid" },
+                            {
+                              "description": "Id of a team this same list creates, chosen by whoever asks: nova: and a slug (nova:closers)",
+                              "type": "string",
+                              "pattern": "^nova:[a-z0-9-]{1,40}$"
+                            }
+                          ]
+                        },
+                        { "type": "null" }
+                      ]
+                    }
+                  },
+                  "required": ["kind", "teamId", "name", "parentTeamId"]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": { "description": "Rename a team of the Nexo", "type": "string", "enum": ["team_rename"] },
+                    "teamId": { "description": "Team id, from the teams of the company", "type": "string", "format": "uuid" },
+                    "name": {
+                      "description": "Name of the team, unique in the company regardless of case (Vendas SP, Suporte)",
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    }
+                  },
+                  "required": ["kind", "teamId", "name"]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "description": "Delete a team of the Nexo with no team below and nobody in it; move or take them out earlier in the list",
+                      "type": "string",
+                      "enum": ["team_delete"]
+                    },
+                    "teamId": { "description": "Team id, from the teams of the company", "type": "string", "format": "uuid" }
+                  },
+                  "required": ["kind", "teamId"]
+                }
+              ]
+            }
+          }
+        },
+        "required": ["changes"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Prévia de uma mudança de acesso",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "access_profile_archive",
+      "server": "admin",
+      "title": "Arquivar um perfil sem ninguém",
+      "description": "Só depois do sim da pessoa, e não tem volta: arquiva um perfil que ninguém tem, e ele não pode ser desarquivado. Com alguém nele, recusa: dê antes outro perfil a essas pessoas com access_preview. Os perfis padrão Admin, Líder e Vendedor não se arquivam. Só administradores, com o escopo access:admin.",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "profileId": { "description": "Id of the access profile", "type": "string", "format": "uuid" } },
+        "required": ["profileId"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Arquivar um perfil sem ninguém",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "access_profile_create",
+      "server": "admin",
+      "title": "Criar um perfil de acesso",
+      "description": "Só depois do sim da pessoa: cria um perfil sem ninguém, vazio ou com as permissões enviadas (recursos do catálogo de access_profiles). Para criar e já dar o perfil a pessoas num cartão só, use profile_create e profile_give em access_preview. Mudar as permissões depois e dar o perfil é com access_preview e access_apply. Só administradores, com o escopo access:admin.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "description": "Name shown in Perfis, unique among the active profiles of the company",
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 60
+          },
+          "description": { "description": "What the profile is for", "type": "string", "maxLength": 280 },
+          "permissions": {
+            "description": "What a profile allows: one entry per resource and action, with the scope on records and on Time. Nothing listed is denied",
+            "type": "array",
+            "maxItems": 400,
+            "items": {
+              "type": "object",
+              "properties": {
+                "resource": {
+                  "description": "Id of a resource of the access catalog, e.g. `record.deals` or `module.meetings`",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                "action": {
+                  "description": "`view`, `edit` (create, change and delete) or `export`",
+                  "type": "string",
+                  "enum": ["view", "edit", "export", "use", "create", "delete", "approve"]
+                },
+                "scope": {
+                  "description": "`own` (their own), `team` (their team and the teams below) or `all`; only on record resources, on Time and on tool.flows",
+                  "type": "string",
+                  "enum": ["own", "team", "all"]
+                }
+              },
+              "required": ["resource", "action"]
+            }
+          }
+        },
+        "required": ["name"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Criar um perfil de acesso",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "access_profile_get",
+      "server": "admin",
+      "title": "Um perfil de acesso",
+      "description": "O perfil com a lista de permissões (recurso, ação e escopo) e quantas pessoas o têm. Só administradores, com o escopo access:admin.",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "profileId": { "description": "Id of the access profile", "type": "string", "format": "uuid" } },
+        "required": ["profileId"]
+      },
+      "kind": "read",
+      "hints": {
+        "title": "Um perfil de acesso",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "access_profile_suggest",
+      "server": "admin",
+      "title": "Sugerir as permissões de um perfil pela descrição",
+      "description": "Lê a descrição de um perfil (\"Closer: vê todos, edita os seus, usa Reuniões e WhatsApp\") e propõe a lista de permissões (recurso, ação e escopo), só com recursos do catálogo e módulos do plano; o que não deu para virar permissão volta em notUnderstood, com o motivo. Gasta a franquia de IA da empresa. Não grava nada: mostre a proposta e, com o sim, crie o perfil com profile_create e as permissões em access_preview. Só administradores, com o escopo access:admin.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "description": "Name the profile will have, when already chosen (Closer, SDR); helps read the description",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "description": {
+            "description": "What the person with this profile does in the Nexo, in the words of whoever creates it",
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 1500
+          }
+        },
+        "required": ["description"]
+      },
+      "kind": "read",
+      "hints": {
+        "title": "Sugerir as permissões de um perfil pela descrição",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "access_profiles",
+      "server": "admin",
+      "title": "Perfis, quem tem cada um, times e o catálogo de recursos",
+      "description": "Os perfis de acesso da empresa com quem tem cada um (id e nome das pessoas; uma pessoa pode ter vários), os times (pai, líder e membros) e o catálogo de recursos: os ids de recurso que uma permissão nomeia (nunca invente um) e os ids que access_preview usa. Só administradores, com o escopo access:admin.",
+      "inputSchema": { "type": "object", "properties": {} },
+      "kind": "read",
+      "hints": {
+        "title": "Perfis, quem tem cada um, times e o catálogo de recursos",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "access_undo",
+      "server": "admin",
+      "title": "Desfazer uma mudança de acesso",
+      "description": "Volta permissões, perfis das pessoas e times ao que eram antes de uma mudança aplicada pela própria pessoa, até 30 dias depois. Recusa quando algo que ela tocou mudou de novo depois, e quando desfazer daria um perfil de admin a alguém ou aumentaria o acesso de quem pede: isso não se desfaz, e quem quer voltar pede a mudança contrária, que espera aprovação em Pendências. Só administradores, com o escopo access:admin.",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "changeSetId": { "description": "Id of the access change, from the preview", "type": "string", "format": "uuid" } },
+        "required": ["changeSetId"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Desfazer uma mudança de acesso",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "dashboards_public_link_create",
+      "server": "admin",
+      "title": "Criar um link público do painel",
+      "description": "Um link que abre o painel sem login, para uma TV, com a visão do admin que o cria e as variáveis travadas no que o painel salvou. O token volta só agora. Para de abrir quando vence, quando é revogado ou quando o admin perde o painel. embedOrigins lista os sites que podem mostrar a página num iframe. Exige o escopo dashboards:write.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "description": "Label for the admins to tell the links apart, such as \"TV da sala\"",
+            "type": ["string", "null"],
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "expiresAt": {
+            "description": "When the link stops opening; null never expires (it can still be taken back at any time). Must be in the future",
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "rotation": {
+            "description": "How the TV screen walks through the tabs. The link only stores it: the screen does the timing",
+            "type": "object",
+            "properties": {
+              "intervalSeconds": {
+                "description": "Seconds each tab stays on screen before the next one; null keeps the screen on the first tab",
+                "type": ["integer", "null"],
+                "minimum": 5,
+                "maximum": 3600
+              },
+              "tabIds": {
+                "description": "Tabs of the panel that take part, in the order of the panel; empty means every tab",
+                "type": "array",
+                "maxItems": 12,
+                "items": { "type": "string", "format": "uuid" },
+                "default": []
+              }
+            },
+            "default": {}
+          },
+          "embedOrigins": {
+            "description": "Sites allowed to show the page in an iframe, each as https://domain[:port] written out in full (no wildcard, no path). Empty means the page cannot be embedded anywhere; it still opens on its own, as on a TV. Repeats are folded into one",
+            "type": "array",
+            "maxItems": 10,
+            "items": { "type": "string" },
+            "default": []
+          },
+          "dashboardId": { "description": "O painel, pelo id que dashboards_list devolveu", "type": "string", "format": "uuid" }
+        },
+        "required": ["dashboardId"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Criar um link público do painel",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "dashboards_public_link_revoke",
+      "server": "admin",
+      "title": "Revogar um link público",
+      "description": "A página para de abrir na hora. Exige o escopo dashboards:write.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "dashboardId": { "description": "O painel, pelo id que dashboards_list devolveu", "type": "string", "format": "uuid" },
+          "linkId": { "description": "O link público, pelo id que dashboards_public_links devolveu", "type": "string", "format": "uuid" }
+        },
+        "required": ["dashboardId", "linkId"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Revogar um link público",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "dashboards_public_link_update",
+      "server": "admin",
+      "title": "Mudar os sites de um link público",
+      "description": "Troca a lista inteira de embedOrigins (vazia: a página não se embute). O token e a validade não mudam. Exige o escopo dashboards:write.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "embedOrigins": {
+            "description": "Sites allowed to show the page in an iframe, each as https://domain[:port] written out in full (no wildcard, no path). Empty means the page cannot be embedded anywhere; it still opens on its own, as on a TV. Repeats are folded into one",
+            "type": "array",
+            "maxItems": 10,
+            "items": { "type": "string" }
+          },
+          "dashboardId": { "description": "O painel, pelo id que dashboards_list devolveu", "type": "string", "format": "uuid" },
+          "linkId": { "description": "O link público, pelo id que dashboards_public_links devolveu", "type": "string", "format": "uuid" }
+        },
+        "required": ["embedOrigins", "dashboardId", "linkId"]
+      },
+      "kind": "write",
+      "hints": {
+        "title": "Mudar os sites de um link público",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "dashboards_public_links",
+      "server": "admin",
+      "title": "Links públicos de um painel",
+      "description": "Os links do painel que não foram revogados, os vencidos marcados. O token não volta: só aparece ao criar o link.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "dashboardId": { "description": "O painel, pelo id que dashboards_list devolveu", "type": "string", "format": "uuid" }
+        },
+        "required": ["dashboardId"]
+      },
+      "kind": "read",
+      "hints": {
+        "title": "Links públicos de um painel",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "confirmation": null
+    },
+    {
+      "name": "skill_load",
+      "server": "connect",
+      "title": "Abrir um guia",
+      "description": "O texto de um guia da conexão ou de um item do Cérebro, que o índice de connect_sdk resume. `regras`: índice das regras do Nexo; o id de uma linha, a seção. Nome ou id fora do índice volta recusado.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "nome": {
+            "description": "O nome de um guia ou o id de um item de contexto do índice de connect_sdk, ou `regras` e os ids delas",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          }
+        },
+        "required": ["nome"]
+      },
+      "kind": "read",
+      "hints": { "title": "Abrir um guia", "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false },
+      "confirmation": null
+    }
+  ]
+}
