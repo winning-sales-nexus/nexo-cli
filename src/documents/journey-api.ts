@@ -2,7 +2,6 @@ import { clientOf, printNotice } from '../context.js';
 import type { CliContext } from '../context.js';
 import type { Session } from '../config/session.js';
 import { CliError, usageError } from '../errors.js';
-import { EXIT_CODES } from '../exit-codes.types.js';
 import type { ApiResponse, HttpMethod } from '../http/nexo-client.js';
 import type { DocumentAgent } from './journey.types.js';
 
