@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { Argument, InvalidArgumentError, Option } from 'commander';
 import type { Command } from 'commander';
 import { kebabOf } from './command-names.js';
@@ -61,6 +62,32 @@ function scalarParser(type: string): (value: string) => unknown {
     return type === 'unknown' ? looseValue : (value: string) => value;
 }
 
+function acceptsNull(property: SchemaProperty): boolean {
+    return Array.isArray(property.type) && property.type.includes('null');
+}
+
+function isFileField(property: SchemaProperty): boolean {
+    return baseType(property) === 'string' && property.contentEncoding === 'base64';
+}
+
+/** O `null` de um campo de arquivo: o commander troca um `null` do parser por `''`, então ele volta como esta marca. */
+const REMOVED: unique symbol = Symbol('removido');
+
+/** Um campo de arquivo: o caminho (com ou sem `@`) vira o conteúdo em base64; `null`, quando o campo aceita, tira o arquivo. */
+function fileParser(property: SchemaProperty): (value: string) => string | typeof REMOVED {
+    return (value: string) => {
+        if (value === 'null' && acceptsNull(property)) {
+            return REMOVED;
+        }
+        const path: string = value.startsWith('@') ? value.slice(1) : value;
+        try {
+            return readFileSync(path).toString('base64');
+        } catch {
+            throw new InvalidArgumentError(`Não consegui ler o arquivo ${terminalSafe(path)}.`);
+        }
+    };
+}
+
 function choicesOf(property: SchemaProperty | undefined): readonly string[] {
     return (property?.enum ?? []).filter((value: unknown): value is string => typeof value === 'string');
 }
@@ -92,6 +119,13 @@ function optionFor(flag: string, property: SchemaProperty, required: boolean): O
     const description: string = describedAs(property, required);
     if (type === 'boolean') {
         return new Option(`${flag} [sim|não]`, description).argParser(parsedBoolean);
+    }
+    if (isFileField(property)) {
+        const removal: string = acceptsNull(property) ? '; null tira' : '';
+        const media: string = property.contentMediaType === undefined ? '' : ` ${property.contentMediaType}`;
+        return new Option(`${flag} <arquivo>`, `${description} (caminho do arquivo${media}${removal})`.trim()).argParser(
+            fileParser(property)
+        );
     }
     if (type === 'array') {
         const parse: (value: string) => unknown = scalarParser(baseType(property.items ?? {}));
@@ -147,7 +181,7 @@ export function inputOf(
     generated.properties.forEach((property: string, attribute: string) => {
         const value: unknown = options[attribute];
         if (value !== undefined) {
-            input[property] = value;
+            input[property] = value === REMOVED ? null : value;
         }
     });
     if (generated.positional !== null && positional !== undefined) {

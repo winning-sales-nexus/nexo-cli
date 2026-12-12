@@ -4,6 +4,9 @@ export interface SchemaProperty {
     readonly description?: string;
     readonly enum?: readonly unknown[];
     readonly items?: SchemaProperty;
+    /** `base64` num campo de arquivo (o ícone de um Nexo App): a CLI lê o arquivo do caminho dado e manda o conteúdo. */
+    readonly contentEncoding?: string;
+    readonly contentMediaType?: string;
 }
 
 export interface InputSchema {
