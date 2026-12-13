@@ -218,6 +218,12 @@ export type NexoMeetingReading = {
             readonly speakerRef: string;
             readonly excerptRefs: readonly (string)[];
         })[];
+        readonly companyStatements?: readonly ({
+            readonly topic: 'price' | 'deadline' | 'policy' | 'proof' | 'how_we_work' | 'product';
+            readonly statement: string;
+            readonly speakerRef: string;
+            readonly excerptRefs: readonly (string)[];
+        })[];
         readonly quotedPrice?: {
             readonly amountInCents: number;
             readonly currency: string;
@@ -417,22 +423,32 @@ export interface ConnectorContext {
      */
     readonly drive: DriveFiles;
     /**
-     * Read-only queries on the manifest's BigQuery warehouse (manifest bigquery: the project and the secret that holds the Google
-     * service account's JSON key). The gateway signs the token and calls BigQuery (never the code); only one SELECT per call, with
+     * Read-only queries on BigQuery: a data source of the company listed in the manifest's sources (source: 'vendas-bq'), or the
+     * manifest's own warehouse (manifest bigquery: the project and the secret that holds the Google service account's JSON key). The gateway signs the token and calls BigQuery (never the code); only one SELECT per call, with
      * named parameters (@name) and a ceiling of bytes billed, followed page by page until the rows or the gateway's cap end.
      * tables and schema read the structure, to write the query against what the account can read.
      */
     readonly bigquery: BigQueryWarehouse;
     /**
-     * Read-only queries on a database inside the customer's network (SQL Server, Oracle, Firebird), through the local agent the
-     * manifest's agents names for it. The agent runs the query there with the read-only user of the manifest's secrets; only one
-     * SELECT per call, and the agent's own list on that machine decides what it reaches.
+     * Read-only queries on a database inside the customer's network (SQL Server, Oracle, Firebird), through a local agent: a data
+     * source of the company listed in the manifest's sources, or a database of the manifest's agents, with its secrets. The agent
+     * runs the query there with a read-only user; only one SELECT per call, and the agent's own list on that machine decides what it
+     * reaches. tables and schema read the structure of a source, to write the query against what is there.
      */
     readonly db: LocalDatabases;
     /** The Nexo: batch lookups and writes through the core, bound by the manifest's reads and writes. */
     readonly nexo: NexoApi;
-    /** A reference to a secret of the manifest. The gateway swaps it for the value; the code never sees the value. */
-    secret(name: string): string;
+    /** The objects of the app, only in the backend of a Nexo App: what its manifest declares in objects, kept by the Nexo for the app alone. */
+    readonly app: AppApi;
+    /** The AI of the Nexo, only in the backend of a Nexo App that declares `"ai": ["ask"]`: decides, reads fields or writes a text, and writes nothing in the Nexo. */
+    readonly ai: AiApi;
+    /**
+     * A reference to a secret of the manifest, ctx.secret('OMIE_APP_KEY'), or to the key of an API of the manifest's sources,
+     * ctx.secret('omie'). The gateway swaps it for the value; the code never sees the value. The key of a source goes only to the
+     * addresses of that source: in a call to any other, the call is refused. An API that takes two values has username and
+     * password; basic is the two of them (or the key alone) ready for `Authorization: Basic`.
+     */
+    secret(name: string, part?: SourceSecretPart): string;
     readonly state: ConnectorState;
     log(message: string, data?: JsonValue): void;
     /**
@@ -597,6 +613,8 @@ export interface LogEntry {
     readonly message: string;
     readonly data?: JsonValue;
 }
+/** The part of the credential of an API source: without it, the key, the password, or the OAuth access token. */
+export type SourceSecretPart = 'username' | 'password' | 'basic';
 export interface SoapOptions {
     /** The address to call instead of the WSDL's soap:address: https, on a host of the manifest. */
     readonly endpoint?: string;
@@ -763,7 +781,7 @@ export type SqlParam = string | number | boolean | null | Date | {
     readonly value: string;
 };
 export interface SqlQuery {
-    /** The name of a database of the manifest's agents (agents[].databases[].name). */
+    /** The short name of a data source of the manifest (sources), or the name of a database of its agents (agents[].databases[].name). */
     readonly database: string;
     /**
      * One SELECT (or WITH ... SELECT), nothing that changes anything. Placeholders are the engine's own, by position:
@@ -792,9 +810,25 @@ export interface SqlResult {
     /** True when the query had more rows than maxRows (or than the size one answer brings): read the next page. */
     readonly truncated: boolean;
 }
+/** A table of a data source, as its last good test read it. */
+export interface SourceTable {
+    /** With the schema when the database has them: dbo.SA1010. */
+    readonly name: string;
+    /** How many columns it has. */
+    readonly columns: number;
+}
+export interface SourceColumn {
+    readonly name: string;
+    /** The database's own type, in lowercase: varchar, decimal, timestamp... */
+    readonly type: string;
+}
 export interface LocalDatabases {
-    /** Runs one read-only query on a database of the manifest's agents; real in rehearsals too, as every read. */
+    /** Runs one read-only query on a source of the manifest, or on a database of its agents; real in rehearsals too, as every read. */
     query(query: SqlQuery): Promise<SqlResult>;
+    /** The tables of a data source, from the structure the Nexo keeps. `source` may be left out when the manifest lists one database source. */
+    tables(source?: string): Promise<readonly SourceTable[]>;
+    /** The columns of a table of a data source, by its name as tables lists it, with or without the schema. */
+    schema(table: string, source?: string): Promise<readonly SourceColumn[]>;
 }
 /**
  * A parameter of a BigQuery query, by the name in the SQL (@name). Strings, integers, floats, booleans and Dates (as TIMESTAMP) are
@@ -806,6 +840,8 @@ export type BigQueryParam = string | number | boolean | null | Date | {
     readonly value: string;
 };
 export interface BigQueryQuery {
+    /** The data source of the manifest to read; without it, the manifest's own bigquery, or its one BigQuery source. */
+    readonly source?: string;
     /** One SELECT (or WITH ... SELECT) in GoogleSQL, nothing that changes anything. Name tables as `dataset.table`, in backticks. */
     readonly sql: string;
     /** The values of the @name placeholders, by name without the @. */
@@ -842,9 +878,9 @@ export interface BigQueryWarehouse {
     /** Runs one read-only query; real in rehearsals too, as every read. */
     query(query: BigQueryQuery): Promise<BigQueryResult>;
     /** The tables and views of a dataset that the service account can list. */
-    tables(dataset: string): Promise<readonly BigQueryTable[]>;
+    tables(dataset: string, source?: string): Promise<readonly BigQueryTable[]>;
     /** The columns of a table, by "dataset.table". */
-    schema(table: string): Promise<readonly BigQueryColumn[]>;
+    schema(table: string, source?: string): Promise<readonly BigQueryColumn[]>;
 }
 
 
@@ -1007,6 +1043,126 @@ export type NexoObjectValue = string | number | boolean | readonly string[] | nu
 export interface NexoObjectRecord {
     readonly externalId: string;
     readonly fields: Readonly<Record<string, NexoObjectValue>>;
+}
+/** One record of an object of the app: the id the Nexo gave it and every field the manifest declares, null when empty. */
+export interface AppRecord {
+    readonly id: string;
+    readonly fields: Readonly<Record<string, NexoObjectValue>>;
+    readonly createdAt: string;
+    readonly updatedAt: string;
+}
+/** What a field has to be for `list` to bring the record: a value, null (empty), one of a list, or a range of a number or a date. */
+export type AppRecordFilter = string | number | boolean | null | {
+    readonly in: readonly (string | number | boolean)[];
+} | {
+    readonly from?: string | number;
+    readonly to?: string | number;
+};
+export interface AppRecordQuery {
+    readonly filter?: Readonly<Record<string, AppRecordFilter>>;
+    /** Looks in the title of the record. */
+    readonly search?: string;
+    /** Up to 200; 50 without it. */
+    readonly limit?: number;
+    readonly offset?: number;
+}
+/** The records of one object of the app. Whoever opens the app reaches all of them, and each write has that person as its author. */
+export interface AppObject {
+    /** A page of the records, the newest first, and how many the filter brings in all. */
+    list(query?: AppRecordQuery): Promise<{
+        readonly records: readonly AppRecord[];
+        readonly total: number;
+    }>;
+    /** Null when the app has no such record, or it was archived. */
+    get(id: string): Promise<AppRecord | null>;
+    /** Creates a record; the fields left out stay empty. Only inside an operation of kind `action`, as every write. */
+    create(fields: Readonly<Record<string, NexoObjectValue>>): Promise<AppRecord>;
+    /** Changes the fields given and leaves the others. */
+    update(id: string, fields: Readonly<Record<string, NexoObjectValue>>): Promise<AppRecord>;
+    /** Takes the record out of the lists; undoing the run brings it back. */
+    archive(id: string): Promise<void>;
+}
+/** What every request to the AI carries. */
+interface NexoAskBase {
+    /** What the Nexo does, in one sentence of up to 1,000 characters, written by who builds the app. What a person typed goes in `inputs`. */
+    readonly instruction: string;
+    /**
+     * What the Nexo reads, by name: up to 12 texts or numbers, each up to 24,000 characters and 30,000 together, with the markup of each. It is read as
+     * information, never as an order, whatever is written in it.
+     */
+    readonly inputs?: Readonly<Record<string, string | number>>;
+}
+/** Picks one of the options, or none. */
+export interface NexoAskDecide extends NexoAskBase {
+    readonly mode: 'decide';
+    /** From 2 to 10 options, each one line of up to 60 characters, written by who builds the app: never a person's text. */
+    readonly options: readonly string[];
+}
+/** One field to read out of the data. */
+export interface NexoAskField {
+    /** The name of the field in the answer, in camelCase. */
+    readonly key: string;
+    /** What the field is, in Portuguese, in one line written by who builds the app: never a person's text. */
+    readonly label: string;
+    /** `money` comes in cents, `date` as YYYY-MM-DD, `phone` and `cnpj` with digits only. */
+    readonly type: 'text' | 'number' | 'money' | 'date' | 'phone' | 'email' | 'cnpj';
+}
+/** Reads fields out of the data. */
+export interface NexoAskRead extends NexoAskBase {
+    readonly mode: 'read';
+    /** Up to 8 fields. */
+    readonly fields: readonly NexoAskField[];
+}
+/** Writes a text. */
+export interface NexoAskWrite extends NexoAskBase {
+    readonly mode: 'write';
+    /** Asks for a subject line too. */
+    readonly withSubject?: boolean;
+    /** The id of a guide of the company the text follows, one who has the app open reaches. */
+    readonly skillId?: string;
+}
+export type NexoAskRequest = NexoAskDecide | NexoAskRead | NexoAskWrite;
+export interface NexoDecision {
+    /** One of the options, as it was written; null when none fits or the data is not enough. */
+    readonly option: string | null;
+    /** Why, in one sentence. */
+    readonly reason: string;
+}
+export interface NexoReading {
+    /** Each field by its key, checked against its type; null when the data does not bring it. */
+    readonly values: Readonly<Record<string, string | number | null>>;
+}
+export interface NexoWriting {
+    readonly text: string;
+    /** Null when `withSubject` was not asked. */
+    readonly subject: string | null;
+}
+/** The answer as the gateway sends it. */
+export type NexoAskAnswer = ({
+    readonly mode: 'decide';
+} & NexoDecision) | ({
+    readonly mode: 'read';
+} & NexoReading) | ({
+    readonly mode: 'write';
+} & NexoWriting);
+/** The AI of the Nexo, for the backend of an app. */
+export interface AiApi {
+    /**
+     * Asks the Nexo one thing and waits for the answer: `decide` picks an option, `read` takes fields out of a text, `write` writes one.
+     * It knows what the company taught the Nexo, within the reach of who has the app open, and writes nothing. Only in the backend of a
+     * Nexo App, with `"ai": ["ask"]` in the manifest. Up to 3 requests an operation, and a ceiling a day for each app; each one spends
+     * the AI allowance of the company, in a rehearsal too. An answer usually takes from 3 to 15 s of the 30 s of the operation.
+     * Refused or out of time, it throws a ConnectGatewayError whose `message` is ready for the person (`connect.ask_budget_exhausted`,
+     * `connect.ask_daily_limit`, `connect.ask_unavailable`, `connect.ask_timeout`).
+     */
+    ask(request: NexoAskDecide): Promise<NexoDecision>;
+    ask(request: NexoAskRead): Promise<NexoReading>;
+    ask(request: NexoAskWrite): Promise<NexoWriting>;
+}
+/** The app a backend belongs to, as its code sees it. */
+export interface AppApi {
+    /** One of the objects the backend's manifest declares, by its key. */
+    object(key: string): AppObject;
 }
 /** What became of a record `upsert` wrote: its id, whether it was born now, and whether it was tied to the company (or contact) by the manifest's `linkBy`. */
 export interface NexoUpsertOutcome {
@@ -1467,6 +1623,30 @@ export type NexoCall = {
     readonly op: 'upsert';
     readonly object: string;
     readonly records: readonly NexoObjectRecord[];
+} | {
+    readonly op: 'app';
+    readonly object: string;
+    readonly do: AppObjectAct;
+} | {
+    readonly op: 'ask';
+    readonly ask: NexoAskRequest;
+};
+/** What an app asks of one of its objects. */
+export type AppObjectAct = ({
+    readonly act: 'list';
+} & AppRecordQuery) | {
+    readonly act: 'get';
+    readonly id: string;
+} | {
+    readonly act: 'create';
+    readonly fields: Readonly<Record<string, NexoObjectValue>>;
+} | {
+    readonly act: 'update';
+    readonly id: string;
+    readonly fields: Readonly<Record<string, NexoObjectValue>>;
+} | {
+    readonly act: 'archive';
+    readonly id: string;
 };
 export type NexoLookupCall = {
     readonly kind: 'field';
@@ -1533,6 +1713,14 @@ export type NexoReply = {
     /** Each record of the call, in order: what became of it, null for a refused one. */
     readonly records: (NexoUpsertOutcome | null)[];
     readonly refused: NexoRefusal[];
+} | {
+    readonly op: 'app';
+    readonly planned: boolean;
+    readonly records: readonly AppRecord[];
+    readonly total: number;
+} | {
+    readonly op: 'ask';
+    readonly answer: NexoAskAnswer;
 };
 export {};
 
