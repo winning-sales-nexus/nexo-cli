@@ -59,7 +59,7 @@ export function commandTree(command: Command, parent: string = ''): CommandEntry
         aliases: command.aliases(),
         description: command.description(),
         arguments: command.registeredArguments.map(argumentEntry),
-        options: command.options.map(optionEntry),
+        options: command.options.filter((option: Option) => !option.hidden).map(optionEntry),
         commands: command.commands.filter((child: Command) => child.name() !== 'help').map((child: Command) => commandTree(child, path))
     };
 }

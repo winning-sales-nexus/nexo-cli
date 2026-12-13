@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 import { erpAction, erpList, erpNote, erpQuery } from './commands/erp.js';
 import type { ErpOptions } from './commands/erp.js';
+import { legacyApproval } from './connect/legacy-approval.js';
 import type { CliContext } from './context.js';
 
 const TARGET: string = '<operação>';
@@ -10,12 +11,14 @@ const ARGS_HELP: string = 'argumentos da operação: um objeto JSON, ou @arquivo
 
 function addNoteCommand(erp: Command, context: CliContext): void {
     erp.command('note')
-        .description('Grava ou apaga a nota da empresa numa operação ou num campo dela: mostra o antes e o depois e pede o sim')
+        .description(
+            'Grava ou apaga a nota da empresa numa operação ou num campo dela, depois do sim de uma pessoa: mostra o antes e o depois'
+        )
         .argument(TARGET, TARGET_HELP)
         .argument('[texto]', 'o texto da nota (até 500 caracteres)')
         .option('--field <campo>', 'o argumento ou o campo de saída da operação; sem ele, a nota é da operação')
         .option('--remove', 'apaga a nota')
-        .option('--confirm', 'aplica, depois do sim da pessoa')
+        .addOption(legacyApproval('--confirm'))
         .action(async (target: string, text: string | undefined, _options: ErpOptions, command: Command) => {
             await erpNote(context, target, text, command.optsWithGlobals());
         });
@@ -39,10 +42,12 @@ export function addErpCommands(program: Command, context: CliContext): void {
             await erpQuery(context, target, command.optsWithGlobals());
         });
     erp.command('action')
-        .description('Roda uma ação: mostra a prévia do que seria gravado no outro sistema e só aplica depois do sim')
+        .description(
+            'Pede uma gravação no outro sistema: mostra o conector, a operação e cada valor, e só grava depois do sim de uma pessoa'
+        )
         .argument(TARGET, TARGET_HELP)
         .option(ARGS, ARGS_HELP)
-        .option('--confirm <token>', 'aplica com o token da prévia, depois do sim da pessoa')
+        .addOption(legacyApproval('--confirm <token>'))
         .action(async (target: string, _options: ErpOptions, command: Command) => {
             await erpAction(context, target, command.optsWithGlobals());
         });

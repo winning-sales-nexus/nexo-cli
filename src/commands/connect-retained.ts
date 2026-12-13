@@ -1,5 +1,8 @@
 import { clientOf, printJson, printLine, sessionOf } from '../context.js';
 import type { CliContext } from '../context.js';
+import type { Session } from '../config/session.js';
+import { changeByPerson, reportLines } from '../connect/change-requests.js';
+import { REQUESTED_CHANGES } from '../connect/change-requests.types.js';
 import { requestChange, requestLocalChange } from '../connect/changes.js';
 import { usageError } from '../errors.js';
 import type { ApiResponse } from '../http/nexo-client.js';
@@ -59,19 +62,24 @@ async function itemOf(context: CliContext, itemId: string, dir: string | undefin
 
 export async function quarantineFix(context: CliContext, itemId: string, dir: string | undefined, options: RetainedOptions): Promise<void> {
     const fix: QuarantineFix = fixFrom(options.set ?? [], options.file === undefined ? null : readFixFile(options.file));
-    const item: QuarantineItem = await itemOf(context, itemId, dir, options);
     const connectorId: string = connectorIdOf(options, dir);
-    await requestLocalChange(context, {
-        preview: fixPreview(item, fix),
-        command: `nexo connect quarantine fix ${itemId}`,
-        confirmed: options.confirm === true,
-        yes: options.yes === true,
-        json: options.json === true,
-        apply: () =>
-            clientOf(context, sessionOf(context, options)).request({
-                method: 'PATCH',
-                path: `${base(connectorId)}/quarantine/${encodeURIComponent(itemId)}`,
-                body: fix
+    const session: Session = sessionOf(context, options);
+    await changeByPerson(context, session, {
+        ask: { change: REQUESTED_CHANGES.fixQuarantine, connectorId, itemId, correction: fix },
+        options,
+        legacy: async () =>
+            requestLocalChange(context, {
+                preview: fixPreview(await itemOf(context, itemId, dir, options), fix),
+                command: `nexo connect quarantine fix ${itemId}`,
+                confirmed: options.confirm === true,
+                yes: options.yes === true,
+                json: options.json === true,
+                apply: () =>
+                    clientOf(context, session).request({
+                        method: 'PATCH',
+                        path: `${base(connectorId)}/quarantine/${encodeURIComponent(itemId)}`,
+                        body: fix
+                    })
             })
     });
 }
@@ -82,21 +90,35 @@ export async function quarantineDiscard(
     dir: string | undefined,
     options: RetainedOptions
 ): Promise<void> {
-    const item: QuarantineItem = await itemOf(context, itemId, dir, options);
     const connectorId: string = connectorIdOf(options, dir);
+    const session: Session = sessionOf(context, options);
+    await changeByPerson(context, session, {
+        ask: { change: REQUESTED_CHANGES.discardQuarantine, connectorId, itemId },
+        options,
+        legacy: async () => discardLocally(context, session, { connectorId, item: await itemOf(context, itemId, dir, options) }, options)
+    });
+}
+
+async function discardLocally(
+    context: CliContext,
+    session: Session,
+    target: { readonly connectorId: string; readonly item: QuarantineItem },
+    options: RetainedOptions
+): Promise<void> {
+    const item: QuarantineItem = target.item;
     await requestLocalChange(context, {
         preview: {
             title: `Descartar o registro ${item.id} (${item.objectType}) da quarentena`,
             changes: [...describeItem(item).slice(1), 'Ele sai da quarentena sem ir para o Nexo.']
         },
-        command: `nexo connect quarantine discard ${itemId}`,
+        command: `nexo connect quarantine discard ${item.id}`,
         confirmed: options.confirm === true,
         yes: options.yes === true,
         json: options.json === true,
         apply: () =>
-            clientOf(context, sessionOf(context, options)).request({
+            clientOf(context, session).request({
                 method: 'POST',
-                path: `${base(connectorId)}/quarantine/${encodeURIComponent(itemId)}/discard`
+                path: `${base(target.connectorId)}/quarantine/${encodeURIComponent(item.id)}/discard`
             })
     });
 }
@@ -115,15 +137,23 @@ function reprocessSummary(body: unknown): readonly string[] {
 }
 
 export async function quarantineReprocess(context: CliContext, dir: string | undefined, options: RetainedOptions): Promise<void> {
-    await requestChange(context, sessionOf(context, options), {
-        connectorId: connectorIdOf(options, dir),
-        path: 'quarantine/reprocess',
-        body: {},
-        command: 'nexo connect quarantine reprocess',
-        summarize: reprocessSummary,
-        confirm: tokenOf(options),
-        yes: options.yes === true,
-        json: options.json === true
+    const connectorId: string = connectorIdOf(options, dir);
+    const session: Session = sessionOf(context, options);
+    await changeByPerson(context, session, {
+        ask: { change: REQUESTED_CHANGES.reprocessQuarantine, connectorId },
+        options,
+        report: reportLines(context, reprocessSummary),
+        legacy: () =>
+            requestChange(context, session, {
+                connectorId,
+                path: 'quarantine/reprocess',
+                body: {},
+                command: 'nexo connect quarantine reprocess',
+                summarize: reprocessSummary,
+                confirm: tokenOf(options),
+                yes: options.yes === true,
+                json: options.json === true
+            })
     });
 }
 
@@ -146,13 +176,20 @@ export async function writesList(context: CliContext, dir: string | undefined, o
 }
 
 export async function writesConfirm(context: CliContext, id: string, dir: string | undefined, options: RetainedOptions): Promise<void> {
-    await requestChange(context, sessionOf(context, options), {
-        connectorId: connectorIdOf(options, dir),
-        path: `external-writes/${encodeURIComponent(id)}/confirm`,
-        command: `nexo connect writes confirm ${id}`,
-        confirm: tokenOf(options),
-        yes: options.yes === true,
-        json: options.json === true
+    const connectorId: string = connectorIdOf(options, dir);
+    const session: Session = sessionOf(context, options);
+    await changeByPerson(context, session, {
+        ask: { change: REQUESTED_CHANGES.confirmWrite, connectorId, heldWriteId: id },
+        options,
+        legacy: () =>
+            requestChange(context, session, {
+                connectorId,
+                path: `external-writes/${encodeURIComponent(id)}/confirm`,
+                command: `nexo connect writes confirm ${id}`,
+                confirm: tokenOf(options),
+                yes: options.yes === true,
+                json: options.json === true
+            })
     });
 }
 
@@ -163,13 +200,24 @@ export async function writeHost(
     dir: string | undefined,
     options: RetainedOptions
 ): Promise<void> {
-    await requestChange(context, sessionOf(context, options), {
-        connectorId: connectorIdOf(options, dir),
-        path: `write-hosts/${action}`,
-        body: { host },
-        command: `nexo connect write-hosts ${action} ${host}`,
-        confirm: tokenOf(options),
-        yes: options.yes === true,
-        json: options.json === true
+    const connectorId: string = connectorIdOf(options, dir);
+    const session: Session = sessionOf(context, options);
+    await changeByPerson(context, session, {
+        ask: {
+            change: action === 'confirm' ? REQUESTED_CHANGES.confirmWriteHost : REQUESTED_CHANGES.revokeWriteHost,
+            connectorId,
+            host
+        },
+        options,
+        legacy: () =>
+            requestChange(context, session, {
+                connectorId,
+                path: `write-hosts/${action}`,
+                body: { host },
+                command: `nexo connect write-hosts ${action} ${host}`,
+                confirm: tokenOf(options),
+                yes: options.yes === true,
+                json: options.json === true
+            })
     });
 }

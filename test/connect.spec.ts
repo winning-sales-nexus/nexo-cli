@@ -33,6 +33,12 @@ interface Harness {
 
 type Route = (call: Call) => unknown;
 
+/**
+ * Aqui a API é a de antes da rota de pedidos de mudança (CU12): a sondagem leva 404 e fica fora de `calls`, e os comandos seguem
+ * como na 0.17.0. Com a rota, os casos estão em `connect-confirmations.spec.ts`.
+ */
+const CHANGE_REQUESTS: string = '/v1/connect/confirmations/';
+
 /** The SDK types the API serves, as `GET /v1/connect/sdk` answers them: what `init` and `pull` write. */
 const API_SDK: string = 'export interface ConnectorContext { readonly fromTheApi: true }\n';
 
@@ -58,6 +64,9 @@ function harness(routes: Readonly<Record<string, Route>>, stdin: string = ''): H
             path: url.replace(API, ''),
             body: typeof init.body === 'string' ? (JSON.parse(init.body) as unknown) : null
         };
+        if (call.path.startsWith(CHANGE_REQUESTS)) {
+            return Promise.resolve(json(404, { type: 'internal_error', title: 'Não encontrado', status: 404 }));
+        }
         calls.push(call);
         const route: Route | undefined = { ...SDK_ROUTE, ...routes }[`${call.method} ${call.path}`];
         if (route === undefined) {

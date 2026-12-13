@@ -21,10 +21,6 @@ export function localFile(path: string): LocalFile {
     }
 }
 
-export function readText(path: string): string {
-    return localFile(path).bytes.toString('utf8');
-}
-
 export function targetOf(output: string | undefined, fileName: string | undefined, fallback: string): string {
     const name: string = basename(fileName ?? '');
     return resolve(output ?? (name === '' ? fallback : name));

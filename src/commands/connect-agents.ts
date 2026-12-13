@@ -4,6 +4,8 @@ import { clientOf, printJson, printLine, printNotice, sessionOf } from '../conte
 import type { CliContext } from '../context.js';
 import { DEFAULT_PATIENCE, pollUntil, timedOut } from '../connect/access.js';
 import type { Patience } from '../connect/access.js';
+import { changeByPerson } from '../connect/change-requests.js';
+import { REQUESTED_CHANGES } from '../connect/change-requests.types.js';
 import { requestLocalChange } from '../connect/changes.js';
 import { describeAgent, describeAgentRow, isAgent, isAgentList, isPairingCode, newlyPaired, revokePreview } from '../connect/agents.js';
 import type { Agent, PairingCode } from '../connect/agents.js';
@@ -160,16 +162,26 @@ export async function agentRevoke(context: CliContext, agentId: string, options:
     if (agent.status === 'revoked') {
         throw usageError(`O agente ${agent.name} já está revogado.`, 'Para ter um agente de novo, rode `nexo connect agents pair`.');
     }
-    await requestLocalChange(context, {
-        preview: revokePreview(agent),
-        command: `nexo connect agents revoke ${agentId}`,
-        confirmed: options.confirm === true,
-        yes: options.yes === true,
-        json: options.json === true,
-        apply: () =>
-            clientOf(context, session).request({ method: 'POST', path: `/v1/connect/agents/${encodeURIComponent(agentId)}/revoke` }),
-        report: () => {
-            printLine(context, `Agente ${agent.name} revogado. O túnel foi cortado.`);
-        }
+    const report = (): void => {
+        printLine(context, `Agente ${agent.name} revogado. O túnel foi cortado.`);
+    };
+    await changeByPerson(context, session, {
+        ask: { change: REQUESTED_CHANGES.revokeAgent, agentId },
+        options,
+        report,
+        legacy: () =>
+            requestLocalChange(context, {
+                preview: revokePreview(agent),
+                command: `nexo connect agents revoke ${agentId}`,
+                confirmed: options.confirm === true,
+                yes: options.yes === true,
+                json: options.json === true,
+                apply: () =>
+                    clientOf(context, session).request({
+                        method: 'POST',
+                        path: `/v1/connect/agents/${encodeURIComponent(agentId)}/revoke`
+                    }),
+                report
+            })
     });
 }

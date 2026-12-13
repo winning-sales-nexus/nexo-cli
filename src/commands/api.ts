@@ -2,6 +2,7 @@ import { createReadStream } from 'node:fs';
 import { clientOf, printJson, printLine, sessionOf } from '../context.js';
 import type { CliContext, GlobalOptions } from '../context.js';
 import { usageError } from '../errors.js';
+import { apiPath } from '../http/nexo-client.js';
 import type { ApiResponse, HttpMethod } from '../http/nexo-client.js';
 import { readAll } from '../input/read-input.js';
 
@@ -70,7 +71,29 @@ function queryOf(fields: Record<string, unknown>): Record<string, string> {
     );
 }
 
+const CONFIRM_PATH: RegExp = /^\/v1\/(?:connect|erp)\/confirmations\/[^/]+\/confirm\/*$/i;
+
+/** O sim de um pedido do Connect é de uma pessoa, na tela ou digitando o nome no terminal: a chamada crua não o dá por ela. */
+function refuseConfirmation(path: string): void {
+    const asked: string = new URL(apiPath(path), 'https://nexo.invalid').pathname;
+    if (CONFIRM_PATH.test(decoded(asked).replace(/\/{2,}/g, '/'))) {
+        throw usageError(
+            'Só uma pessoa confirma um pedido do Connect: `nexo api` não confirma. Nada mudou.',
+            'Confirme no link do pedido, ou rode o comando da mudança num terminal e digite o nome do conector.'
+        );
+    }
+}
+
+function decoded(path: string): string {
+    try {
+        return decodeURIComponent(path);
+    } catch {
+        return path;
+    }
+}
+
 export async function api(context: CliContext, path: string, options: ApiOptions): Promise<void> {
+    refuseConfirmation(path);
     const fields: Record<string, unknown> = fieldsOf(options);
     const hasFields: boolean = Object.keys(fields).length > 0;
     const method: HttpMethod = methodOf(options, hasFields || options.input !== undefined);
