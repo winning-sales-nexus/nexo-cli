@@ -15,7 +15,7 @@
     "reference.json"
   ],
   "engines": {
-    "node": ">=20.11"
+    "node": ">=22.12"
   },
   "repository": {
     "type": "git",
@@ -37,18 +37,23 @@
     "reference": "tsx scripts/reference.ts"
   },
   "dependencies": {
-    "commander": "^14.0.0"
+    "commander": "^15.1.0"
   },
   "devDependencies": {
-    "@eslint/js": "^9.27.0",
-    "@types/node": "^22.15.0",
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.12",
     "eslint": "^10.16.0",
     "eslint-config-prettier": "^10.1.0",
     "openapi-typescript": "^7.8.0",
-    "prettier": "^3.5.0",
+    "prettier": "^3.10.2",
     "tsx": "^4.19.0",
-    "typescript": "^5.8.0",
+    "typescript": "^6.0.3",
     "typescript-eslint": "^8.33.0",
     "vitest": "^3.2.0"
+  },
+  "overrides": {
+    "openapi-typescript": {
+      "typescript": "$typescript"
+    }
   }
 }

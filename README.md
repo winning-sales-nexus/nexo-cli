@@ -11,7 +11,7 @@ npm install -g @winning-sales/nexo
 nexo --version
 ```
 
-Precisa do Node 20.11 ou mais novo.
+Precisa do Node 22.12 ou mais novo.
 
 ## Entrar
 
