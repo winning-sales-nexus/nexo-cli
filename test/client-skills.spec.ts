@@ -168,7 +168,13 @@ describe('nexo skills install with a login', () => {
             .join('\n');
         expect(inProject).not.toContain('Procedimento secreto da empresa.');
         expect(inProject).not.toContain('regra-da-empresa');
-        expect(foldersIn(join(h.project, '.claude/skills'))).toEqual(['nexo-api', 'nexo-automations', 'nexo-connect', 'nexo-dashboards']);
+        expect(foldersIn(join(h.project, '.claude/skills'))).toEqual([
+            'nexo-api',
+            'nexo-apps',
+            'nexo-automations',
+            'nexo-connect',
+            'nexo-dashboards'
+        ]);
     });
 
     it('writes in Codex and Claude Code folders by the tool, and each skill once in Cursor', async () => {
@@ -365,7 +371,7 @@ describe('nexo skills install without a login or without network', () => {
 
         expect(await run(h.context, ['skills', 'install', '--dir', h.project])).toBe(0);
 
-        expect(foldersIn(join(h.project, '.claude/skills'))).toHaveLength(4);
+        expect(foldersIn(join(h.project, '.claude/skills'))).toHaveLength(5);
         expect(existsSync(join(h.home, '.claude'))).toBe(false);
         expect(h.err()).toContain('Sem login');
         expect(h.calls).toEqual([]);
@@ -380,7 +386,7 @@ describe('nexo skills install without a login or without network', () => {
 
         expect(await run(offline.context, ['skills', 'install', '--dir', offline.project])).toBe(0);
 
-        expect(foldersIn(join(offline.project, '.claude/skills'))).toHaveLength(4);
+        expect(foldersIn(join(offline.project, '.claude/skills'))).toHaveLength(5);
         expect(offline.err()).toContain('Não consegui ler as skills do Cérebro');
     });
 });

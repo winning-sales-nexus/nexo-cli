@@ -601,6 +601,17 @@
         ]
       }
     },
+    "ai": {
+      "description": "What the backend of a Nexo App asks of the AI of the Nexo: ask lets it decide, read fields or write a text with ctx.ai.ask, spending the AI allowance of the company. Only in an app: a connector that declares it is refused",
+      "type": "array",
+      "maxItems": 1,
+      "items": {
+        "type": "string",
+        "enum": [
+          "ask"
+        ]
+      }
+    },
     "objects": {
       "description": "Objects the company keeps from this connection (\"Pedidos\" of the Omie), written with ctx.nexo.upsert(key, externalId, fields): each has key, singular, plural, fields (name, label, type text, number, money, date, datetime, bool, option or options) and linkBy, which ties a record to the company by its CNPJ ({ \"company\": \"cnpj\" }) or to the contact by e-mail; the object is only created when the person says yes in \"O que falta para ligar\"",
       "type": "array",
@@ -840,7 +851,7 @@
         "type": "object",
         "properties": {
           "agentId": {
-            "description": "Id of the local agent (Integrações › Agente local); the gateway sends these calls down its tunnel",
+            "description": "Id of the local agent (Fontes de dados › Agente local); the gateway sends these calls down its tunnel",
             "type": "string",
             "format": "uuid"
           },
@@ -938,6 +949,17 @@
         "required": [
           "agentId"
         ]
+      }
+    },
+    "sources": {
+      "description": "Data sources of the company (Fontes de dados) the code reads, by their short name: ctx.db.* for a database, ctx.bigquery.* for BigQuery, ctx.secret(name) in a ctx.http or ctx.soap call to an API. The addresses and the credential stay with the source, so neither goes in hosts nor in secrets, and nothing here needs a new approval",
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "string",
+        "minLength": 2,
+        "maxLength": 32,
+        "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
       }
     },
     "operations": {
