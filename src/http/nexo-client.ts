@@ -73,7 +73,7 @@ export class NexoClient {
         if (missing === null) {
             return null;
         }
-        let granted: readonly string[] = [];
+        let granted: readonly string[];
         try {
             const me: Response = await this.send({ method: 'GET', path: '/v1/me' }, await this.tokens.current());
             const body: unknown = me.ok ? await bodyOf(me) : null;
