@@ -162,6 +162,28 @@ async function decide(
     return answer;
 }
 
+function checkDecisionInput(id: string, options: GlobalOptions): void {
+    if (!REQUEST_ID.test(id)) {
+        throw usageError('Use o id do pedido mostrado na prévia.');
+    }
+    if ((options as { readonly connector?: string }).connector !== undefined) {
+        throw usageError('O pedido já diz o conector: use só o id, sem --connector.');
+    }
+}
+
+async function namedHere(context: CliContext, request: ChangeRequestView): Promise<boolean> {
+    printNotice(context, terminalSafe(request.title));
+    for (const line of request.changes) {
+        printNotice(context, `  - ${terminalSafe(line)}`);
+    }
+    const typed: string = await ask(context, `Para confirmar, digite o nome (${terminalSafe(request.subjectName)}): `);
+    if (typed === request.subjectName.trim()) {
+        return true;
+    }
+    printNotice(context, 'O nome não confere, e nada foi confirmado.');
+    return false;
+}
+
 export async function decideRequest(
     context: CliContext,
     channel: Channel,
@@ -169,9 +191,7 @@ export async function decideRequest(
     confirm: boolean,
     options: GlobalOptions
 ): Promise<void> {
-    if (!REQUEST_ID.test(id)) {
-        throw usageError('Use o id do pedido mostrado na prévia.');
-    }
+    checkDecisionInput(id, options);
     const session: Session = sessionOf(context, options);
     const request: ChangeRequestView = await send(context, session, { method: 'GET', path: `${pathOf(channel)}/${id}` }, id);
     const json: boolean = options.json === true;
@@ -179,6 +199,9 @@ export async function decideRequest(
         printJson(context, request);
     }
     expectStatus(request, 'pending', channel);
+    if (confirm && !json && isInteractive(context) && someoneReads(context) && !(await namedHere(context, request))) {
+        return;
+    }
     const answer: ChangeRequestView = await decide(context, session, channel, request, confirm, json);
     if (confirm && !json) {
         printLine(context, `Feito. ${terminalSafe(answer.title)}`);

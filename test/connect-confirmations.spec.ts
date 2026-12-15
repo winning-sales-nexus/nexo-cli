@@ -368,6 +368,23 @@ describe('nexo connect: a person confirms each change (CU12)', () => {
         expect(failed.err()).toContain('Mudou.');
     });
 
+    it('confirmar in a terminal shows the request and asks for the name before confirming', async () => {
+        const wrong: Harness = harness(asking(), { typed: 'Outro conector\n' });
+        expect(await run(wrong.context, ['connect', 'confirmar', REQUEST])).toBe(0);
+        expect(wrong.err()).toContain('Publicar a versão 3');
+        expect(wrong.posts()).toEqual([]);
+
+        const right: Harness = harness(asking(), { typed: `${NAME}\n` });
+        expect(await run(right.context, ['connect', 'confirmar', REQUEST])).toBe(0);
+        expect(right.posts().map((call: Call) => call.path)).toEqual([`${ASK}/${REQUEST}/confirm`]);
+    });
+
+    it('confirmar refuses --connector, since the request already names its connector', async () => {
+        const h: Harness = harness(asking());
+        expect(await run(h.context, ['connect', '--connector', CONNECTOR, 'confirmar', REQUEST])).toBe(2);
+        expect(h.posts()).toEqual([]);
+    });
+
     it.each([
         ['confirmar', 'sim'],
         ['confirmar', REQUEST, '22222222-2222-4222-8222-222222222222'],
