@@ -34,7 +34,14 @@ export const TOOL_KEYS: readonly string[] = [
     'agent_document_version_html',
     'analyses',
     'analysis_change',
+    'app_create',
+    'app_get',
     'app_guide',
+    'app_list',
+    'app_publish',
+    'app_publish_preview',
+    'app_update',
+    'app_version_write',
     'attendance_agent',
     'attendance_agent_preview',
     'attendance_agent_save',
@@ -245,30 +252,14 @@ export const COMMAND_TOOLS: Readonly<Record<string, ToolDeclaration>> = {
     'nexo connect agents show': { key: 'connect_agent_get' },
     'nexo connect agents pair': { key: 'connect_agent_pair' },
     'nexo connect agents revoke': { key: ['connect_agent_get', 'connect_agent_revoke_preview', 'connect_agent_revoke_apply'] },
-    'nexo apps list': {
-        none: 'Nexo Apps em /v1/connect/apps; ainda sem chave de ferramenta no produto (as app_* do MCP do Connect também declaram none)'
-    },
-    'nexo apps get': {
-        none: 'Nexo Apps em /v1/connect/apps; ainda sem chave de ferramenta no produto (as app_* do MCP do Connect também declaram none)'
-    },
-    'nexo apps open': {
-        none: 'Nexo Apps em /v1/connect/apps; ainda sem chave de ferramenta no produto (as app_* do MCP do Connect também declaram none)'
-    },
-    'nexo apps create': {
-        none: 'Nexo Apps em /v1/connect/apps; ainda sem chave de ferramenta no produto (as app_* do MCP do Connect também declaram none)'
-    },
-    'nexo apps push': {
-        none: 'Nexo Apps em /v1/connect/apps; ainda sem chave de ferramenta no produto (as app_* do MCP do Connect também declaram none)'
-    },
-    'nexo apps update': {
-        none: 'Nexo Apps em /v1/connect/apps; ainda sem chave de ferramenta no produto (as app_* do MCP do Connect também declaram none)'
-    },
-    'nexo apps publish': {
-        none: 'Nexo Apps em /v1/connect/apps; ainda sem chave de ferramenta no produto (as app_* do MCP do Connect também declaram none)'
-    },
-    'nexo apps unpublish': {
-        none: 'Nexo Apps em /v1/connect/apps; ainda sem chave de ferramenta no produto (as app_* do MCP do Connect também declaram none)'
-    },
+    'nexo apps list': { key: 'app_list' },
+    'nexo apps get': { key: 'app_get' },
+    'nexo apps open': { key: ['app_list', 'app_get'] },
+    'nexo apps create': { key: 'app_create' },
+    'nexo apps push': { key: 'app_version_write' },
+    'nexo apps update': { key: 'app_update' },
+    'nexo apps publish': { key: ['app_publish_preview', 'app_publish'] },
+    'nexo apps unpublish': { key: 'app_update' },
     'nexo erp list': { key: 'erp_consultas' },
     'nexo erp query': { key: 'erp_consultar' },
     'nexo erp action': { key: ['erp_acao_previa', 'erp_acao_aplicar'] },

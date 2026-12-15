@@ -1,6 +1,6 @@
 ---
 name: nexo-apps
-description: Como migrar uma visualização HTML (painel, relatório, formulário) que roda na Cloud ou num projeto local para um Nexo App, servido atrás do login do Nexo em /apps/<slug>, com dados pelo Nexo Connect e acesso por perfil, equipe e usuário. Use sempre que a tarefa for criar, migrar, versionar ou publicar um Nexo App, pelo MCP do Nexo Connect ou pela `nexo` CLI.
+description: Como migrar uma visualização HTML (painel, relatório, formulário) que roda na Cloud ou num projeto local para um Nexo App, servido atrás do login do Nexo em /apps/<slug>, com dados pelo Nexo Connect e acesso por perfil, equipe e usuário. Use sempre que a tarefa for criar, migrar, ajustar, rever, retomar ou publicar um Nexo App, pelo MCP do Nexo Connect ou pela `nexo` CLI.
 metadata:
   category: developer
 ---
@@ -9,33 +9,41 @@ metadata:
 
 Um **Nexo App** é um HTML só (HTML, CSS e JS no mesmo arquivo, até 512 KB) que o Nexo serve em `/apps/<slug>`, atrás do login, dentro de um `iframe` isolado. O app pode ter um backend só dele, com operações e dados próprios, e também lê e grava pelas operações dos conectores do Nexo Connect. Quem abre é decidido por perfil, equipe e usuário. Quem tem a permissão Criar apps cria e cuida dos apps dela; o admin e quem tem Integrações cuidam de todos. App de outra pessoa responde que não existe.
 
+## Do pedido à prévia
+
+- Comece pelo rascunho. Use o contexto e os dados disponíveis para escolher nome, layout e filtros. Crie e ajuste sem entrevista nem aprovação. Explique brevemente o que assumiu. Se faltar um dado, mostre a parte que funciona e indique o que falta. Preserve o acesso atual e deixe a audiência de um app novo vazia até a pessoa indicar quem abre.
+- Para continuar um app, localize-o em `app_list` e leia `app_get`. Para rever uma versão, use `app_get` com `seq`. Para retomá-la inteira, use `app_version_write` com `baseSeq` igual à `headSeq` atual e `restoreSeq` igual à versão escolhida, sem `html` nem `backend`. A cópia vira outro rascunho e preserva a publicação e o histórico.
+- A cada entrega, inclua **[Ver prévia do app](URL)** em Markdown com a URL exata de `previewLink` devolvida por `app_create` com HTML, `app_version_write` ou `app_get`. O link abre a versão lida ou gravada, só para quem edita. Se ainda não há HTML, grave a primeira versão antes de entregar.
+- Reserve a confirmação para colocar no ar e mudar o que já está em produção. Só peça publicação quando a pessoa quiser publicar. Mostre a versão, quem abre e quais dados ficam disponíveis. O cartão ou o pedido de confirmação já coleta o sim.
+
 ## 1. Onde cada chamada vai morar
 
 - **Dado do próprio app ou do CRM** (anotações, controles, formulários, negócios e contatos): no **backend do app**, abaixo. Quem abre o app usa tudo, inclusive um Visualizador, e o CRM só mostra e grava o que o perfil da pessoa alcança.
 - **Leitura de um banco ou do BigQuery da empresa**: no backend do app, por uma fonte de dados liberada para quem publica (`source_list` mostra quais).
-- **Outro sistema** (uma API, ou gravar num ERP): numa operação de um conector.
+- **Outro sistema:** o caminho decide quem vê o dado. Se todos que abrem o app podem vê-lo, leia no backend, com um conector da empresa em `connectors`: quem abre vê sem ter acesso ao conector. Se só quem tem a permissão da operação pode, ou para gravar, chame o conector direto da tela. Se o público estiver indefinido, preserve a permissão individual na tela. Esclareça o alcance antes de liberar dados para todos.
 
 ### O backend do app
 
 `app_version_write` grava o HTML, o backend ou os dois na mesma versão; o formato do `manifest` e do `code`, com um exemplo completo, está no guia `construir-app`. O que não vai na chamada continua como estava.
 
 1. `app_get` dá a `headSeq` e o backend atual.
-2. `app_version_write` com `baseSeq` e `backend`: `manifest` (`operations`, `objects`, `reads`, `writes`, `sources`, `ai`) e `code`.
+2. `app_version_write` com `baseSeq` e `backend`: `manifest` (`operations`, `objects`, `reads`, `writes`, `sources`, `connectors`, `ai`) e `code`.
 3. `app_backend_rehearse` em cada operação: roda como você e não grava nada. Publicar pede um ensaio limpo.
 4. `app_publish_preview` e, com o sim da pessoa, `app_publish`: o HTML, o backend e os objetos entram no ar juntos.
 
 - Uma `query` só lê. Gravar (`ctx.app.object(key).create`, `update`, `archive`, e o CRM por `ctx.nexo`) só numa `action`.
 - Os objetos do app não aparecem em Registros nem em outra ferramenta: se a empresa precisa do dado fora do app, use o campo certo do CRM.
 - `sources` lista os nomes das fontes, e o código lê com `ctx.db.query({ database, sql, params })` ou `ctx.bigquery.query({ source, sql, params })`, só leitura. Publicar libera a fonte para o app: quem o abre vê o que ele mostra sem ter a fonte.
+- `connectors: [{ "connector": "<nome ou id>", "operations": ["<consulta>"] }]` deixa o código chamar `ctx.connectors.query(conector, operacao, args)`; com `"script": true`, `ctx.connectors.script(conector, args)`. Só leitura, com Integrações para montar e publicar; quem abre o app não precisa dela.
 - `ai: ["ask"]` deixa o código pedir ao Nexo com `ctx.ai.ask`: decidir entre opções, ler campos de um texto ou escrever um texto, com o que a empresa ensinou a ele. Uma visualização que chamava uma IA por fora passa a pedir por aqui, sem chave. Gasta a franquia de IA da empresa.
 - Publicar nunca apaga um campo nem troca o tipo dele: para mudar o tipo, crie outro campo.
-- `app_update` com `pausado: true` para as operações do app, sem despublicar; no ar, depois do sim da pessoa no link.
+- `app_update` com `pausado: true` para as operações do app, sem despublicar; no ar, depois do sim da pessoa na conversa.
 
 ### As chamadas de outro sistema viram operações de um conector
 
 - Ache cada `fetch(...)` e cada chamada de backend da visualização original.
 - Escreva ou ajuste um conector no Nexo Connect com uma operação `query` para cada leitura e uma `action` para cada escrita (o guia `nexo-connect` mostra como).
-- Toda chave ou token vai para `ctx.secret('NOME')` no conector, e o host externo é aprovado na tela do conector. Nenhuma chave fica no HTML.
+- Toda chave ou token vai para `ctx.secret('NOME')` no conector, e o host externo é aprovado pela pessoa, como qualquer mudança do conector. Nenhuma chave fica no HTML.
 
 ## 2. O HTML fala com o Nexo pela ponte `window.nexoApp`
 
@@ -58,10 +66,12 @@ const pessoa = await window.nexoApp.user(); // quem abriu: { userId, name, email
 - A `action` de um conector abre a confirmação do Nexo antes de gravar: não ponha outra sua. É uma por vez.
 - Erro chega como exceção, com `message` pronta para mostrar à pessoa e `code`. Se a pessoa desiste na confirmação, o `code` é `action_cancelled`: volte ao formulário sem mostrar erro. Depois de gravar, leia de novo.
 - O Nexo já avisa a pessoa quando o app está pausado, passou do limite por minuto ou não está mais liberado para ela.
-- A permissão de cada operação de conector continua valendo para quem abriu o app.
+- A permissão de cada operação de conector chamada direto da tela continua valendo para quem abriu o app. Pelo backend, com `connectors`, não: quem abre vê o que o app mostra.
+- Depois de uma `action` de conector, o que o backend leu desse conector pode levar o prazo do cache para mudar: avise na tela.
 - Se a leitura falhar, mostre o erro; nunca troque por dado de exemplo num app publicado.
 - O app não alcança a rede: `fetch`, `WebSocket`, imagem de fora, formulário enviado para outro endereço, link para outro site e `<iframe>` não funcionam. Imagem e fonte só embutidas (`data:` ou `blob:`). Nenhum CDN carrega. As bibliotecas que existem são as que o Nexo serve, pelo endereço exato: `/app-libs/chart-4.6.3.js` (Chart.js, `window.Chart`) e `/app-libs/tailwind-3.4.17.js` (Tailwind). Outra biblioteca vai escrita dentro do HTML, no limite de 512 KB.
-- O app só abre no Chrome ou no Edge, da versão 152 em diante (computador e Android). Nos outros navegadores a pessoa vê um aviso no lugar dele: não escreva código para Safari, Firefox ou iPhone.
+- O app abre no Chrome e no Edge, da versão 152 em diante, no Safari do Mac, da versão 26 em diante, e em qualquer navegador do iPhone e do iPad com iOS ou iPadOS 26 ou mais novo. Nos outros (Firefox e versões antigas) a pessoa vê um aviso no lugar dele: não escreva código para eles. A tela tem que servir no celular: botão fácil de tocar e nada que só apareça ao passar o mouse.
+- WebRTC (`RTCPeerConnection`), `preconnect`, `dns-prefetch`, `prefetch`, `prerender` e `speculationrules` não funcionam em app nenhum, e publicar recusa a versão que os usa. Não ponha `<link>` de fonte do Google: a fonte da marca já vem. No Safari e no iPhone, `<link>`, `<iframe>`, `<object>` e `document.write` não existem, e um link só funciona com `href` de `#`: o endereço de fora some.
 
 ## 3. Escreva HTML simples: o Nexo põe os componentes e a marca da empresa
 
@@ -160,17 +170,18 @@ Um começo completo:
 
 Pela `nexo` CLI:
 
-1. `nexo apps create <slug> --name "Painel de estoque" --file app.html --profiles <id>` cria o app (sem publicar), já com o HTML e quem abre.
+1. `nexo apps create <slug> --name "Painel de estoque" --file app.html` cria o app com o HTML e a prévia, sem publicar.
 2. `nexo apps push <app> app.html --base-seq <headSeq>` grava uma versão nova sobre a `headSeq` lida. Outra gravação no meio recusa com `409`: rode `nexo apps get <app>` e tente de novo.
-3. `nexo apps update <app> --teams <id> --users <id>` muda título, slug ou quem abre.
-4. `nexo apps publish <app>` pede a publicação e mostra o que muda. Quem confirma é a pessoa: num terminal interativo, digitando o nome do app; fora dele, no link que o comando mostra. `nexo apps unpublish <app>` tira do ar, com o mesmo sim, e `nexo apps update` também o pede quando o app já está no ar.
-5. `nexo apps open <app>` abre o app publicado.
+3. `nexo apps open <app> --preview` abre a prévia. Acrescente `--seq <n>` para rever uma versão ou `--json` para receber o `previewLink` sem abrir o navegador. `nexo apps push <app> --restore-seq <n> --base-seq <headSeq>` retoma a versão inteira como rascunho.
+4. `nexo apps update <app> --teams <id> --users <id>` muda título, slug ou quem abre.
+5. `nexo apps publish <app> --seq <n>` pede a publicação e mostra o que muda. Quem confirma é a pessoa: num terminal interativo, digitando o nome do app; fora dele, no link que o comando mostra. `nexo apps unpublish <app>` tira do ar, com o mesmo sim, e `nexo apps update` também o pede quando o app já está no ar.
+6. `nexo apps open <app>` abre o app publicado.
 
-Pelo MCP do Nexo Connect, o mesmo caminho: `app_create` → `app_version_write` (com `baseSeq`) → `app_update` (`allowedProfileIds`, `allowedTeamIds`, `allowedUserIds`) → `app_publish_preview`, que pede a publicação. Mostre o que muda e siga o próximo passo que o pedido traz: só a pessoa confirma, e `app_publish` com o `confirmation.token` diz em que pé está. Com o app no ar, `app_update` espera o mesmo sim.
+Quando a pessoa pedir a publicação pelo MCP do Nexo Connect, siga `app_create` → `app_version_write` (com `baseSeq`) → `app_update` (`allowedProfileIds`, `allowedTeamIds`, `allowedUserIds`) → `app_publish_preview`, que pede a publicação. Mostre o que muda e siga o próximo passo que o pedido traz: só a pessoa confirma, e `app_publish` com o `confirmation.token` diz em que pé está. Com o app no ar, `app_update` espera o mesmo sim.
 
 O ícone (PNG, 128 px de lado ou mais, até 512 KB) muda em `app_update`: `iconPng` com o PNG em base64; `iconFromUrl` com o endereço `https` de um PNG, que o Nexo baixa; `iconPng: null` tira o ícone. SVG e JPG são recusados: converta para PNG antes.
 
-Ao entregar o app à pessoa, mostre o `fullScreenLink` (`/apps/<slug>/tela-cheia`): o app em tela cheia, sem o Nexo em volta, como coisa dela. O `link` é a página do app no Nexo, para editar e configurar.
+Depois de confirmar que o app está publicado, entregue o `fullScreenLink` (`/apps/<slug>/tela-cheia`): o app em tela cheia, sem o Nexo em volta, como coisa dela. O `link` é a página do app no Nexo, para editar e configurar.
 
 ## 5. Conferir no ar
 

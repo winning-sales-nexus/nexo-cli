@@ -28,7 +28,9 @@ function addReadCommands(apps: Command, context: CliContext): void {
             await appsGet(context, ref, command.optsWithGlobals());
         });
     apps.command('open')
-        .description('Abre o app no Nexo (/apps/<endereço>) no navegador')
+        .description('Abre o app publicado ou, com --preview, a prévia para quem edita')
+        .option('--preview', 'abre a prévia mais nova sem publicar')
+        .option('--seq <n>', 'abre a prévia de uma versão específica')
         .argument(...APP_ARGUMENT)
         .option('--no-browser', 'só mostra o link, sem abrir o navegador')
         .action(async (ref: string, _options: AppOptions, command: Command) => {
@@ -40,7 +42,7 @@ function addWriteCommands(apps: Command, context: CliContext): void {
     accessOptions(
         apps
             .command('create')
-            .description('Cria um app, fora do ar até publicar; sem perfil, equipe nem usuário, só administradores o abrem')
+            .description('Cria um app, fora do ar até publicar; a primeira versão já tem prévia')
             .argument('<endereço>', 'o endereço do app em /apps/<endereço>: letras minúsculas, números e hífens')
             .option('--name <nome>', 'o nome do app')
             .option('--description <texto>', 'a descrição do app')
@@ -66,12 +68,13 @@ function addWriteCommands(apps: Command, context: CliContext): void {
 
 function addPublishCommands(apps: Command, context: CliContext): void {
     apps.command('push')
-        .description('Grava o HTML de um arquivo como versão nova (até 512 KB); o que está no ar não muda até publicar')
+        .description('Grava HTML (até 512 KB) ou retoma uma versão com --restore-seq, sem publicar')
         .argument(...APP_ARGUMENT)
-        .argument('<arquivo>', 'o arquivo HTML (- para o stdin)')
+        .argument('[arquivo]', 'o arquivo HTML (- para o stdin)')
+        .option('--restore-seq <n>', 'retoma o HTML e o backend dessa versão como novo rascunho, sem arquivo')
         .option('--base-seq <n>', 'a versão que você leu; se alguém gravou outra depois, o Nexo recusa (padrão: a mais nova agora)')
         .option('-m, --summary <texto>', 'o que esta versão muda')
-        .action(async (ref: string, file: string, _options: AppOptions, command: Command) => {
+        .action(async (ref: string, file: string | undefined, _options: AppOptions, command: Command) => {
             await appsPush(context, ref, file, command.optsWithGlobals());
         });
     apps.command('publish')

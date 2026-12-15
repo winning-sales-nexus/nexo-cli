@@ -73,6 +73,11 @@ describe('COMMAND_TOOLS', () => {
         expect(TOOL_KEYS).toContain('brain_claim_change');
     });
 
+    it('maps previews and restored drafts to the app tools', () => {
+        expect(COMMAND_TOOLS['nexo apps open']).toEqual({ key: ['app_list', 'app_get'] });
+        expect(COMMAND_TOOLS['nexo apps push']).toEqual({ key: 'app_version_write' });
+    });
+
     it('covers the 147 commands and only uses known keys or a non-empty reason', () => {
         expect(Object.keys(COMMAND_TOOLS)).toHaveLength(147);
         const known: ReadonlySet<string> = new Set(TOOL_KEYS);
