@@ -6636,6 +6636,26 @@ export interface paths {
         patch: operations["ConnectorsPublicController_update"];
         trace?: never;
     };
+    "/v1/connect/connectors/{connectorId}/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Saúde do conector
+         * @description Resultados das execuções ao vivo e registros gravados nos últimos 7 ou 30 dias.
+         */
+        get: operations["ConnectorsPublicController_health"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/connect/connectors/{connectorId}/versions": {
         parameters: {
             query?: never;
@@ -7443,7 +7463,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Ler um Nexo App com a versão mais recente */
+        /** Ler o Nexo App e o link da prévia da versão escolhida ou do rascunho mais recente */
         get: operations["ConnectAppsPublicController_get"];
         put?: never;
         post?: never;
@@ -7470,7 +7490,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Gravar uma versão nova do Nexo App: o HTML, o backend ou os dois */
+        /** Gravar HTML, backend ou ambos, ou retomar uma versão anterior como novo rascunho */
         post: operations["ConnectAppsPublicController_writeVersion"];
         delete?: never;
         options?: never;
@@ -107134,6 +107154,178 @@ export interface operations {
             };
         };
     };
+    ConnectorsPublicController_health: {
+        parameters: {
+            query?: {
+                /** @description Dias corridos incluindo hoje, com padrão de 7 */
+                days?: "7" | "30";
+            };
+            header?: never;
+            path: {
+                /** @description Id do conector */
+                connectorId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Saúde do conector */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Execuções ao vivo encerradas por data de início no fuso da empresa, da mais antiga até hoje, incluindo dias vazios. Exclui dry_run, waiting e running. */
+                        days: {
+                            /** @description Execuções com status succeeded */
+                            succeeded: number;
+                            /** @description Execuções com status partial */
+                            partial: number;
+                            /** @description Execuções com status failed ou timed_out */
+                            failed: number;
+                            date: string;
+                        }[];
+                        totals: {
+                            /** @description Execuções com status succeeded */
+                            succeeded: number;
+                            /** @description Execuções com status partial */
+                            partial: number;
+                            /** @description Execuções com status failed ou timed_out */
+                            failed: number;
+                            runs: number;
+                            /** @description Registros criados e atualizados em todos os objetos */
+                            recordsWritten: number;
+                        };
+                        /** @description Execuções ao vivo seguidas com failed ou timed_out que contam para a pausa automática desde a última vez que o conector foi ligado, limitadas a pauseAfterFailures, qualquer que seja o período escolhido */
+                        consecutiveFailures: number;
+                        /** @description Quantidade de falhas consecutivas que aciona a pausa automática */
+                        pauseAfterFailures: number;
+                    };
+                };
+            };
+            /** @description validation_failed: um campo falta ou está fora do formato (meta.errors diz qual). Corrija a requisição e mande de novo. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Código de erro estável e legível por máquina (ex.: identity.email_already_in_use) */
+                        type: string;
+                        /** @description Nome da classe do erro */
+                        title: string;
+                        /** @description Código de status HTTP */
+                        status: number;
+                        /** @description Mensagem legível, segura para mostrar ao usuário final */
+                        detail: string;
+                        /** @description Id de correlação — mande ao suporte para localizar o rastro completo */
+                        requestId: string | null;
+                        /** @description Detalhes estruturados seguros para o frontend (erros de campo, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Token ausente, inválido, expirado ou revogado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Código de erro estável e legível por máquina (ex.: identity.email_already_in_use) */
+                        type: string;
+                        /** @description Nome da classe do erro */
+                        title: string;
+                        /** @description Código de status HTTP */
+                        status: number;
+                        /** @description Mensagem legível, segura para mostrar ao usuário final */
+                        detail: string;
+                        /** @description Id de correlação — mande ao suporte para localizar o rastro completo */
+                        requestId: string | null;
+                        /** @description Detalhes estruturados seguros para o frontend (erros de campo, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Papel, escopo do token ou plano não permitem a operação */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Código de erro estável e legível por máquina (ex.: identity.email_already_in_use) */
+                        type: string;
+                        /** @description Nome da classe do erro */
+                        title: string;
+                        /** @description Código de status HTTP */
+                        status: number;
+                        /** @description Mensagem legível, segura para mostrar ao usuário final */
+                        detail: string;
+                        /** @description Id de correlação — mande ao suporte para localizar o rastro completo */
+                        requestId: string | null;
+                        /** @description Detalhes estruturados seguros para o frontend (erros de campo, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description connect.connector_not_found: nenhum conector com este id na empresa. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Código de erro estável e legível por máquina (ex.: identity.email_already_in_use) */
+                        type: string;
+                        /** @description Nome da classe do erro */
+                        title: string;
+                        /** @description Código de status HTTP */
+                        status: number;
+                        /** @description Mensagem legível, segura para mostrar ao usuário final */
+                        detail: string;
+                        /** @description Id de correlação — mande ao suporte para localizar o rastro completo */
+                        requestId: string | null;
+                        /** @description Detalhes estruturados seguros para o frontend (erros de campo, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Limite de chamadas da empresa ou do token atingido */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Código de erro estável e legível por máquina (ex.: identity.email_already_in_use) */
+                        type: string;
+                        /** @description Nome da classe do erro */
+                        title: string;
+                        /** @description Código de status HTTP */
+                        status: number;
+                        /** @description Mensagem legível, segura para mostrar ao usuário final */
+                        detail: string;
+                        /** @description Id de correlação — mande ao suporte para localizar o rastro completo */
+                        requestId: string | null;
+                        /** @description Detalhes estruturados seguros para o frontend (erros de campo, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
     ConnectorsPublicController_versionList: {
         parameters: {
             query?: never;
@@ -114372,6 +114564,11 @@ export interface operations {
                         /** @description O app sozinho em tela cheia, sem o Nexo em volta: o link para entregar a quem usa o app */
                         fullScreenLink: string;
                         updatedAt: string;
+                        /**
+                         * Format: uri
+                         * @description Prévia da versão versionSeq para quem edita. O link só vem quando existe uma versão.
+                         */
+                        previewLink?: string;
                         html: string | null;
                         /** @description A versão do html; null: nenhuma gravada ainda */
                         versionSeq: number | null;
@@ -114837,6 +115034,11 @@ export interface operations {
                         /** @description O app sozinho em tela cheia, sem o Nexo em volta: o link para entregar a quem usa o app */
                         fullScreenLink: string;
                         updatedAt: string;
+                        /**
+                         * Format: uri
+                         * @description Prévia da versão versionSeq para quem edita. O link só vem quando existe uma versão.
+                         */
+                        previewLink?: string;
                         html: string | null;
                         /** @description A versão do html; null: nenhuma gravada ainda */
                         versionSeq: number | null;
@@ -115189,6 +115391,8 @@ export interface operations {
                 "application/json": {
                     /** @description A headSeq sobre a qual a versão foi escrita; outra gravação no meio responde 409 */
                     baseSeq: number;
+                    /** @description Copiar esta versão para um rascunho novo, sem enviar html nem backend */
+                    restoreSeq?: number;
                     /** @description O HTML inteiro do app, até 512 KB */
                     html?: string;
                     /** @description O backend inteiro; sem ele, o backend fica como estava */
@@ -115254,6 +115458,11 @@ export interface operations {
                         /** @description O app sozinho em tela cheia, sem o Nexo em volta: o link para entregar a quem usa o app */
                         fullScreenLink: string;
                         updatedAt: string;
+                        /**
+                         * Format: uri
+                         * @description Prévia da versão versionSeq para quem edita. O link só vem quando existe uma versão.
+                         */
+                        previewLink?: string;
                         html: string | null;
                         /** @description A versão do html; null: nenhuma gravada ainda */
                         versionSeq: number | null;
