@@ -13,7 +13,7 @@ Um **Nexo App** é um HTML só (HTML, CSS e JS no mesmo arquivo, até 512 KB) qu
 
 - Comece pelo rascunho. Use o contexto e os dados disponíveis para escolher nome, layout e filtros. Crie e ajuste sem entrevista nem aprovação. Explique brevemente o que assumiu. Se faltar um dado, mostre a parte que funciona e indique o que falta. Preserve o acesso atual e deixe a audiência de um app novo vazia até a pessoa indicar quem abre.
 - Para continuar um app, localize-o em `app_list` e leia `app_get`. Para rever uma versão, use `app_get` com `seq`. Para retomá-la inteira, use `app_version_write` com `baseSeq` igual à `headSeq` atual e `restoreSeq` igual à versão escolhida, sem `html` nem `backend`. A cópia vira outro rascunho e preserva a publicação e o histórico.
-- A cada entrega, inclua **[Abrir prévia](URL)** em Markdown com a URL exata de `previewLink` devolvida por `app_create` com HTML, `app_version_write` ou `app_get`. O link abre a versão lida ou gravada, só para quem edita. Se ainda não há HTML, grave a primeira versão antes de entregar.
+- A cada entrega, inclua **[Ver prévia do app](URL)** em Markdown com a URL exata de `previewLink` devolvida por `app_create` com HTML, `app_version_write` ou `app_get`. O link abre a versão lida ou gravada, só para quem edita. Se ainda não há HTML, grave a primeira versão antes de entregar.
 - Reserve a confirmação para colocar no ar e mudar o que já está em produção. Só peça publicação quando a pessoa quiser publicar. Mostre a versão, quem abre e quais dados ficam disponíveis. O cartão ou o pedido de confirmação já coleta o sim.
 
 ## 1. Onde cada chamada vai morar
