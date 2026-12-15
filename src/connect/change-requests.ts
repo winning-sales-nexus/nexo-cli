@@ -188,6 +188,12 @@ async function decideHere(
     request: ChangeRequestView,
     change: PersonChange
 ): Promise<void> {
+    if ((context.stdout as { readonly isTTY?: boolean }).isTTY !== true) {
+        printNotice(context, terminalSafe(request.title));
+        for (const line of request.changes) {
+            printNotice(context, `  - ${terminalSafe(line)}`);
+        }
+    }
     const typed: string = await ask(
         context,
         `Para confirmar, digite o nome ${subjectOf(change.ask)} (${terminalSafe(request.subjectName)}); Enter vazio recusa: `

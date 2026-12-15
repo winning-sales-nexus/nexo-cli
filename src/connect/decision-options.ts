@@ -10,6 +10,15 @@ interface DecisionOptions extends GlobalOptions {
     readonly connector?: string;
 }
 
+function onlyOnce(flag: string): (value: string, previous: string | undefined) => string {
+    return (value: string, previous: string | undefined): string => {
+        if (previous !== undefined) {
+            throw usageError(`Use ${flag} uma vez só, com o id do pedido que você viu na prévia.`);
+        }
+        return value;
+    };
+}
+
 function checkDecision(group: Command, action: Command): void {
     const options: DecisionOptions = group.opts();
     if (options.confirmar === undefined && options.recusar === undefined) {
@@ -25,8 +34,8 @@ function checkDecision(group: Command, action: Command): void {
 
 export function addDecisionOptions(group: Command, channel: Channel, context: CliContext): void {
     group
-        .option('--confirmar <id>', 'confirma o pedido uma vez, só com o sim da pessoa depois da prévia')
-        .option('--recusar <id>', 'recusa o pedido sem aplicar a mudança')
+        .option('--confirmar <id>', 'confirma o pedido uma vez, só com o sim da pessoa depois da prévia', onlyOnce('--confirmar'))
+        .option('--recusar <id>', 'recusa o pedido sem aplicar a mudança', onlyOnce('--recusar'))
         .hook('preAction', checkDecision)
         .action(async (_options: DecisionOptions, command: Command) => {
             const options: DecisionOptions = command.optsWithGlobals();

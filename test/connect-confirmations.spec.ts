@@ -265,6 +265,15 @@ describe('nexo connect: a person confirms each change (CU12)', () => {
         expect(h.out()).toContain('Feito.');
     });
 
+    it('in a terminal with the output redirected, the request is shown where the person reads before the name is asked', async () => {
+        const h: Harness = harness(asking({ id: CONNECTOR }), { typed: `${NAME}\n` });
+
+        expect(await run(h.context, connect('publish'))).toBe(0);
+
+        expect(h.err()).toContain('Publicar a versão 3');
+        expect(h.err().indexOf('Publicar a versão 3')).toBeLessThan(h.err().indexOf('Para confirmar'));
+    });
+
     it.each(['s\n', 'sim\n', 'clientes do erp\n', 'Outro conector\n'])('in a terminal, %j does not confirm', async (typed) => {
         const h: Harness = harness(asking(), { typed });
 
@@ -349,6 +358,8 @@ describe('nexo connect: a person confirms each change (CU12)', () => {
     it.each([
         ['--confirmar', 'sim'],
         ['--confirmar', REQUEST, '--recusar', REQUEST],
+        ['--confirmar', REQUEST, '--confirmar', '22222222-2222-4222-8222-222222222222'],
+        ['--recusar', REQUEST, '--recusar', REQUEST],
         ['--confirmar', REQUEST, 'publish'],
         ['hosts', 'approve', '--recusar', REQUEST],
         ['--connector', CONNECTOR, '--confirmar', REQUEST]
