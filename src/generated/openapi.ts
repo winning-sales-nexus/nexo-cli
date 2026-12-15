@@ -5755,7 +5755,7 @@ export interface paths {
         put?: never;
         /**
          * Criar afirmação no Cérebro
-         * @description Cria uma afirmação com vigência imediata (0 s, origem human), validando permissão por camada, escopo, guarda de segurança (sem segredos nem ordens ao assistente) e escrita apenas por humano presente. Nasce internal por padrão; external exige administrador na camada company. Exige escopo calibration:write e pessoa dona da credencial; devolve o mesmo contrato JSON do app sem fila nem veredito.
+         * @description Cria uma afirmação com vigência imediata (0 s, origem human), validando permissão por camada, escopo, guarda de segurança (sem segredos nem ordens ao assistente) e escrita apenas por humano presente. Com kind auto, o Nexo identifica o tipo pelo texto e mantém o conteúdo interno na camada indicada. Publicação externa exige administrador na camada company. Exige escopo calibration:write e pessoa dona da credencial; devolve o mesmo contrato JSON do app sem fila nem veredito.
          */
         post: operations["BrainClaimsPublicController_createClaim"];
         delete?: never;
@@ -6479,7 +6479,7 @@ export interface paths {
         put?: never;
         /**
          * Pedir uma mudança a uma pessoa
-         * @description Diz o que a mudança faz, em português, e a deixa esperando a pessoa: nada muda até ela confirmar na tela, em link, ou no terminal da CLI. Recusa na hora o que a própria mudança recusaria. Só quem pediu lê e decide, na mesma empresa. Espera 10 minutos, vale uma vez e acaba se o conector mudar no meio.
+         * @description Diz o que a mudança faz, em português, e a deixa esperando a pessoa: nada muda até ela dizer sim, no canal em que está, e o pedido ser confirmado. Recusa na hora o que a própria mudança recusaria. Só quem pediu lê e decide, na mesma empresa. Espera 10 minutos, vale uma vez e acaba se o conector mudar no meio.
          */
         post: operations["ConnectConfirmationsPublicController_ask"];
         delete?: never;
@@ -6519,7 +6519,7 @@ export interface paths {
         put?: never;
         /**
          * Confirmar um pedido
-         * @description O sim da pessoa no terminal dela: a CLI pede que ela digite o nome do que muda (subjectName) e o manda. A mudança roda uma vez, com o acesso que a pessoa tem agora. Uma chave de API pede e acompanha, e nunca decide (403 connect.change_request_needs_person): a pessoa abre o link do pedido.
+         * @description O sim da pessoa, mandado com o nome do que muda (subjectName; a CLI pede que ela o digite). A mudança roda uma vez, com o acesso que a pessoa tem agora. Qualquer credencial da pessoa que pediu decide (MCP, CLI ou chave de API), com o que a pessoa disse, naquele canal, às mudanças que o pedido mostra.
          */
         post: operations["ConnectConfirmationsPublicController_confirm"];
         delete?: never;
@@ -6539,7 +6539,7 @@ export interface paths {
         put?: never;
         /**
          * Recusar um pedido
-         * @description O não da pessoa: nada muda, e quem pediu lê que foi recusado. Uma chave de API pede e acompanha, e nunca decide (403 connect.change_request_needs_person): a pessoa abre o link do pedido.
+         * @description O não da pessoa: nada muda, e quem pediu lê que foi recusado. Qualquer credencial da pessoa que pediu decide (MCP, CLI ou chave de API), com o que a pessoa disse, naquele canal, às mudanças que o pedido mostra.
          */
         post: operations["ConnectConfirmationsPublicController_refuse"];
         delete?: never;
@@ -7031,29 +7031,9 @@ export interface paths {
         put?: never;
         /**
          * Prévia de aprovar hosts novos
-         * @description Um ensaio chama só hosts a que uma pessoa disse sim: este é esse sim, para hosts que a versão em edição declara. Um host aprovado recebe as chamadas com os segredos, então confira se cada um pertence ao sistema que o conector integra. Com uma chave da API que uma pessoa criou no Nexo com o escopo connectors:hosts; nenhum token OAuth (MCP ou CLI) tem esse escopo, então a rota responde 403 (public_api.insufficient_scope ou connect.hosts_approval_not_allowed) e a pessoa aprova na tela do conector, no link que GET /v1/connect/connectors/{connectorId} devolve: pelo MCP, connector_hosts_approve pede e confere o resultado; pela CLI, nexo connect hosts approve abre a tela e espera. Passo 1 de 2: diz o que muda, em português, e devolve confirmation.token. Não muda nada. Mostre as mudanças à pessoa e, só depois de um sim, mande o token para o apply, em até 10 minutos.
+         * @description Um ensaio chama só hosts a que uma pessoa disse sim: este é esse sim, para hosts que a versão em edição declara. Um host aprovado recebe as chamadas com os segredos, então confira se cada um pertence ao sistema que o conector integra. Aprovar vai como qualquer outra mudança: peça aprovar_hosts com os mesmos hosts em POST /v1/connect/confirmations, e o pedido é confirmado depois de a pessoa dizer sim no canal em que está (pelo MCP, connector_change_preview com acao aprovar_hosts e depois connector_change_apply). Diz o que muda, em português, e não muda nada; nenhuma rota aprova um host sem o sim de uma pessoa.
          */
         post: operations["ConnectorChangesPublicController_hostsPreview"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/connect/connectors/{connectorId}/hosts/approve": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Aprovar hosts novos
-         * @description Passo 2 de 2: aplica, uma vez, exatamente o que a prévia mostrou, com seu confirmationToken. Mande os mesmos hosts que a prévia tinha. Com uma chave da API que uma pessoa criou no Nexo com o escopo connectors:hosts; nenhum token OAuth (MCP ou CLI) tem esse escopo, então a rota responde 403 (public_api.insufficient_scope ou connect.hosts_approval_not_allowed) e a pessoa aprova na tela do conector, no link que GET /v1/connect/connectors/{connectorId} devolve: pelo MCP, connector_hosts_approve pede e confere o resultado; pela CLI, nexo connect hosts approve abre a tela e espera.
-         */
-        post: operations["ConnectorChangesPublicController_hostsApprove"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7586,7 +7566,7 @@ export interface paths {
         put?: never;
         /**
          * Confirm a write to the ERP
-         * @description The yes of the person in their own terminal: the CLI asks them to type the name of the connector (subjectName) and sends it. The action writes once, with the access the person has now. An API key asks and follows, and never decides (403 connect.change_request_needs_person): the person opens the link of the request.
+         * @description The yes of the person, sent with the name of the connector (subjectName; the CLI asks them to type it). The action writes once, with the access the person has now. Any credential of the person who asked decides it (MCP, CLI or API key), with what the person said in that channel to the changes the request shows.
          */
         post: operations["ErpConfirmationsPublicController_confirm"];
         delete?: never;
@@ -7606,7 +7586,7 @@ export interface paths {
         put?: never;
         /**
          * Refuse a write to the ERP
-         * @description The no of the person: nothing is written, and who asked reads it as refused. An API key asks and follows, and never decides (403 connect.change_request_needs_person): the person opens the link of the request.
+         * @description The no of the person: nothing is written, and who asked reads it as refused. Any credential of the person who asked decides it (MCP, CLI or API key), with what the person said in that channel to the changes the request shows.
          */
         post: operations["ErpConfirmationsPublicController_refuse"];
         delete?: never;
@@ -45122,7 +45102,7 @@ export interface operations {
                             /** @description Gerado sem a IA (teto de IA da empresa ou modelo fora): só as leituras do Nexo */
                             degraded: boolean;
                         } | null;
-                        /** @description Chegou conversa que a pessoa abre depois do relatório: oferecer "Atualizar relatório" */
+                        /** @description Chegou conversa que a pessoa abre depois da geração do relatório */
                         stale: boolean;
                         /** @description Quantas conversas chegaram depois do relatório */
                         newConversations: number;
@@ -45376,7 +45356,7 @@ export interface operations {
                             /** @description Gerado sem a IA (teto de IA da empresa ou modelo fora): só as leituras do Nexo */
                             degraded: boolean;
                         } | null;
-                        /** @description Chegou conversa que a pessoa abre depois do relatório: oferecer "Atualizar relatório" */
+                        /** @description Chegou conversa que a pessoa abre depois da geração do relatório */
                         stale: boolean;
                         /** @description Quantas conversas chegaram depois do relatório */
                         newConversations: number;
@@ -49535,7 +49515,7 @@ export interface operations {
                                     /** @description Gerado sem a IA (teto de IA da empresa ou modelo fora): só as leituras do Nexo */
                                     degraded: boolean;
                                 } | null;
-                                /** @description Chegou conversa que a pessoa abre depois do relatório: oferecer "Atualizar relatório" */
+                                /** @description Chegou conversa que a pessoa abre depois da geração do relatório */
                                 stale: boolean;
                                 /** @description Quantas conversas chegaram depois do relatório */
                                 newConversations: number;
@@ -50604,7 +50584,7 @@ export interface operations {
                              */
                             kind: "company_rule" | "company_practice" | "conversation_error";
                             /**
-                             * @description serious = regra da Base que pede aprovador; light = o resto
+                             * @description Gravidade atribuída pela conferência da empresa
                              * @enum {string}
                              */
                             severity: "light" | "serious";
@@ -51361,7 +51341,7 @@ export interface operations {
                              */
                             kind: "company_rule" | "company_practice" | "conversation_error";
                             /**
-                             * @description serious = regra da Base que pede aprovador; light = o resto
+                             * @description Gravidade atribuída pela conferência da empresa
                              * @enum {string}
                              */
                             severity: "light" | "serious";
@@ -51954,7 +51934,7 @@ export interface operations {
                              */
                             kind: "company_rule" | "company_practice" | "conversation_error";
                             /**
-                             * @description serious = regra da Base que pede aprovador; light = o resto
+                             * @description Gravidade atribuída pela conferência da empresa
                              * @enum {string}
                              */
                             severity: "light" | "serious";
@@ -53302,10 +53282,10 @@ export interface operations {
                             text: string;
                             /** @description Assunto da regra da Base (desconto, prazo...); nulo na prática e no item dos canvas */
                             subject: string | null;
-                            /** @description De onde veio: o material e a página, "escrito à mão" ou o canvas com a origem entre parênteses (ex.: "Canvas · Oferta · preço (lido do site)"; também "lido de um arquivo da Base", "escrito por uma pessoa" ou "aprovado por uma pessoa") */
+                            /** @description De onde veio: a origem na Base e a referência permitida ou o canvas com a origem entre parênteses (ex.: "Canvas · Oferta · preço (lido do site)"; também "lido de um arquivo da Base", "escrito por uma pessoa" ou "aprovado por uma pessoa") */
                             sourceLabel: string | null;
                             /**
-                             * @description Peso do deslize: serious quando a regra pede aprovação de alguém, senão light
+                             * @description Gravidade atribuída pela conferência da empresa
                              * @enum {string}
                              */
                             severity: "light" | "serious";
@@ -53323,10 +53303,10 @@ export interface operations {
                             text: string;
                             /** @description Assunto da regra da Base (desconto, prazo...); nulo na prática e no item dos canvas */
                             subject: string | null;
-                            /** @description De onde veio: o material e a página, "escrito à mão" ou o canvas com a origem entre parênteses (ex.: "Canvas · Oferta · preço (lido do site)"; também "lido de um arquivo da Base", "escrito por uma pessoa" ou "aprovado por uma pessoa") */
+                            /** @description De onde veio: a origem na Base e a referência permitida ou o canvas com a origem entre parênteses (ex.: "Canvas · Oferta · preço (lido do site)"; também "lido de um arquivo da Base", "escrito por uma pessoa" ou "aprovado por uma pessoa") */
                             sourceLabel: string | null;
                             /**
-                             * @description Peso do deslize: serious quando a regra pede aprovação de alguém, senão light
+                             * @description Gravidade atribuída pela conferência da empresa
                              * @enum {string}
                              */
                             severity: "light" | "serious";
@@ -92266,6 +92246,8 @@ export interface operations {
                             factCount: number;
                             mannerCount: number;
                             externalCount: number;
+                            /** @description Effective guidance permission for this team. Never grants access to skills or materials. */
+                            canTeach?: boolean;
                         }[];
                         person: {
                             /** Format: uuid */
@@ -92277,6 +92259,8 @@ export interface operations {
                             mannerCount: number;
                             externalCount: number;
                         };
+                        /** @description Aceita kind auto ao criar uma afirmação a partir do texto */
+                        acceptsTypedClaims?: boolean;
                         noticesCount: number;
                         claims: {
                             /** Format: uuid */
@@ -92586,11 +92570,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /**
-                     * @description Tipo da afirmação: norm (norma/regra), fact (fato) ou manner (preferência)
-                     * @enum {string}
-                     */
-                    kind: "norm" | "fact" | "manner";
+                    /** @description auto identifica uma regra, um fato ou uma preferência e preserva o texto. norm, fact e manner definem o tipo manualmente. */
+                    kind: ("norm" | "fact" | "manner") | "auto";
                     /**
                      * @description Camada: company, area, team ou person
                      * @enum {string}
@@ -105031,7 +105012,7 @@ export interface operations {
                      * @description A mudança a pedir, com o nome que change da prévia dela traz; revogar_agente revoga um agente local, e as de um Nexo App são publicar_app, tirar_app_do_ar, mudar_app, pausar_app, religar_app, passar_app e tirar_app_da_fonte
                      * @enum {string}
                      */
-                    change: "publicar" | "ligar" | "pausar" | "desfazer" | "confirmar_escrita_no_host" | "revogar_escrita_no_host" | "confirmar_escrita_externa" | "reprocessar" | "carga_inicial" | "restaurar_versao" | "rodar_agora" | "descartar_quarentena" | "corrigir_quarentena" | "remover_cliente_oauth" | "descartar_exemplo" | "apagar" | "anotar_operacao" | "apagar_nota_da_operacao" | "renovar_email" | "renovar_webhook" | "renomear" | "revogar_agente" | "publicar_app" | "tirar_app_do_ar" | "mudar_app" | "pausar_app" | "religar_app" | "passar_app" | "tirar_app_da_fonte";
+                    change: "publicar" | "ligar" | "pausar" | "desfazer" | "confirmar_escrita_no_host" | "revogar_escrita_no_host" | "aprovar_hosts" | "confirmar_escrita_externa" | "reprocessar" | "carga_inicial" | "restaurar_versao" | "rodar_agora" | "descartar_quarentena" | "corrigir_quarentena" | "remover_cliente_oauth" | "descartar_exemplo" | "apagar" | "anotar_operacao" | "apagar_nota_da_operacao" | "renovar_email" | "renovar_webhook" | "renomear" | "revogar_agente" | "publicar_app" | "tirar_app_do_ar" | "mudar_app" | "pausar_app" | "religar_app" | "passar_app" | "tirar_app_da_fonte";
                     /**
                      * Format: uuid
                      * @description O conector; exigido por toda mudança de um conector
@@ -105081,6 +105062,8 @@ export interface operations {
                     runId?: string;
                     /** @description O host do manifesto cuja escrita muda */
                     host?: string;
+                    /** @description Os hosts novos que a versão em edição declara, para aprovar_hosts */
+                    hosts?: string[];
                     /** @description A versão a restaurar, para restaurar_versao, ou a publicar, para publicar_app */
                     seq?: number;
                     /**
@@ -105147,7 +105130,7 @@ export interface operations {
                          * @description A mudança pedida
                          * @enum {string}
                          */
-                        change: "publicar" | "ligar" | "pausar" | "desfazer" | "confirmar_escrita_no_host" | "revogar_escrita_no_host" | "confirmar_escrita_externa" | "reprocessar" | "carga_inicial" | "restaurar_versao" | "rodar_agora" | "descartar_quarentena" | "corrigir_quarentena" | "remover_cliente_oauth" | "descartar_exemplo" | "apagar" | "anotar_operacao" | "apagar_nota_da_operacao" | "renovar_email" | "renovar_webhook" | "renomear" | "revogar_agente" | "publicar_app" | "tirar_app_do_ar" | "mudar_app" | "pausar_app" | "religar_app" | "passar_app" | "tirar_app_da_fonte" | "gravar_no_erp";
+                        change: "publicar" | "ligar" | "pausar" | "desfazer" | "confirmar_escrita_no_host" | "revogar_escrita_no_host" | "aprovar_hosts" | "confirmar_escrita_externa" | "reprocessar" | "carga_inicial" | "restaurar_versao" | "rodar_agora" | "descartar_quarentena" | "corrigir_quarentena" | "remover_cliente_oauth" | "descartar_exemplo" | "apagar" | "anotar_operacao" | "apagar_nota_da_operacao" | "renovar_email" | "renovar_webhook" | "renomear" | "revogar_agente" | "publicar_app" | "tirar_app_do_ar" | "mudar_app" | "pausar_app" | "religar_app" | "passar_app" | "tirar_app_da_fonte" | "gravar_no_erp";
                         /**
                          * Format: uuid
                          * @description O conector; null para um agente local ou um Nexo App
@@ -105165,7 +105148,7 @@ export interface operations {
                         appId: string | null;
                         /** @description A ação do conector, para gravar_no_erp */
                         operationId: string | null;
-                        /** @description O nome do conector, do app ou do agente: o que a pessoa digita no terminal */
+                        /** @description O nome do conector, do app ou do agente: o que a pessoa digita no terminal, e o que o confirm manda */
                         subjectName: string;
                         /** @description O que muda, em uma linha, em português */
                         title: string;
@@ -105178,7 +105161,7 @@ export interface operations {
                         surface: "app" | "rest" | "cli" | "mcp" | "copilot" | "import" | "connector";
                         /**
                          * Format: uri
-                         * @description Onde a pessoa confirma ou recusa, com a sessão dela
+                         * @description O pedido na tela, onde a pessoa também pode confirmar ou recusar
                          */
                         link: string;
                         /** Format: date-time */
@@ -105403,7 +105386,7 @@ export interface operations {
                          * @description A mudança pedida
                          * @enum {string}
                          */
-                        change: "publicar" | "ligar" | "pausar" | "desfazer" | "confirmar_escrita_no_host" | "revogar_escrita_no_host" | "confirmar_escrita_externa" | "reprocessar" | "carga_inicial" | "restaurar_versao" | "rodar_agora" | "descartar_quarentena" | "corrigir_quarentena" | "remover_cliente_oauth" | "descartar_exemplo" | "apagar" | "anotar_operacao" | "apagar_nota_da_operacao" | "renovar_email" | "renovar_webhook" | "renomear" | "revogar_agente" | "publicar_app" | "tirar_app_do_ar" | "mudar_app" | "pausar_app" | "religar_app" | "passar_app" | "tirar_app_da_fonte" | "gravar_no_erp";
+                        change: "publicar" | "ligar" | "pausar" | "desfazer" | "confirmar_escrita_no_host" | "revogar_escrita_no_host" | "aprovar_hosts" | "confirmar_escrita_externa" | "reprocessar" | "carga_inicial" | "restaurar_versao" | "rodar_agora" | "descartar_quarentena" | "corrigir_quarentena" | "remover_cliente_oauth" | "descartar_exemplo" | "apagar" | "anotar_operacao" | "apagar_nota_da_operacao" | "renovar_email" | "renovar_webhook" | "renomear" | "revogar_agente" | "publicar_app" | "tirar_app_do_ar" | "mudar_app" | "pausar_app" | "religar_app" | "passar_app" | "tirar_app_da_fonte" | "gravar_no_erp";
                         /**
                          * Format: uuid
                          * @description O conector; null para um agente local ou um Nexo App
@@ -105421,7 +105404,7 @@ export interface operations {
                         appId: string | null;
                         /** @description A ação do conector, para gravar_no_erp */
                         operationId: string | null;
-                        /** @description O nome do conector, do app ou do agente: o que a pessoa digita no terminal */
+                        /** @description O nome do conector, do app ou do agente: o que a pessoa digita no terminal, e o que o confirm manda */
                         subjectName: string;
                         /** @description O que muda, em uma linha, em português */
                         title: string;
@@ -105434,7 +105417,7 @@ export interface operations {
                         surface: "app" | "rest" | "cli" | "mcp" | "copilot" | "import" | "connector";
                         /**
                          * Format: uri
-                         * @description Onde a pessoa confirma ou recusa, com a sessão dela
+                         * @description O pedido na tela, onde a pessoa também pode confirmar ou recusar
                          */
                         link: string;
                         /** Format: date-time */
@@ -105567,7 +105550,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description O subjectName do pedido, como a pessoa digitou no terminal */
+                    /** @description O subjectName do pedido, como a pessoa digitou no terminal ou como o pedido o deu */
                     name: string;
                 };
             };
@@ -105594,7 +105577,7 @@ export interface operations {
                          * @description A mudança pedida
                          * @enum {string}
                          */
-                        change: "publicar" | "ligar" | "pausar" | "desfazer" | "confirmar_escrita_no_host" | "revogar_escrita_no_host" | "confirmar_escrita_externa" | "reprocessar" | "carga_inicial" | "restaurar_versao" | "rodar_agora" | "descartar_quarentena" | "corrigir_quarentena" | "remover_cliente_oauth" | "descartar_exemplo" | "apagar" | "anotar_operacao" | "apagar_nota_da_operacao" | "renovar_email" | "renovar_webhook" | "renomear" | "revogar_agente" | "publicar_app" | "tirar_app_do_ar" | "mudar_app" | "pausar_app" | "religar_app" | "passar_app" | "tirar_app_da_fonte" | "gravar_no_erp";
+                        change: "publicar" | "ligar" | "pausar" | "desfazer" | "confirmar_escrita_no_host" | "revogar_escrita_no_host" | "aprovar_hosts" | "confirmar_escrita_externa" | "reprocessar" | "carga_inicial" | "restaurar_versao" | "rodar_agora" | "descartar_quarentena" | "corrigir_quarentena" | "remover_cliente_oauth" | "descartar_exemplo" | "apagar" | "anotar_operacao" | "apagar_nota_da_operacao" | "renovar_email" | "renovar_webhook" | "renomear" | "revogar_agente" | "publicar_app" | "tirar_app_do_ar" | "mudar_app" | "pausar_app" | "religar_app" | "passar_app" | "tirar_app_da_fonte" | "gravar_no_erp";
                         /**
                          * Format: uuid
                          * @description O conector; null para um agente local ou um Nexo App
@@ -105612,7 +105595,7 @@ export interface operations {
                         appId: string | null;
                         /** @description A ação do conector, para gravar_no_erp */
                         operationId: string | null;
-                        /** @description O nome do conector, do app ou do agente: o que a pessoa digita no terminal */
+                        /** @description O nome do conector, do app ou do agente: o que a pessoa digita no terminal, e o que o confirm manda */
                         subjectName: string;
                         /** @description O que muda, em uma linha, em português */
                         title: string;
@@ -105625,7 +105608,7 @@ export interface operations {
                         surface: "app" | "rest" | "cli" | "mcp" | "copilot" | "import" | "connector";
                         /**
                          * Format: uri
-                         * @description Onde a pessoa confirma ou recusa, com a sessão dela
+                         * @description O pedido na tela, onde a pessoa também pode confirmar ou recusar
                          */
                         link: string;
                         /** Format: date-time */
@@ -105850,7 +105833,7 @@ export interface operations {
                          * @description A mudança pedida
                          * @enum {string}
                          */
-                        change: "publicar" | "ligar" | "pausar" | "desfazer" | "confirmar_escrita_no_host" | "revogar_escrita_no_host" | "confirmar_escrita_externa" | "reprocessar" | "carga_inicial" | "restaurar_versao" | "rodar_agora" | "descartar_quarentena" | "corrigir_quarentena" | "remover_cliente_oauth" | "descartar_exemplo" | "apagar" | "anotar_operacao" | "apagar_nota_da_operacao" | "renovar_email" | "renovar_webhook" | "renomear" | "revogar_agente" | "publicar_app" | "tirar_app_do_ar" | "mudar_app" | "pausar_app" | "religar_app" | "passar_app" | "tirar_app_da_fonte" | "gravar_no_erp";
+                        change: "publicar" | "ligar" | "pausar" | "desfazer" | "confirmar_escrita_no_host" | "revogar_escrita_no_host" | "aprovar_hosts" | "confirmar_escrita_externa" | "reprocessar" | "carga_inicial" | "restaurar_versao" | "rodar_agora" | "descartar_quarentena" | "corrigir_quarentena" | "remover_cliente_oauth" | "descartar_exemplo" | "apagar" | "anotar_operacao" | "apagar_nota_da_operacao" | "renovar_email" | "renovar_webhook" | "renomear" | "revogar_agente" | "publicar_app" | "tirar_app_do_ar" | "mudar_app" | "pausar_app" | "religar_app" | "passar_app" | "tirar_app_da_fonte" | "gravar_no_erp";
                         /**
                          * Format: uuid
                          * @description O conector; null para um agente local ou um Nexo App
@@ -105868,7 +105851,7 @@ export interface operations {
                         appId: string | null;
                         /** @description A ação do conector, para gravar_no_erp */
                         operationId: string | null;
-                        /** @description O nome do conector, do app ou do agente: o que a pessoa digita no terminal */
+                        /** @description O nome do conector, do app ou do agente: o que a pessoa digita no terminal, e o que o confirm manda */
                         subjectName: string;
                         /** @description O que muda, em uma linha, em português */
                         title: string;
@@ -105881,7 +105864,7 @@ export interface operations {
                         surface: "app" | "rest" | "cli" | "mcp" | "copilot" | "import" | "connector";
                         /**
                          * Format: uri
-                         * @description Onde a pessoa confirma ou recusa, com a sessão dela
+                         * @description O pedido na tela, onde a pessoa também pode confirmar ou recusar
                          */
                         link: string;
                         /** Format: date-time */
@@ -106320,6 +106303,11 @@ export interface operations {
                         name: string;
                         description: string | null;
                         /**
+                         * @description Agrupa a lista. support: a IA escreveu todas as versões para responder a um pedido do chat, ele só lê, não está pausado e nada ligado o usa; draft: nunca publicado; data: troca dados com outro sistema; internal: só lê ou grava no Nexo, ou é um script de apoio usado por uma automação ligada ou por um app no ar
+                         * @enum {string}
+                         */
+                        group: "support" | "draft" | "data" | "internal";
+                        /**
                          * @description draft nunca rodou; enabled roda a versão publicada; paused o mantém parado
                          * @enum {string}
                          */
@@ -106363,22 +106351,22 @@ export interface operations {
                              */
                             reason: "paused" | "not_tested";
                         }[];
-                        /** @description Onde a conexão é usada ("Usada em"): as automações cujo documento publicado tem um passo connect.script.rodar para este script ou um gatilho da conexão (rascunho não conta) */
+                        /** @description Onde a conexão é usada ("Usada em"): as automações cujo documento publicado tem um passo connect.script.rodar para este script ou um gatilho da conexão, e os Nexo Apps publicados que a usam (rascunho não conta) */
                         calledBy: {
                             /**
                              * Format: uuid
-                             * @description A automação
+                             * @description A automação, ou o Nexo App
                              */
                             id: string;
                             name: string;
                             /** @enum {string} */
                             status: "active" | "paused";
                             /**
-                             * @description "passo": a automação chama o script como um passo (connect.script.rodar); "gatilho": ela começa por um evento ou um webhook da conexão. Uma automação que faz as duas coisas vem uma vez por papel
+                             * @description "passo": a automação chama o script como um passo (connect.script.rodar); "gatilho": ela começa por um evento ou um webhook da conexão. Uma automação que faz as duas coisas vem uma vez por papel. "app": um Nexo App cuja versão publicada roda consultas ou o script deste conector
                              * @enum {string}
                              */
-                            role: "passo" | "gatilho";
-                            /** @description Caminho da automação no app */
+                            role: "passo" | "gatilho" | "app";
+                            /** @description Caminho da automação, ou do app, no Nexo */
                             link: string;
                         }[];
                         /**
@@ -106714,6 +106702,11 @@ export interface operations {
                             name: string;
                             description: string | null;
                             /**
+                             * @description Agrupa a lista. support: a IA escreveu todas as versões para responder a um pedido do chat, ele só lê, não está pausado e nada ligado o usa; draft: nunca publicado; data: troca dados com outro sistema; internal: só lê ou grava no Nexo, ou é um script de apoio usado por uma automação ligada ou por um app no ar
+                             * @enum {string}
+                             */
+                            group: "support" | "draft" | "data" | "internal";
+                            /**
                              * @description draft nunca rodou; enabled roda a versão publicada; paused o mantém parado
                              * @enum {string}
                              */
@@ -106757,22 +106750,22 @@ export interface operations {
                                  */
                                 reason: "paused" | "not_tested";
                             }[];
-                            /** @description Onde a conexão é usada ("Usada em"): as automações cujo documento publicado tem um passo connect.script.rodar para este script ou um gatilho da conexão (rascunho não conta) */
+                            /** @description Onde a conexão é usada ("Usada em"): as automações cujo documento publicado tem um passo connect.script.rodar para este script ou um gatilho da conexão, e os Nexo Apps publicados que a usam (rascunho não conta) */
                             calledBy: {
                                 /**
                                  * Format: uuid
-                                 * @description A automação
+                                 * @description A automação, ou o Nexo App
                                  */
                                 id: string;
                                 name: string;
                                 /** @enum {string} */
                                 status: "active" | "paused";
                                 /**
-                                 * @description "passo": a automação chama o script como um passo (connect.script.rodar); "gatilho": ela começa por um evento ou um webhook da conexão. Uma automação que faz as duas coisas vem uma vez por papel
+                                 * @description "passo": a automação chama o script como um passo (connect.script.rodar); "gatilho": ela começa por um evento ou um webhook da conexão. Uma automação que faz as duas coisas vem uma vez por papel. "app": um Nexo App cuja versão publicada roda consultas ou o script deste conector
                                  * @enum {string}
                                  */
-                                role: "passo" | "gatilho";
-                                /** @description Caminho da automação no app */
+                                role: "passo" | "gatilho" | "app";
+                                /** @description Caminho da automação, ou do app, no Nexo */
                                 link: string;
                             }[];
                             /**
@@ -106800,7 +106793,7 @@ export interface operations {
                         }[];
                         /** @description Nomes dos segredos ainda a preencher */
                         missingSecrets: string[];
-                        /** @description Hosts que a versão em edição chama e que esperam um sim: um ensaio é recusado até lá. Aprovados na tela (link) ou com uma chave que tenha connectors:hosts */
+                        /** @description Hosts que a versão em edição chama e que esperam um sim: um ensaio é recusado até lá. Aprovados com aprovar_hosts, depois do sim da pessoa no canal em que está, ou na tela (link) */
                         pendingHosts: string[];
                         /**
                          * Format: uri
@@ -106941,6 +106934,11 @@ export interface operations {
                         name: string;
                         description: string | null;
                         /**
+                         * @description Agrupa a lista. support: a IA escreveu todas as versões para responder a um pedido do chat, ele só lê, não está pausado e nada ligado o usa; draft: nunca publicado; data: troca dados com outro sistema; internal: só lê ou grava no Nexo, ou é um script de apoio usado por uma automação ligada ou por um app no ar
+                         * @enum {string}
+                         */
+                        group: "support" | "draft" | "data" | "internal";
+                        /**
                          * @description draft nunca rodou; enabled roda a versão publicada; paused o mantém parado
                          * @enum {string}
                          */
@@ -106984,22 +106982,22 @@ export interface operations {
                              */
                             reason: "paused" | "not_tested";
                         }[];
-                        /** @description Onde a conexão é usada ("Usada em"): as automações cujo documento publicado tem um passo connect.script.rodar para este script ou um gatilho da conexão (rascunho não conta) */
+                        /** @description Onde a conexão é usada ("Usada em"): as automações cujo documento publicado tem um passo connect.script.rodar para este script ou um gatilho da conexão, e os Nexo Apps publicados que a usam (rascunho não conta) */
                         calledBy: {
                             /**
                              * Format: uuid
-                             * @description A automação
+                             * @description A automação, ou o Nexo App
                              */
                             id: string;
                             name: string;
                             /** @enum {string} */
                             status: "active" | "paused";
                             /**
-                             * @description "passo": a automação chama o script como um passo (connect.script.rodar); "gatilho": ela começa por um evento ou um webhook da conexão. Uma automação que faz as duas coisas vem uma vez por papel
+                             * @description "passo": a automação chama o script como um passo (connect.script.rodar); "gatilho": ela começa por um evento ou um webhook da conexão. Uma automação que faz as duas coisas vem uma vez por papel. "app": um Nexo App cuja versão publicada roda consultas ou o script deste conector
                              * @enum {string}
                              */
-                            role: "passo" | "gatilho";
-                            /** @description Caminho da automação no app */
+                            role: "passo" | "gatilho" | "app";
+                            /** @description Caminho da automação, ou do app, no Nexo */
                             link: string;
                         }[];
                         /**
@@ -109624,9 +109622,9 @@ export interface operations {
                         title: string;
                         /** @description Cada efeito da mudança, em português: mostre à pessoa antes de confirmar */
                         changes: string[];
-                        /** @description O que aprovar hosts pede, e nada mais */
+                        /** @description Fica por compatibilidade: a mudança em si se pede em /v1/connect/confirmations */
                         confirmation: {
-                            /** @description Só hosts/approve o recebe, como confirmationToken; toda outra mudança se pede em /v1/connect/confirmations */
+                            /** @description Nenhuma rota o aplica: a mudança se pede em /v1/connect/confirmations */
                             token: string;
                             /**
                              * Format: date-time
@@ -109768,9 +109766,9 @@ export interface operations {
                         title: string;
                         /** @description Cada efeito da mudança, em português: mostre à pessoa antes de confirmar */
                         changes: string[];
-                        /** @description O que aprovar hosts pede, e nada mais */
+                        /** @description Fica por compatibilidade: a mudança em si se pede em /v1/connect/confirmations */
                         confirmation: {
-                            /** @description Só hosts/approve o recebe, como confirmationToken; toda outra mudança se pede em /v1/connect/confirmations */
+                            /** @description Nenhuma rota o aplica: a mudança se pede em /v1/connect/confirmations */
                             token: string;
                             /**
                              * Format: date-time
@@ -109960,9 +109958,9 @@ export interface operations {
                         title: string;
                         /** @description Cada efeito da mudança, em português: mostre à pessoa antes de confirmar */
                         changes: string[];
-                        /** @description O que aprovar hosts pede, e nada mais */
+                        /** @description Fica por compatibilidade: a mudança em si se pede em /v1/connect/confirmations */
                         confirmation: {
-                            /** @description Só hosts/approve o recebe, como confirmationToken; toda outra mudança se pede em /v1/connect/confirmations */
+                            /** @description Nenhuma rota o aplica: a mudança se pede em /v1/connect/confirmations */
                             token: string;
                             /**
                              * Format: date-time
@@ -110128,9 +110126,9 @@ export interface operations {
                         title: string;
                         /** @description Cada efeito da mudança, em português: mostre à pessoa antes de confirmar */
                         changes: string[];
-                        /** @description O que aprovar hosts pede, e nada mais */
+                        /** @description Fica por compatibilidade: a mudança em si se pede em /v1/connect/confirmations */
                         confirmation: {
-                            /** @description Só hosts/approve o recebe, como confirmationToken; toda outra mudança se pede em /v1/connect/confirmations */
+                            /** @description Nenhuma rota o aplica: a mudança se pede em /v1/connect/confirmations */
                             token: string;
                             /**
                              * Format: date-time
@@ -110296,9 +110294,9 @@ export interface operations {
                         title: string;
                         /** @description Cada efeito da mudança, em português: mostre à pessoa antes de confirmar */
                         changes: string[];
-                        /** @description O que aprovar hosts pede, e nada mais */
+                        /** @description Fica por compatibilidade: a mudança em si se pede em /v1/connect/confirmations */
                         confirmation: {
-                            /** @description Só hosts/approve o recebe, como confirmationToken; toda outra mudança se pede em /v1/connect/confirmations */
+                            /** @description Nenhuma rota o aplica: a mudança se pede em /v1/connect/confirmations */
                             token: string;
                             /**
                              * Format: date-time
@@ -110471,9 +110469,9 @@ export interface operations {
                         title: string;
                         /** @description Cada efeito da mudança, em português: mostre à pessoa antes de confirmar */
                         changes: string[];
-                        /** @description O que aprovar hosts pede, e nada mais */
+                        /** @description Fica por compatibilidade: a mudança em si se pede em /v1/connect/confirmations */
                         confirmation: {
-                            /** @description Só hosts/approve o recebe, como confirmationToken; toda outra mudança se pede em /v1/connect/confirmations */
+                            /** @description Nenhuma rota o aplica: a mudança se pede em /v1/connect/confirmations */
                             token: string;
                             /**
                              * Format: date-time
@@ -110630,282 +110628,6 @@ export interface operations {
             };
         };
     };
-    ConnectorChangesPublicController_hostsApprove: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Id do conector */
-                connectorId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description Hosts da versão em edição a aprovar, como o manifesto os declara */
-                    hosts: string[];
-                    /** @description O confirmation.token da prévia desta mesma mudança: um uso, 10 minutos */
-                    confirmationToken: string;
-                };
-            };
-        };
-        responses: {
-            /** @description O conector, com os hosts aprovados */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** Format: uuid */
-                        id: string;
-                        name: string;
-                        description: string | null;
-                        /**
-                         * @description draft nunca rodou; enabled roda a versão publicada; paused o mantém parado
-                         * @enum {string}
-                         */
-                        status: "draft" | "enabled" | "paused";
-                        /**
-                         * @description Por que está pausado, quando está; oauth_revoked: o outro sistema recusou renovar o acesso OAuth
-                         * @enum {string|null}
-                         */
-                        pausedReason: "manual" | "failures" | "emergency" | "oauth_revoked" | null;
-                        /** @description Versão em edição: a mais nova. 0 antes de a primeira versão ser escrita */
-                        headSeq: number;
-                        /** @description Versão que roda enquanto ligado. Uma versão mais nova só roda depois de Publicar */
-                        publishedSeq: number | null;
-                        /**
-                         * Format: uuid
-                         * @description O sistema do catálogo a que a conexão está ligada (definido pelo construtor ou achado pelos hosts dela); null quando não tem
-                         */
-                        systemId: string | null;
-                        /** @description O slug desse sistema do catálogo, que nomeia o logo dele na lista de conexões; null sem sistema, ou numa rota que não o consulta */
-                        systemSlug: string | null;
-                        /**
-                         * Format: uuid
-                         * @description Dono dos registros que o código não atribui a ninguém
-                         */
-                        defaultOwnerUserId: string | null;
-                        /** Format: date-time */
-                        enabledAt: string | null;
-                        /** @description Hosts que a pessoa aprovou antes de publicar: um ensaio chama só estes e os da versão publicada */
-                        approvedHosts: string[];
-                        /** @description Quando o script publicado roda, em português ("a cada 30 minutos", "todo dia às 22:00", "segunda e quinta às 06:00"); o script só com o gatilho de chamada diz quem o chama ("Chamado pela automação X", "Só roda quando uma automação chamar; nenhuma usa ainda"); null sem cron nem chamada */
-                        schedule: string | null;
-                        /** @description Fontes de dados que a versão publicada lê e que nada pode ler agora (pausadas ou à espera de um teste certo): enquanto houver uma, o conector não roda, seja qual for o status dele */
-                        stoppedSources: {
-                            /** Format: uuid */
-                            id: string;
-                            name: string;
-                            title: string;
-                            /**
-                             * @description paused: uma pessoa a parou; not_tested: o endereço ou a credencial mudou, e nenhum teste passou desde então
-                             * @enum {string}
-                             */
-                            reason: "paused" | "not_tested";
-                        }[];
-                        /** @description Onde a conexão é usada ("Usada em"): as automações cujo documento publicado tem um passo connect.script.rodar para este script ou um gatilho da conexão (rascunho não conta) */
-                        calledBy: {
-                            /**
-                             * Format: uuid
-                             * @description A automação
-                             */
-                            id: string;
-                            name: string;
-                            /** @enum {string} */
-                            status: "active" | "paused";
-                            /**
-                             * @description "passo": a automação chama o script como um passo (connect.script.rodar); "gatilho": ela começa por um evento ou um webhook da conexão. Uma automação que faz as duas coisas vem uma vez por papel
-                             * @enum {string}
-                             */
-                            role: "passo" | "gatilho";
-                            /** @description Caminho da automação no app */
-                            link: string;
-                        }[];
-                        /**
-                         * Format: date-time
-                         * @description Quando o cron roda de novo; null se o conector não estiver ligado ou não tiver cron
-                         */
-                        nextRunAt: string | null;
-                        /** Format: date-time */
-                        createdAt: string;
-                        /** Format: date-time */
-                        updatedAt: string;
-                    };
-                };
-            };
-            /** @description validation_failed: um campo falta ou está fora do formato (meta.errors diz qual). Corrija a requisição e mande de novo. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description Código de erro estável e legível por máquina (ex.: identity.email_already_in_use) */
-                        type: string;
-                        /** @description Nome da classe do erro */
-                        title: string;
-                        /** @description Código de status HTTP */
-                        status: number;
-                        /** @description Mensagem legível, segura para mostrar ao usuário final */
-                        detail: string;
-                        /** @description Id de correlação — mande ao suporte para localizar o rastro completo */
-                        requestId: string | null;
-                        /** @description Detalhes estruturados seguros para o frontend (erros de campo, ids) */
-                        meta?: {
-                            [key: string]: unknown;
-                        };
-                    };
-                };
-            };
-            /** @description Token ausente, inválido, expirado ou revogado */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description Código de erro estável e legível por máquina (ex.: identity.email_already_in_use) */
-                        type: string;
-                        /** @description Nome da classe do erro */
-                        title: string;
-                        /** @description Código de status HTTP */
-                        status: number;
-                        /** @description Mensagem legível, segura para mostrar ao usuário final */
-                        detail: string;
-                        /** @description Id de correlação — mande ao suporte para localizar o rastro completo */
-                        requestId: string | null;
-                        /** @description Detalhes estruturados seguros para o frontend (erros de campo, ids) */
-                        meta?: {
-                            [key: string]: unknown;
-                        };
-                    };
-                };
-            };
-            /** @description Papel, escopo do token ou plano não permitem a operação */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description Código de erro estável e legível por máquina (ex.: identity.email_already_in_use) */
-                        type: string;
-                        /** @description Nome da classe do erro */
-                        title: string;
-                        /** @description Código de status HTTP */
-                        status: number;
-                        /** @description Mensagem legível, segura para mostrar ao usuário final */
-                        detail: string;
-                        /** @description Id de correlação — mande ao suporte para localizar o rastro completo */
-                        requestId: string | null;
-                        /** @description Detalhes estruturados seguros para o frontend (erros de campo, ids) */
-                        meta?: {
-                            [key: string]: unknown;
-                        };
-                    };
-                };
-            };
-            /** @description connect.connector_not_found: nenhum conector com este id na empresa. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description Código de erro estável e legível por máquina (ex.: identity.email_already_in_use) */
-                        type: string;
-                        /** @description Nome da classe do erro */
-                        title: string;
-                        /** @description Código de status HTTP */
-                        status: number;
-                        /** @description Mensagem legível, segura para mostrar ao usuário final */
-                        detail: string;
-                        /** @description Id de correlação — mande ao suporte para localizar o rastro completo */
-                        requestId: string | null;
-                        /** @description Detalhes estruturados seguros para o frontend (erros de campo, ids) */
-                        meta?: {
-                            [key: string]: unknown;
-                        };
-                    };
-                };
-            };
-            /** @description connect.confirmation_stale: o conector mudou depois da prévia; peça uma nova prévia. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description Código de erro estável e legível por máquina (ex.: identity.email_already_in_use) */
-                        type: string;
-                        /** @description Nome da classe do erro */
-                        title: string;
-                        /** @description Código de status HTTP */
-                        status: number;
-                        /** @description Mensagem legível, segura para mostrar ao usuário final */
-                        detail: string;
-                        /** @description Id de correlação — mande ao suporte para localizar o rastro completo */
-                        requestId: string | null;
-                        /** @description Detalhes estruturados seguros para o frontend (erros de campo, ids) */
-                        meta?: {
-                            [key: string]: unknown;
-                        };
-                    };
-                };
-            };
-            /** @description connect.confirmation_malformed, connect.confirmation_expired (passou de 10 minutos) ou connect.confirmation_mismatch (um token de outra mudança, conector ou pessoa): peça uma nova prévia e confirme com o token dela. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description Código de erro estável e legível por máquina (ex.: identity.email_already_in_use) */
-                        type: string;
-                        /** @description Nome da classe do erro */
-                        title: string;
-                        /** @description Código de status HTTP */
-                        status: number;
-                        /** @description Mensagem legível, segura para mostrar ao usuário final */
-                        detail: string;
-                        /** @description Id de correlação — mande ao suporte para localizar o rastro completo */
-                        requestId: string | null;
-                        /** @description Detalhes estruturados seguros para o frontend (erros de campo, ids) */
-                        meta?: {
-                            [key: string]: unknown;
-                        };
-                    };
-                };
-            };
-            /** @description Limite de chamadas da empresa ou do token atingido */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description Código de erro estável e legível por máquina (ex.: identity.email_already_in_use) */
-                        type: string;
-                        /** @description Nome da classe do erro */
-                        title: string;
-                        /** @description Código de status HTTP */
-                        status: number;
-                        /** @description Mensagem legível, segura para mostrar ao usuário final */
-                        detail: string;
-                        /** @description Id de correlação — mande ao suporte para localizar o rastro completo */
-                        requestId: string | null;
-                        /** @description Detalhes estruturados seguros para o frontend (erros de campo, ids) */
-                        meta?: {
-                            [key: string]: unknown;
-                        };
-                    };
-                };
-            };
-        };
-    };
     ConnectorChangesPublicController_operationExampleDiscardPreview: {
         parameters: {
             query?: never;
@@ -110946,9 +110668,9 @@ export interface operations {
                         title: string;
                         /** @description Cada efeito da mudança, em português: mostre à pessoa antes de confirmar */
                         changes: string[];
-                        /** @description O que aprovar hosts pede, e nada mais */
+                        /** @description Fica por compatibilidade: a mudança em si se pede em /v1/connect/confirmations */
                         confirmation: {
-                            /** @description Só hosts/approve o recebe, como confirmationToken; toda outra mudança se pede em /v1/connect/confirmations */
+                            /** @description Nenhuma rota o aplica: a mudança se pede em /v1/connect/confirmations */
                             token: string;
                             /**
                              * Format: date-time
@@ -111285,7 +111007,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description connect.hosts_awaiting_approval: a versão em edição chama hosts esperando um sim (meta.hosts); uma pessoa os aprova na tela do conector, ou uma chave com connectors:hosts os aprova (POST hosts/approve/preview). connect.run_in_progress: uma execução por vez por conector. connect.no_version. */
+            /** @description connect.hosts_awaiting_approval: a versão em edição chama hosts esperando um sim (meta.hosts); a pessoa os aprova no canal em que está: aprovar_hosts em POST /v1/connect/confirmations, connector_change_preview com acao aprovar_hosts pelo MCP, ou a tela do conector. connect.run_in_progress: uma execução por vez por conector. connect.no_version. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -111398,6 +111120,16 @@ export interface operations {
                              * @enum {string|null}
                              */
                             event: "company.created" | "company.updated" | "contact.created" | "contact.updated" | "deal.created" | "deal.updated" | "deal.won" | "lead.created" | "lead.updated" | "ticket.created" | "ticket.updated" | null;
+                            /**
+                             * Format: uuid
+                             * @description O Nexo App cujo backend pediu esta execução ao conector; null em qualquer outra execução
+                             */
+                            appId: string | null;
+                            /**
+                             * Format: uuid
+                             * @description Quem pediu a execução; numa execução de um app, quem o tinha aberto. Null quando ninguém pediu, como num agendamento
+                             */
+                            startedByUserId: string | null;
                             /** @enum {string} */
                             mode: "live" | "dry_run";
                             /**
@@ -111642,6 +111374,16 @@ export interface operations {
                          * @enum {string|null}
                          */
                         event: "company.created" | "company.updated" | "contact.created" | "contact.updated" | "deal.created" | "deal.updated" | "deal.won" | "lead.created" | "lead.updated" | "ticket.created" | "ticket.updated" | null;
+                        /**
+                         * Format: uuid
+                         * @description O Nexo App cujo backend pediu esta execução ao conector; null em qualquer outra execução
+                         */
+                        appId: string | null;
+                        /**
+                         * Format: uuid
+                         * @description Quem pediu a execução; numa execução de um app, quem o tinha aberto. Null quando ninguém pediu, como num agendamento
+                         */
+                        startedByUserId: string | null;
                         /** @enum {string} */
                         mode: "live" | "dry_run";
                         /**
@@ -112008,9 +111750,9 @@ export interface operations {
                         title: string;
                         /** @description Cada efeito da mudança, em português: mostre à pessoa antes de confirmar */
                         changes: string[];
-                        /** @description O que aprovar hosts pede, e nada mais */
+                        /** @description Fica por compatibilidade: a mudança em si se pede em /v1/connect/confirmations */
                         confirmation: {
-                            /** @description Só hosts/approve o recebe, como confirmationToken; toda outra mudança se pede em /v1/connect/confirmations */
+                            /** @description Nenhuma rota o aplica: a mudança se pede em /v1/connect/confirmations */
                             token: string;
                             /**
                              * Format: date-time
@@ -112350,9 +112092,9 @@ export interface operations {
                         title: string;
                         /** @description Cada efeito da mudança, em português: mostre à pessoa antes de confirmar */
                         changes: string[];
-                        /** @description O que aprovar hosts pede, e nada mais */
+                        /** @description Fica por compatibilidade: a mudança em si se pede em /v1/connect/confirmations */
                         confirmation: {
-                            /** @description Só hosts/approve o recebe, como confirmationToken; toda outra mudança se pede em /v1/connect/confirmations */
+                            /** @description Nenhuma rota o aplica: a mudança se pede em /v1/connect/confirmations */
                             token: string;
                             /**
                              * Format: date-time
@@ -112525,9 +112267,9 @@ export interface operations {
                         title: string;
                         /** @description Cada efeito da mudança, em português: mostre à pessoa antes de confirmar */
                         changes: string[];
-                        /** @description O que aprovar hosts pede, e nada mais */
+                        /** @description Fica por compatibilidade: a mudança em si se pede em /v1/connect/confirmations */
                         confirmation: {
-                            /** @description Só hosts/approve o recebe, como confirmationToken; toda outra mudança se pede em /v1/connect/confirmations */
+                            /** @description Nenhuma rota o aplica: a mudança se pede em /v1/connect/confirmations */
                             token: string;
                             /**
                              * Format: date-time
@@ -112748,9 +112490,9 @@ export interface operations {
                         title: string;
                         /** @description Cada efeito da mudança, em português: mostre à pessoa antes de confirmar */
                         changes: string[];
-                        /** @description O que aprovar hosts pede, e nada mais */
+                        /** @description Fica por compatibilidade: a mudança em si se pede em /v1/connect/confirmations */
                         confirmation: {
-                            /** @description Só hosts/approve o recebe, como confirmationToken; toda outra mudança se pede em /v1/connect/confirmations */
+                            /** @description Nenhuma rota o aplica: a mudança se pede em /v1/connect/confirmations */
                             token: string;
                             /**
                              * Format: date-time
@@ -113138,9 +112880,9 @@ export interface operations {
                         title: string;
                         /** @description Cada efeito da mudança, em português: mostre à pessoa antes de confirmar */
                         changes: string[];
-                        /** @description O que aprovar hosts pede, e nada mais */
+                        /** @description Fica por compatibilidade: a mudança em si se pede em /v1/connect/confirmations */
                         confirmation: {
-                            /** @description Só hosts/approve o recebe, como confirmationToken; toda outra mudança se pede em /v1/connect/confirmations */
+                            /** @description Nenhuma rota o aplica: a mudança se pede em /v1/connect/confirmations */
                             token: string;
                             /**
                              * Format: date-time
@@ -114639,7 +114381,7 @@ export interface operations {
                         backend?: {
                             /** @description O TypeScript do backend, inteiro */
                             code: string;
-                            /** @description operations, objects, reads, writes, sources e ai */
+                            /** @description operations, objects, reads, writes, sources, connectors e ai */
                             manifest: {
                                 [key: string]: unknown;
                             };
@@ -114814,6 +114556,18 @@ export interface operations {
                                 reads: string[];
                                 writes: string[];
                             };
+                            /** @description Os conectores da empresa que o backend do app usa */
+                            connectors: {
+                                /** Format: uuid */
+                                id: string;
+                                name: string;
+                                /** @description As consultas do conector que o app roda */
+                                operations: string[];
+                                /** @description Se o app roda o script do conector */
+                                script: boolean;
+                                /** @description false: o conector está pausado ou desligado, e o app não o lê */
+                                on: boolean;
+                            }[];
                             /** @description O que o app guarda no Nexo, só para ele */
                             data: {
                                 key: string;
@@ -115092,7 +114846,7 @@ export interface operations {
                         backend?: {
                             /** @description O TypeScript do backend, inteiro */
                             code: string;
-                            /** @description operations, objects, reads, writes, sources e ai */
+                            /** @description operations, objects, reads, writes, sources, connectors e ai */
                             manifest: {
                                 [key: string]: unknown;
                             };
@@ -115441,7 +115195,7 @@ export interface operations {
                     backend?: {
                         /** @description O TypeScript inteiro do backend */
                         code: string;
-                        /** @description operations, objects, reads, writes, sources e ai */
+                        /** @description operations, objects, reads, writes, sources, connectors e ai */
                         manifest: {
                             [key: string]: unknown;
                         };
@@ -115509,7 +115263,7 @@ export interface operations {
                         backend?: {
                             /** @description O TypeScript do backend, inteiro */
                             code: string;
-                            /** @description operations, objects, reads, writes, sources e ai */
+                            /** @description operations, objects, reads, writes, sources, connectors e ai */
                             manifest: {
                                 [key: string]: unknown;
                             };
@@ -115656,6 +115410,23 @@ export interface operations {
                          * @description A execução, para desfazer o que uma ação gravou; null quando o cache respondeu
                          */
                         runId: string | null;
+                        /** @description Num ensaio, cada chamada que a operação fez a um conector da empresa, de verdade; vazio fora do ensaio */
+                        connectors: {
+                            /** @description O conector, como o código o chamou */
+                            connector: string;
+                            /** @description A operação; null: o script do conector */
+                            operation: string | null;
+                            durationMs: number;
+                            /** @description true: repetiu uma resposta recente, sem perguntar de novo ao outro sistema */
+                            cached: boolean;
+                            /**
+                             * Format: uuid
+                             * @description A execução do conector, que quem tem Integrações lê
+                             */
+                            runId: string | null;
+                            /** @description Por que ele não respondeu, quando o código seguiu sem ele */
+                            errorCode: string | null;
+                        }[];
                     };
                 };
             };
@@ -115890,7 +115661,7 @@ export interface operations {
                          * @description The change asked for
                          * @enum {string}
                          */
-                        change: "publicar" | "ligar" | "pausar" | "desfazer" | "confirmar_escrita_no_host" | "revogar_escrita_no_host" | "confirmar_escrita_externa" | "reprocessar" | "carga_inicial" | "restaurar_versao" | "rodar_agora" | "descartar_quarentena" | "corrigir_quarentena" | "remover_cliente_oauth" | "descartar_exemplo" | "apagar" | "anotar_operacao" | "apagar_nota_da_operacao" | "renovar_email" | "renovar_webhook" | "renomear" | "revogar_agente" | "publicar_app" | "tirar_app_do_ar" | "mudar_app" | "pausar_app" | "religar_app" | "passar_app" | "tirar_app_da_fonte" | "gravar_no_erp";
+                        change: "publicar" | "ligar" | "pausar" | "desfazer" | "confirmar_escrita_no_host" | "revogar_escrita_no_host" | "aprovar_hosts" | "confirmar_escrita_externa" | "reprocessar" | "carga_inicial" | "restaurar_versao" | "rodar_agora" | "descartar_quarentena" | "corrigir_quarentena" | "remover_cliente_oauth" | "descartar_exemplo" | "apagar" | "anotar_operacao" | "apagar_nota_da_operacao" | "renovar_email" | "renovar_webhook" | "renomear" | "revogar_agente" | "publicar_app" | "tirar_app_do_ar" | "mudar_app" | "pausar_app" | "religar_app" | "passar_app" | "tirar_app_da_fonte" | "gravar_no_erp";
                         /**
                          * Format: uuid
                          * @description The connector; null for a local agent or a Nexo App
@@ -115908,7 +115679,7 @@ export interface operations {
                         appId: string | null;
                         /** @description The action of the connector, for gravar_no_erp */
                         operationId: string | null;
-                        /** @description The name of the connector, of the app or of the agent: what the person types in the terminal */
+                        /** @description The name of the connector, of the app or of the agent: what the person types in the terminal, and what confirm sends */
                         subjectName: string;
                         /** @description What changes, in one line, in Portuguese */
                         title: string;
@@ -115921,7 +115692,7 @@ export interface operations {
                         surface: "app" | "rest" | "cli" | "mcp" | "copilot" | "import" | "connector";
                         /**
                          * Format: uri
-                         * @description Where the person confirms or refuses it, with their own session
+                         * @description The request on the screen, where the person can also confirm or refuse it
                          */
                         link: string;
                         /** Format: date-time */
@@ -116150,7 +115921,7 @@ export interface operations {
                          * @description The change asked for
                          * @enum {string}
                          */
-                        change: "publicar" | "ligar" | "pausar" | "desfazer" | "confirmar_escrita_no_host" | "revogar_escrita_no_host" | "confirmar_escrita_externa" | "reprocessar" | "carga_inicial" | "restaurar_versao" | "rodar_agora" | "descartar_quarentena" | "corrigir_quarentena" | "remover_cliente_oauth" | "descartar_exemplo" | "apagar" | "anotar_operacao" | "apagar_nota_da_operacao" | "renovar_email" | "renovar_webhook" | "renomear" | "revogar_agente" | "publicar_app" | "tirar_app_do_ar" | "mudar_app" | "pausar_app" | "religar_app" | "passar_app" | "tirar_app_da_fonte" | "gravar_no_erp";
+                        change: "publicar" | "ligar" | "pausar" | "desfazer" | "confirmar_escrita_no_host" | "revogar_escrita_no_host" | "aprovar_hosts" | "confirmar_escrita_externa" | "reprocessar" | "carga_inicial" | "restaurar_versao" | "rodar_agora" | "descartar_quarentena" | "corrigir_quarentena" | "remover_cliente_oauth" | "descartar_exemplo" | "apagar" | "anotar_operacao" | "apagar_nota_da_operacao" | "renovar_email" | "renovar_webhook" | "renomear" | "revogar_agente" | "publicar_app" | "tirar_app_do_ar" | "mudar_app" | "pausar_app" | "religar_app" | "passar_app" | "tirar_app_da_fonte" | "gravar_no_erp";
                         /**
                          * Format: uuid
                          * @description The connector; null for a local agent or a Nexo App
@@ -116168,7 +115939,7 @@ export interface operations {
                         appId: string | null;
                         /** @description The action of the connector, for gravar_no_erp */
                         operationId: string | null;
-                        /** @description The name of the connector, of the app or of the agent: what the person types in the terminal */
+                        /** @description The name of the connector, of the app or of the agent: what the person types in the terminal, and what confirm sends */
                         subjectName: string;
                         /** @description What changes, in one line, in Portuguese */
                         title: string;
@@ -116181,7 +115952,7 @@ export interface operations {
                         surface: "app" | "rest" | "cli" | "mcp" | "copilot" | "import" | "connector";
                         /**
                          * Format: uri
-                         * @description Where the person confirms or refuses it, with their own session
+                         * @description The request on the screen, where the person can also confirm or refuse it
                          */
                         link: string;
                         /** Format: date-time */
@@ -116314,7 +116085,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description subjectName of the request, as the person typed it in the terminal */
+                    /** @description subjectName of the request, as the person typed it in the terminal or as the request gave it */
                     name: string;
                 };
             };
@@ -116341,7 +116112,7 @@ export interface operations {
                          * @description The change asked for
                          * @enum {string}
                          */
-                        change: "publicar" | "ligar" | "pausar" | "desfazer" | "confirmar_escrita_no_host" | "revogar_escrita_no_host" | "confirmar_escrita_externa" | "reprocessar" | "carga_inicial" | "restaurar_versao" | "rodar_agora" | "descartar_quarentena" | "corrigir_quarentena" | "remover_cliente_oauth" | "descartar_exemplo" | "apagar" | "anotar_operacao" | "apagar_nota_da_operacao" | "renovar_email" | "renovar_webhook" | "renomear" | "revogar_agente" | "publicar_app" | "tirar_app_do_ar" | "mudar_app" | "pausar_app" | "religar_app" | "passar_app" | "tirar_app_da_fonte" | "gravar_no_erp";
+                        change: "publicar" | "ligar" | "pausar" | "desfazer" | "confirmar_escrita_no_host" | "revogar_escrita_no_host" | "aprovar_hosts" | "confirmar_escrita_externa" | "reprocessar" | "carga_inicial" | "restaurar_versao" | "rodar_agora" | "descartar_quarentena" | "corrigir_quarentena" | "remover_cliente_oauth" | "descartar_exemplo" | "apagar" | "anotar_operacao" | "apagar_nota_da_operacao" | "renovar_email" | "renovar_webhook" | "renomear" | "revogar_agente" | "publicar_app" | "tirar_app_do_ar" | "mudar_app" | "pausar_app" | "religar_app" | "passar_app" | "tirar_app_da_fonte" | "gravar_no_erp";
                         /**
                          * Format: uuid
                          * @description The connector; null for a local agent or a Nexo App
@@ -116359,7 +116130,7 @@ export interface operations {
                         appId: string | null;
                         /** @description The action of the connector, for gravar_no_erp */
                         operationId: string | null;
-                        /** @description The name of the connector, of the app or of the agent: what the person types in the terminal */
+                        /** @description The name of the connector, of the app or of the agent: what the person types in the terminal, and what confirm sends */
                         subjectName: string;
                         /** @description What changes, in one line, in Portuguese */
                         title: string;
@@ -116372,7 +116143,7 @@ export interface operations {
                         surface: "app" | "rest" | "cli" | "mcp" | "copilot" | "import" | "connector";
                         /**
                          * Format: uri
-                         * @description Where the person confirms or refuses it, with their own session
+                         * @description The request on the screen, where the person can also confirm or refuse it
                          */
                         link: string;
                         /** Format: date-time */
@@ -116597,7 +116368,7 @@ export interface operations {
                          * @description The change asked for
                          * @enum {string}
                          */
-                        change: "publicar" | "ligar" | "pausar" | "desfazer" | "confirmar_escrita_no_host" | "revogar_escrita_no_host" | "confirmar_escrita_externa" | "reprocessar" | "carga_inicial" | "restaurar_versao" | "rodar_agora" | "descartar_quarentena" | "corrigir_quarentena" | "remover_cliente_oauth" | "descartar_exemplo" | "apagar" | "anotar_operacao" | "apagar_nota_da_operacao" | "renovar_email" | "renovar_webhook" | "renomear" | "revogar_agente" | "publicar_app" | "tirar_app_do_ar" | "mudar_app" | "pausar_app" | "religar_app" | "passar_app" | "tirar_app_da_fonte" | "gravar_no_erp";
+                        change: "publicar" | "ligar" | "pausar" | "desfazer" | "confirmar_escrita_no_host" | "revogar_escrita_no_host" | "aprovar_hosts" | "confirmar_escrita_externa" | "reprocessar" | "carga_inicial" | "restaurar_versao" | "rodar_agora" | "descartar_quarentena" | "corrigir_quarentena" | "remover_cliente_oauth" | "descartar_exemplo" | "apagar" | "anotar_operacao" | "apagar_nota_da_operacao" | "renovar_email" | "renovar_webhook" | "renomear" | "revogar_agente" | "publicar_app" | "tirar_app_do_ar" | "mudar_app" | "pausar_app" | "religar_app" | "passar_app" | "tirar_app_da_fonte" | "gravar_no_erp";
                         /**
                          * Format: uuid
                          * @description The connector; null for a local agent or a Nexo App
@@ -116615,7 +116386,7 @@ export interface operations {
                         appId: string | null;
                         /** @description The action of the connector, for gravar_no_erp */
                         operationId: string | null;
-                        /** @description The name of the connector, of the app or of the agent: what the person types in the terminal */
+                        /** @description The name of the connector, of the app or of the agent: what the person types in the terminal, and what confirm sends */
                         subjectName: string;
                         /** @description What changes, in one line, in Portuguese */
                         title: string;
@@ -116628,7 +116399,7 @@ export interface operations {
                         surface: "app" | "rest" | "cli" | "mcp" | "copilot" | "import" | "connector";
                         /**
                          * Format: uri
-                         * @description Where the person confirms or refuses it, with their own session
+                         * @description The request on the screen, where the person can also confirm or refuse it
                          */
                         link: string;
                         /** Format: date-time */

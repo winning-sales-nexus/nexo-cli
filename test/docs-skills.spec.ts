@@ -77,6 +77,17 @@ describe('docs pages', () => {
         expect(pageNamed(pages, 'r')).toBeNull();
     });
 
+    it('explains how to confirm Connect requests in the offline docs and skills', async () => {
+        const h: Harness = harness();
+        expect(await run(h.context, ['docs', 'show', 'nexo-connect-pela-cli'])).toBe(0);
+        expect(h.out()).toContain('nexo connect --confirmar <id>');
+        expect(h.out()).toContain('nexo connect --recusar <id>');
+        expect(h.out()).toContain('Aprovar hosts exige `connectors:write`');
+        const connect: string | undefined = bundledSkills().find((skill) => skill.name === 'nexo-connect')?.body;
+        expect(connect).toContain('aprovar_hosts');
+        expect(connect).toContain('confirmCommand');
+    });
+
     it('ships enough embedded pages to answer offline', async () => {
         const h: Harness = harness();
 

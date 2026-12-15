@@ -36,6 +36,7 @@ import type { AccessOptions } from './commands/connect-access.js';
 import { addAccessCommands } from './program-connect-access.js';
 import { CHANGES } from './connect/changes.types.js';
 import type { ChangeKind } from './connect/changes.types.js';
+import { addDecisionOptions } from './connect/decision-options.js';
 import { legacyApproval } from './connect/legacy-approval.js';
 import type { CliContext } from './context.js';
 
@@ -403,6 +404,7 @@ export function addConnectCommands(program: Command, context: CliContext): void 
         .command('connect')
         .description('Nexo Connect como código: o conector numa pasta do seu repositório')
         .option('--connector <id>', 'usa este conector no lugar do da pasta');
+    addDecisionOptions(connect, 'connect', context);
     connect
         .command('systems')
         .description('O catálogo de sistemas')

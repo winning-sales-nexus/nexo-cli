@@ -72,6 +72,7 @@ function requestOf(extra: Record<string, unknown> = {}): Record<string, unknown>
 function asking(result: unknown = null, extra: Record<string, unknown> = {}): Record<string, Route> {
     return {
         [`POST ${ASK}`]: () => json(201, requestOf(extra)),
+        [`GET ${ASK}/${REQUEST}`]: () => requestOf(extra),
         [`POST ${ASK}/${REQUEST}/confirm`]: () => requestOf({ ...extra, status: 'done', result }),
         [`POST ${ASK}/${REQUEST}/refuse`]: () => requestOf({ ...extra, status: 'refused' })
     };
@@ -219,14 +220,16 @@ describe('nexo connect: a person confirms each change (CU12)', () => {
         [`GET /v1/connect/apps/${APP}`]: () => APP_VIEW
     };
 
-    it.each(asks)('%j without a terminal only asks and hands over the link', async (args, body) => {
+    it.each(asks)('%j without a terminal only asks and shows the decision commands', async (args, body) => {
         const h: Harness = harness({ ...asking(), ...reads });
 
         expect(await run(h.context, args)).toBe(0);
 
         expect(h.posts()).toEqual([{ method: 'POST', path: ASK, body }]);
         expect(h.out()).toContain('Os gatilhos passam a rodar a versão 3.');
-        expect(h.out()).toContain('O pedido espera o sim');
+        expect(h.out()).toContain('depois desta prévia');
+        expect(h.out()).toContain(`nexo connect --confirmar ${REQUEST}`);
+        expect(h.out()).toContain(`nexo connect --recusar ${REQUEST}`);
         expect(h.out()).toContain(LINK);
     });
 
@@ -269,7 +272,7 @@ describe('nexo connect: a person confirms each change (CU12)', () => {
 
         expect(h.posts().map((call: Call) => call.path)).toEqual([ASK]);
         expect(h.err()).toContain('O nome não confere, e nada foi confirmado');
-        expect(h.err()).toContain(LINK);
+        expect(h.out()).toContain(LINK);
     });
 
     it('in a terminal, an empty Enter refuses the request', async () => {
@@ -281,22 +284,114 @@ describe('nexo connect: a person confirms each change (CU12)', () => {
         expect(h.err()).toContain('Recusado. Este pedido não fez nada.');
     });
 
-    it('an API key asks and never confirms, not even in a terminal', async () => {
+    it('a personal key can confirm by name in a terminal', async () => {
         const h: Harness = harness(asking(), { typed: `${NAME}\n`, token: KEY });
-
         expect(await run(h.context, connect('publish'))).toBe(0);
-
-        expect(h.posts().map((call: Call) => call.path)).toEqual([ASK]);
-        expect(h.out()).toContain(LINK);
+        expect(h.posts().at(-1)).toEqual({ method: 'POST', path: `${ASK}/${REQUEST}/confirm`, body: { name: NAME } });
     });
 
-    it('--json only asks, and prints the request as the only JSON', async () => {
-        const h: Harness = harness(asking(), { typed: `${NAME}\n` });
-
-        expect(await run(h.context, connect('publish', '--json'))).toBe(0);
-
-        expect(JSON.parse(h.out())).toEqual(requestOf());
+    it('--json first returns the preview and exact commands, then the same request with the result', async () => {
+        const h: Harness = harness(asking(), { typed: `${NAME}\n`, token: KEY });
+        expect(await run(h.context, connect('publish', '--profile', 'matriz', '--json'))).toBe(0);
+        const preview: { confirmCommand: string } = JSON.parse(h.out()) as { confirmCommand: string };
+        expect(preview).toEqual({
+            ...requestOf(),
+            nextStep: 'Mostre o título e todas as mudanças à pessoa. Só confirme com o sim dela depois desta prévia.',
+            confirmCommand: `nexo connect --confirmar ${REQUEST} --profile=matriz --json`,
+            refuseCommand: `nexo connect --recusar ${REQUEST} --profile=matriz --json`
+        });
         expect(h.posts().map((call: Call) => call.path)).toEqual([ASK]);
+
+        const second: Harness = harness(asking({ seq: 3 }), { token: KEY });
+        expect(await run(second.context, preview.confirmCommand.split(' ').slice(1))).toBe(0);
+        expect(second.calls).toEqual([
+            { method: 'GET', path: `${ASK}/${REQUEST}`, body: null },
+            { method: 'POST', path: `${ASK}/${REQUEST}/confirm`, body: { name: NAME } }
+        ]);
+        expect(JSON.parse(second.out())).toEqual(requestOf({ status: 'done', result: { seq: 3 } }));
+    });
+
+    it('preserves an explicit default profile over NEXO_PROFILE', async () => {
+        const h: Harness = harness(asking());
+        const context: CliContext = { ...h.context, env: { ...h.context.env, NEXO_PROFILE: 'outro' } };
+        expect(await run(context, connect('publish', '-p', 'default'))).toBe(0);
+        expect(h.out()).toContain(`nexo connect --confirmar ${REQUEST} --profile=default`);
+    });
+
+    it('refuses a pending request without a terminal or another preview', async () => {
+        const h: Harness = harness(asking(), { token: KEY });
+        expect(await run(h.context, ['connect', '--recusar', REQUEST])).toBe(0);
+        expect(h.posts()).toEqual([{ method: 'POST', path: `${ASK}/${REQUEST}/refuse`, body: null }]);
+        expect(h.err()).toContain('Recusado');
+    });
+
+    it.each(['expired', 'done', 'refused', 'running', 'failed'])('never posts a decision for a %s request', async (status) => {
+        const h: Harness = harness(asking(null, { status }));
+        expect(await run(h.context, ['connect', '--confirmar', REQUEST, '--json'])).toBe(1);
+        expect(h.posts()).toEqual([]);
+        expect(JSON.parse(h.out())).toMatchObject({ status });
+    });
+
+    it('stops on a mismatched request id or failed decision', async () => {
+        const other: Harness = harness(asking(null, { id: AGENT }));
+        expect(await run(other.context, ['connect', '--confirmar', REQUEST])).toBe(1);
+        expect(other.posts()).toEqual([]);
+        const failed: Harness = harness({
+            ...asking(),
+            [`POST ${ASK}/${REQUEST}/confirm`]: () =>
+                requestOf({ status: 'failed', failure: { code: 'connect.confirmation_stale', message: 'Mudou.' } })
+        });
+        expect(await run(failed.context, ['connect', '--confirmar', REQUEST, '--json'])).toBe(1);
+        expect(JSON.parse(failed.out())).toMatchObject({ status: 'failed' });
+        expect(failed.err()).toContain('Mudou.');
+    });
+
+    it.each([
+        ['--confirmar', 'sim'],
+        ['--confirmar', REQUEST, '--recusar', REQUEST],
+        ['--confirmar', REQUEST, 'publish'],
+        ['hosts', 'approve', '--recusar', REQUEST],
+        ['--connector', CONNECTOR, '--confirmar', REQUEST]
+    ])('does not mix a decision with other actions or accept an invalid id (%s)', async (...args) => {
+        const h: Harness = harness(asking());
+        expect(await run(h.context, ['connect', ...args])).toBe(2);
+        expect(h.posts()).toEqual([]);
+    });
+
+    describe('hosts approve', () => {
+        const host: string = 'api.erp.example.com.br';
+        const routes: Record<string, Route> = {
+            ...asking(null, { change: 'aprovar_hosts', title: 'Aprovar hosts', changes: [host] }),
+            [`GET ${BASE}`]: () => ({ connector: { approvedHosts: ['api.a.com'] }, pendingHosts: [host, 'api.b.com'] })
+        };
+
+        it.each([KEY, LOGIN])('asks only for selected pending hosts and uses the connector name', async (token) => {
+            const h: Harness = harness(routes, { token, typed: `${NAME}\n` });
+            const context: CliContext = { ...h.context, openUrl: () => Promise.reject(new Error('unexpected browser')) };
+            expect(await run(context, connect('hosts', 'approve', host, 'api.a.com'))).toBe(0);
+            expect(h.posts()).toEqual([
+                { method: 'POST', path: ASK, body: { change: 'aprovar_hosts', connectorId: CONNECTOR, hosts: [host] } },
+                { method: 'POST', path: `${ASK}/${REQUEST}/confirm`, body: { name: NAME } }
+            ]);
+            expect(h.err()).toContain('segredos');
+            expect(h.out()).toContain(`Aprovados: ${host}`);
+        });
+
+        it('asks for all pending hosts with --no-wait and skips the terminal prompt', async () => {
+            const h: Harness = harness(routes, { typed: `${NAME}\n` });
+            expect(await run(h.context, connect('hosts', 'approve', '--no-wait'))).toBe(0);
+            expect(h.posts()).toEqual([
+                { method: 'POST', path: ASK, body: { change: 'aprovar_hosts', connectorId: CONNECTOR, hosts: [host, 'api.b.com'] } }
+            ]);
+            expect(h.out()).toContain(`nexo connect --confirmar ${REQUEST}`);
+        });
+
+        it('does not accept shortcuts', async () => {
+            const h: Harness = harness(routes);
+            expect(await run(h.context, connect('hosts', 'approve', '-y'))).toBe(2);
+            expect(await run(h.context, connect('hosts', 'approve', '--confirm', REQUEST))).toBe(2);
+            expect(h.posts()).toEqual([]);
+        });
     });
 
     it('says why when the connector changed after the request, or when the change is refused', async () => {
@@ -484,7 +579,7 @@ describe('nexo connect: a person confirms each change (CU12)', () => {
         const entries = (entry: CommandEntry): readonly CommandEntry[] => [entry, ...entry.commands.flatMap(entries)];
         const listed: readonly string[] = entries(cliReference().program)
             .filter((entry: CommandEntry) => /^nexo (connect|erp|apps)/.test(entry.path))
-            .filter((entry: CommandEntry) => entry.options.some((option) => /--(yes|confirm)/.test(option.flags)))
+            .filter((entry: CommandEntry) => entry.options.some((option) => /--(yes|confirm)\b/.test(option.flags)))
             .map((entry: CommandEntry) => entry.path);
 
         expect(listed).toEqual(['nexo connect oauth client set', 'nexo connect sftp accept']);
@@ -503,12 +598,13 @@ describe('nexo erp action: a person confirms each write to the ERP (CU12)', () =
     };
     const result: unknown = { id: OPERATION, saida: { pedido: '1042' }, repetida: false, situacao: 'succeeded' };
     const routes: Record<string, Route> = {
+        [`GET ${ERP_ASK}/${REQUEST}`]: () => requestOf(asked),
         [`POST ${ERP_ASK}`]: () => json(201, requestOf(asked)),
         [`POST ${ERP_ASK}/${REQUEST}/confirm`]: () => requestOf({ ...asked, status: 'done', result })
     };
     const command: string[] = ['erp', 'action', OPERATION, '--args', '{"numero":"1042"}'];
 
-    it('asks with the exact values and, without a terminal, writes nothing and hands over the link', async () => {
+    it('asks with the exact values and, without a terminal, leaves the write pending', async () => {
         const h: Harness = harness(routes);
 
         expect(await run(h.context, command)).toBe(0);
@@ -517,6 +613,11 @@ describe('nexo erp action: a person confirms each write to the ERP (CU12)', () =
         expect(h.out()).toContain('Operação: Incluir pedido (incluir_pedido).');
         expect(h.out()).toContain('numero: 1042');
         expect(h.out()).toContain(`/erp/requests/${REQUEST}`);
+        expect(h.out()).toContain(`nexo erp --confirmar ${REQUEST}`);
+        const second: Harness = harness(routes, { token: KEY });
+        expect(await run(second.context, ['erp', '--confirmar', REQUEST, '--json'])).toBe(0);
+        expect(second.posts()).toEqual([{ method: 'POST', path: `${ERP_ASK}/${REQUEST}/confirm`, body: { name: NAME } }]);
+        expect(JSON.parse(second.out())).toMatchObject({ status: 'done', result });
     });
 
     it('in a terminal, writes once after the name of the connector and shows what the ERP answered', async () => {

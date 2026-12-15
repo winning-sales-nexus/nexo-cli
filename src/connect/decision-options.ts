@@ -1,0 +1,39 @@
+import type { Command } from 'commander';
+import type { CliContext, GlobalOptions } from '../context.js';
+import { usageError } from '../errors.js';
+import { decideRequest } from './change-requests.js';
+import type { Channel } from './change-requests.js';
+
+interface DecisionOptions extends GlobalOptions {
+    readonly confirmar?: string;
+    readonly recusar?: string;
+    readonly connector?: string;
+}
+
+function checkDecision(group: Command, action: Command): void {
+    const options: DecisionOptions = group.opts();
+    if (options.confirmar === undefined && options.recusar === undefined) {
+        return;
+    }
+    if (group !== action || options.connector !== undefined) {
+        throw usageError('Use --confirmar ou --recusar só com o id do pedido, sem subcomando nem --connector.');
+    }
+    if (options.confirmar !== undefined && options.recusar !== undefined) {
+        throw usageError('Escolha entre --confirmar e --recusar.');
+    }
+}
+
+export function addDecisionOptions(group: Command, channel: Channel, context: CliContext): void {
+    group
+        .option('--confirmar <id>', 'confirma o pedido uma vez, só com o sim da pessoa depois da prévia')
+        .option('--recusar <id>', 'recusa o pedido sem aplicar a mudança')
+        .hook('preAction', checkDecision)
+        .action(async (_options: DecisionOptions, command: Command) => {
+            const options: DecisionOptions = command.optsWithGlobals();
+            const id: string | undefined = options.confirmar ?? options.recusar;
+            if (id === undefined) {
+                command.help({ error: true });
+            }
+            await decideRequest(context, channel, id, options.confirmar !== undefined, options);
+        });
+}

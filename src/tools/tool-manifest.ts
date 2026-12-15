@@ -264,6 +264,8 @@ export const COMMAND_TOOLS: Readonly<Record<string, ToolDeclaration>> = {
     'nexo erp query': { key: 'erp_consultar' },
     'nexo erp action': { key: ['erp_acao_previa', 'erp_acao_aplicar'] },
     'nexo erp note': { key: ['connector_change_preview', 'connector_change_apply'] },
+    'nexo connect': { none: 'Decisão de um pedido existente pelo id em /v1/connect/confirmations' },
+    'nexo erp': { none: 'Decisão de uma gravação existente pelo id em /v1/erp/confirmations' },
     'nexo connect hosts': { key: 'connector_get' },
     'nexo connect hosts approve': { key: ['connector_hosts_approve', 'connector_change_preview', 'connector_change_apply'] },
     'nexo connect secrets list': { key: 'connector_access' },
