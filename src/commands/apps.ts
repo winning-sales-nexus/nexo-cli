@@ -15,6 +15,8 @@ import { openOrShow } from './connect-hosts.js';
 
 export interface AppOptions extends GlobalOptions {
     readonly seq?: string;
+    readonly preview?: boolean;
+    readonly restoreSeq?: string;
     readonly out?: string;
     readonly file?: string;
     readonly baseSeq?: string;
@@ -56,6 +58,7 @@ interface AppVersion {
 interface AppDetail extends AppSummary {
     readonly html: string | null;
     readonly versionSeq: number | null;
+    readonly previewLink?: string;
     readonly versions?: readonly AppVersion[];
 }
 
@@ -80,7 +83,7 @@ function seqOf(value: string | undefined, flag: string, minimum: number): number
     if (value === undefined) {
         return undefined;
     }
-    if (!/^\d+$/.test(value) || Number(value) < minimum) {
+    if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || Number(value) < minimum) {
         throw usageError(`${flag} pede o número da versão, a partir de ${String(minimum)} (veio "${value}").`);
     }
     return Number(value);
@@ -125,9 +128,9 @@ function stateOf(app: AppSummary): string {
 function accessOf(app: AppSummary): string {
     const total: number = app.allowedProfileIds.length + app.allowedTeamIds.length + app.allowedUserIds.length;
     if (total === 0) {
-        return 'Acesso: só administradores (nenhum perfil, equipe ou usuário liberado).';
+        return 'Acesso: só quem edita o app.';
     }
-    return `Acesso: administradores, ${String(app.allowedProfileIds.length)} perfis, ${String(app.allowedTeamIds.length)} equipes e ${String(app.allowedUserIds.length)} usuários.`;
+    return `Acesso além de quem edita: ${String(app.allowedProfileIds.length)} perfis, ${String(app.allowedTeamIds.length)} equipes e ${String(app.allowedUserIds.length)} usuários.`;
 }
 
 export async function appsList(context: CliContext, options: AppOptions): Promise<void> {
@@ -169,6 +172,7 @@ function printDetail(context: CliContext, session: Session, app: AppDetail): voi
         printLine(context, `  ${String(version.seq)}  ${version.createdAt}  ${version.origin}  ${version.summary ?? ''}`.trimEnd());
     });
     printLine(context, `Link: ${linkOf(session, app)}`);
+    printPreview(context, app);
 }
 
 function saveHtml(context: CliContext, app: AppDetail, out: string, ref: string): void {
@@ -209,9 +213,49 @@ export async function appsGet(context: CliContext, ref: string, options: AppOpti
         return;
     }
     printDetail(context, session, app);
-    if (options.out === undefined && app.html !== null) {
-        printNotice(context, `Para editar o HTML: nexo apps get ${ref} --out app.html`);
+    printEditCommands(context, ref, app, options);
+}
+
+function printEditCommands(context: CliContext, ref: string, app: AppDetail, options: AppOptions): void {
+    if (app.versionSeq !== null && app.headSeq !== undefined && app.versionSeq !== app.headSeq) {
+        printNotice(
+            context,
+            `Para retomar a versão inteira como rascunho: nexo apps push ${ref} --restore-seq ${String(app.versionSeq)} --base-seq ${String(app.headSeq)}`
+        );
     }
+    if (options.out === undefined && app.html !== null) {
+        printNotice(context, `Para editar o HTML: nexo apps get ${ref} --seq ${String(app.versionSeq)} --out app.html`);
+    }
+}
+
+function printPreview(context: CliContext, app: AppDetail): void {
+    if (app.previewLink && app.versionSeq !== null) {
+        printLine(context, `Prévia da versão ${String(app.versionSeq)}: ${app.previewLink}`);
+    }
+}
+
+async function appsPreview(context: CliContext, ref: string, options: AppOptions): Promise<void> {
+    const session: Session = sessionOf(context, options);
+    const app: AppDetail = await detailOf(context, session, ref, seqOf(options.seq, '--seq', 1));
+    if (app.versionSeq === null) {
+        throw new CliError(
+            `${app.name} ainda não tem uma versão para abrir.`,
+            EXIT_CODES.notFound,
+            `Grave a primeira com \`nexo apps push ${ref} <arquivo>\`.`
+        );
+    }
+    if (!app.previewLink) {
+        throw new CliError('O Nexo não devolveu o link da prévia desta versão.', EXIT_CODES.failure);
+    }
+    if (options.json === true) {
+        printJson(context, { id: app.id, slug: app.slug, versionSeq: app.versionSeq, previewLink: app.previewLink });
+        return;
+    }
+    if (options.browser === false) {
+        printLine(context, app.previewLink);
+        return;
+    }
+    await openOrShow(context, session, app.previewLink, `a prévia de ${app.name} (versão ${String(app.versionSeq)})`);
 }
 
 async function htmlOf(context: CliContext, file: string): Promise<string> {
@@ -283,8 +327,9 @@ function summaryOf(options: AppOptions): Record<string, string> {
 
 function printNextStep(context: CliContext, app: AppDetail, ref: string): void {
     printLine(context, `Estado: ${stateOf(app)}.`);
+    printPreview(context, app);
     if (app.versionSeq !== null && app.versionSeq !== app.publishedSeq) {
-        printLine(context, `Para pôr no ar: nexo apps publish ${ref}`);
+        printLine(context, `Para pôr no ar: nexo apps publish ${ref} --seq ${String(app.versionSeq)}`);
     }
 }
 
@@ -331,23 +376,33 @@ function baseSeqOf(context: CliContext, options: AppOptions, app: AppSummary): n
     return app.headSeq;
 }
 
-function conflictOf(error: unknown, ref: string, file: string): unknown {
+function conflictOf(error: unknown, ref: string, file?: string): unknown {
     if (!(error instanceof NexoApiError) || error.problem.status !== 409) {
         return error;
     }
     const head: unknown = error.problem.meta?.headSeq;
     const newest: string = typeof head === 'number' ? String(head) : '<a mais nova>';
+    if (file === undefined) {
+        return new NexoApiError(
+            error.problem,
+            `Outra pessoa ou IA gravou a versão ${newest}. Nada foi restaurado. Reveja o app com \`nexo apps get ${ref}\` antes de tentar de novo.`
+        );
+    }
     return new NexoApiError(
         error.problem,
         `Outra pessoa ou IA gravou a versão ${newest} depois da que você leu, e nada foi gravado. Baixe a mais nova com \`nexo apps get ${ref} --out <outro-arquivo>\`, junte as suas mudanças em ${file} e rode \`nexo apps push ${ref} ${file} --base-seq ${newest}\`.`
     );
 }
 
-export async function appsPush(context: CliContext, ref: string, file: string, options: AppOptions): Promise<void> {
-    const html: string = await htmlOf(context, file);
+export async function appsPush(context: CliContext, ref: string, file: string | undefined, options: AppOptions): Promise<void> {
+    const restoreSeq: number | undefined = seqOf(options.restoreSeq, '--restore-seq', 1);
+    if ((file === undefined) === (restoreSeq === undefined)) {
+        throw usageError('Informe um arquivo HTML ou use --restore-seq para retomar uma versão, um de cada vez.');
+    }
+    const fields: Record<string, unknown> = file === undefined ? { restoreSeq } : { html: await htmlOf(context, file) };
     const session: Session = sessionOf(context, options);
     const app: AppSummary = await resolveApp(context, session, ref);
-    const body: Record<string, unknown> = { baseSeq: baseSeqOf(context, options, app), html, ...summaryOf(options) };
+    const body: Record<string, unknown> = { baseSeq: baseSeqOf(context, options, app), ...fields, ...summaryOf(options) };
     const written: AppDetail = (await call(context, session, 'POST', `${appPath(app.id)}/versions`, body).catch((error: unknown) => {
         throw conflictOf(error, ref, file);
     })) as AppDetail;
@@ -459,7 +514,7 @@ async function unpublishLocally(
         preview: {
             title: `Tirar ${app.name} do ar`,
             changes: [
-                `/apps/${app.slug} sai do ar: só quem gerencia apps (admin ou Integrações) continua abrindo, até publicar de novo.`,
+                `/apps/${app.slug} sai do ar: só quem edita continua abrindo a prévia.`,
                 'As versões continuam guardadas; `nexo apps publish` põe de volta.'
             ]
         },
@@ -473,6 +528,9 @@ async function unpublishLocally(
 }
 
 export async function appsOpen(context: CliContext, ref: string, options: AppOptions): Promise<void> {
+    if (options.preview || options.seq !== undefined) {
+        return appsPreview(context, ref, options);
+    }
     const session: Session = sessionOf(context, options);
     const app: AppSummary = await resolveApp(context, session, ref);
     const link: string = linkOf(session, app);
@@ -481,7 +539,8 @@ export async function appsOpen(context: CliContext, ref: string, options: AppOpt
         return;
     }
     if (app.publishedSeq === null) {
-        printNotice(context, `${app.name} ainda não está publicado: publique com \`nexo apps publish ${ref}\`.`);
+        const next: string = app.headSeq === 0 ? `nexo apps push ${ref} <arquivo>` : `nexo apps open ${ref} --preview`;
+        printNotice(context, `${app.name} ainda não está publicado. Para ver um rascunho, use \`${next}\`.`);
     }
     if (options.browser === false) {
         printLine(context, link);

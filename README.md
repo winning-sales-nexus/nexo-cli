@@ -227,20 +227,25 @@ nexo erp note estoque_por_sku --remove                           # apaga a nota
 
 ## Nexo Apps: `nexo apps`
 
-Páginas HTML da empresa (painéis, formulários) servidas pelo Nexo em `/apps/<endereço>`, atrás do login, com os dados vindos das operações do Nexo Connect. Quem abre cada app é decidido por perfil, equipe e usuário; sem nenhum, só administradores.
+Páginas HTML da empresa (painéis, formulários) servidas pelo Nexo em `/apps/<endereço>`, atrás do login, com os dados vindos das operações do Nexo Connect. O acesso depende do perfil, da equipe ou da pessoa. Com as três listas vazias, só quem edita o app pode abrir.
 
 ```sh
 nexo apps list                                             # os apps: versão publicada, a mais nova e o link
 nexo apps create vendas --name "Painel de vendas" --file vendas.html   # cria fora do ar, com a primeira versão
 nexo apps get vendas --out vendas.html                     # grava o HTML da versão mais nova e diz a versão lida
 nexo apps push vendas vendas.html --base-seq 3 -m "tabela nova"        # versão nova; recusa se alguém gravou depois da 3
+nexo apps open vendas --preview                                   # abre a prévia da versão mais nova no navegador
+nexo apps open vendas --preview --seq 2 --json                    # devolve o previewLink da versão 2 sem abrir o navegador
+nexo apps push vendas --restore-seq 2 --base-seq 4              # retoma o HTML e o backend da 2 em um novo rascunho
 nexo apps publish vendas                                   # mostra o que muda e espera o sim de uma pessoa
 nexo apps update vendas --profiles <id>,<id> --users ""    # nome, descrição, endereço ou quem abre (a lista troca a atual)
 nexo apps open vendas                                      # abre /apps/vendas no navegador (--no-browser só mostra o link)
 nexo apps unpublish vendas                                 # espera o sim de uma pessoa; as versões ficam
 ```
 
-`<app>` é o endereço ou o id. `push` grava o arquivo (até 512 KB) como versão nova e o que está no ar não muda até `publish`. Com `--base-seq`, a versão que você leu (o `get --out` mostra o comando certo), o Nexo recusa a gravação se outra pessoa ou IA gravou uma versão depois, e a CLI diz qual é a mais nova e como juntar as mudanças; sem ele, grava sobre a mais nova do momento e avisa. `publish`, `unpublish` e o `update` de um app que está no ar mostram o que muda e esperam o sim de uma pessoa: no link ou, num terminal e com o login dela, digitando o nome do app. Com o app fora do ar, `update` muda na hora. `--seq` publica uma versão anterior. Ler pede `context:read`; criar, gravar, mudar e publicar pedem `connectors:write`. Todos aceitam `--json`. O ícone do app se sobe na tela do app no Nexo.
+`create` com HTML, `get`, `push` e `push --restore-seq` mostram a prévia da versão lida ou gravada. O link continua abrindo essa versão depois de outras edições. Só quem edita consegue abrir. Use `nexo apps open <app> --preview --no-browser` para copiar a URL. Retomar uma versão preserva o histórico e deixa a versão publicada como está.
+
+`<app>` é o endereço ou o id. `push` grava o arquivo (até 512 KB) como versão nova e o que está no ar não muda até `publish`. Com `--base-seq`, a versão que você leu (o `get --out` mostra o comando certo), o Nexo recusa a gravação se outra pessoa ou IA gravou uma versão depois, e a CLI diz qual é a mais nova e como juntar as mudanças; sem ele, grava sobre a mais nova do momento e avisa. `publish`, `unpublish` e o `update` de um app que está no ar mostram o que muda e esperam o sim de uma pessoa: no link ou, num terminal e com o login dela, digitando o nome do app. Com o app fora do ar, `update` muda na hora. `publish --seq` publica uma versão específica. Ler pede `context:read`; criar, gravar, mudar e publicar pedem `connectors:write`. Todos aceitam `--json`. O ícone do app se sobe na tela do app no Nexo.
 
 ## As automações
 
