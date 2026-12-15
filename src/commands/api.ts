@@ -73,13 +73,12 @@ function queryOf(fields: Record<string, unknown>): Record<string, string> {
 
 const CONFIRM_PATH: RegExp = /^\/v1\/(?:connect|erp)\/confirmations\/[^/]+\/confirm\/*$/i;
 
-/** O sim de um pedido do Connect é de uma pessoa, na tela ou digitando o nome no terminal: a chamada crua não o dá por ela. */
 function refuseConfirmation(path: string): void {
     const asked: string = new URL(apiPath(path), 'https://nexo.invalid').pathname;
     if (CONFIRM_PATH.test(decoded(asked).replace(/\/{2,}/g, '/'))) {
         throw usageError(
             'Só uma pessoa confirma um pedido do Connect: `nexo api` não confirma. Nada mudou.',
-            'Confirme no link do pedido, ou rode o comando da mudança num terminal e digite o nome do conector.'
+            'Após ler a prévia e dar o sim, use o comando confirmar que a CLI mostrou.'
         );
     }
 }

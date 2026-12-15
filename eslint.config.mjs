@@ -10,7 +10,8 @@ import local from './eslint-rules/index.mjs';
 const HAND_COMMANDS = {
     local: {
         'src/program.ts': 20,
-        'src/program-catalog.ts': 6
+        'src/program-catalog.ts': 6,
+        'src/connect/decision-options.ts': 2
     },
     legacy: {
         'src/program-agents.ts': 10,

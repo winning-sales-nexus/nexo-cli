@@ -1,6 +1,7 @@
 /** O nome de cada mudança no pedido do `/v1/connect/confirmations`; a gravação no ERP tem rota própria. */
 export const REQUESTED_CHANGES = {
     publish: 'publicar',
+    approveHosts: 'aprovar_hosts',
     enable: 'ligar',
     pause: 'pausar',
     undo: 'desfazer',
@@ -44,7 +45,7 @@ export interface ErpActionAsk {
 /** O pedido como o Nexo o devolve: o que muda, onde a pessoa confirma e, depois de feito, o resultado. */
 export interface ChangeRequestView {
     readonly id: string;
-    readonly status: string;
+    readonly status: 'pending' | 'running' | 'done' | 'refused' | 'expired' | 'failed';
     readonly agentId: string | null;
     readonly subjectName: string;
     readonly title: string;

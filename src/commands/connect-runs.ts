@@ -261,7 +261,7 @@ interface Rename {
 }
 
 const FOLDER_KEEPS_NAME: string =
-    'O nome guardado nesta pasta não mudou: depois do sim na tela, rode `nexo connect pull` para trazer o novo.';
+    'O nome guardado nesta pasta não mudou: depois de confirmar o pedido, rode `nexo connect pull` para trazer o novo.';
 
 function reportRename(context: CliContext, before: string, after: string, description: string | undefined): void {
     printLine(context, `Nome: "${before}" -> "${after}".`);

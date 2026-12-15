@@ -962,6 +962,51 @@
         "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
       }
     },
+    "connectors": {
+      "description": "Connectors of the company the backend of a Nexo App uses: queries with ctx.connectors.query and read-only scripts with ctx.connectors.script. Only in an app: a connector that declares it is refused",
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "properties": {
+          "connector": {
+            "description": "Id or name of the connector, as the code of the app calls it",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "operations": {
+            "description": "Keys of the queries of the connector the app runs, with ctx.connectors.query; an action is refused",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,63}$"
+            }
+          },
+          "script": {
+            "description": "true: the app runs the script of the connector (its call trigger) with ctx.connectors.script; only a script that returns an output and writes nothing",
+            "type": "boolean"
+          },
+          "cacheSeconds": {
+            "description": "How long the app may repeat an answer of the connector, in seconds. The same answer then serves everyone who opens the app, and the connector gets no person in ctx.input; a connector that reads the Nexo keeps one answer for each person. Without it, 120 s for the same person",
+            "type": "integer",
+            "minimum": 10,
+            "maximum": 3600
+          },
+          "connectorId": {
+            "description": "Id of the connector, filled in by the Nexo when the version is written",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "connector",
+          "connectorId"
+        ]
+      }
+    },
     "operations": {
       "description": "Queries and actions the connector runs on request, each with its args, its output and the profiles that may run it",
       "type": "array",

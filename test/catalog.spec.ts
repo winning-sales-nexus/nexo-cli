@@ -249,6 +249,13 @@ describe('cache do manifesto', () => {
 });
 
 describe('uma ferramenta nova no nexu-api', () => {
+    it.each(['connect', 'erp'])('busca os subcomandos gerados de %s mesmo sem cache', async (group) => {
+        const manifest: ToolManifest = { version: 'f'.repeat(32), tools: [toolNamed(`${group}_find`), toolNamed(`${group}_show`)] };
+        const h: Harness = harness(catalogAnswer(manifest, () => ({ body: toolResult({ ok: true }) })));
+        expect(await run(h.context, [group, 'find'])).toBe(0);
+        expect(toolCalls(h)[0]?.url).toBe(`${API}/v1/tools/${group}_find?server=nexo`);
+    });
+
     it('aparece no `nexo --help` sem mudar a CLI', async () => {
         const fresh: CatalogTool = {
             name: 'quote_followup',

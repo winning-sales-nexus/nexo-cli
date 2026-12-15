@@ -34,11 +34,9 @@ function addHostsCommands(connect: Command, context: CliContext): void {
         });
     hosts
         .command('approve')
-        .description(
-            'Pede a aprovação dos hosts: abre a tela do conector, onde a pessoa aprova com a sessão dela, e confere o resultado (até 10 minutos)'
-        )
+        .description('Mostra quais hosts poderão receber chamadas com segredos e pede o sim da pessoa aqui')
         .argument('[host...]', 'hosts a aprovar, e por último a pasta do conector (padrão: todos os que esperam, na pasta atual)')
-        .option('--no-wait', 'só abre a tela, sem esperar a aprovação')
+        .option('--no-wait', 'só mostra a prévia e os comandos para confirmar ou recusar')
         .action(async (args: string[], _options: HostsApproveOptions, command: Command) => {
             await hostsApprove(context, args, command.optsWithGlobals());
         });

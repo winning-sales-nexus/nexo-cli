@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 import { erpAction, erpList, erpNote, erpQuery } from './commands/erp.js';
 import type { ErpOptions } from './commands/erp.js';
+import { addDecisionCommands } from './connect/decision-options.js';
 import { legacyApproval } from './connect/legacy-approval.js';
 import type { CliContext } from './context.js';
 
@@ -28,6 +29,7 @@ export function addErpCommands(program: Command, context: CliContext): void {
     const erp: Command = program
         .command('erp')
         .description('Operações de ERP dos conectores: consultar e agir no outro sistema, como a pessoa que pede');
+    addDecisionCommands(erp, 'erp', context);
     erp.command('list')
         .description('As operações de ERP que você alcança: id, chave, tipo, conector e argumentos')
         .argument('[busca]', 'palavras da chave, do nome ou do conector')

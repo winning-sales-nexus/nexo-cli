@@ -442,6 +442,8 @@ export interface ConnectorContext {
     readonly app: AppApi;
     /** The AI of the Nexo, only in the backend of a Nexo App that declares `"ai": ["ask"]`: decides, reads fields or writes a text, and writes nothing in the Nexo. */
     readonly ai: AiApi;
+    /** The connectors of the company, only in the backend of a Nexo App that declares them in `connectors`: their queries and the scripts that only read. */
+    readonly connectors: ConnectorsApi;
     /**
      * A reference to a secret of the manifest, ctx.secret('OMIE_APP_KEY'), or to the key of an API of the manifest's sources,
      * ctx.secret('omie'). The gateway swaps it for the value; the code never sees the value. The key of a source goes only to the
@@ -1159,6 +1161,24 @@ export interface AiApi {
     ask(request: NexoAskRead): Promise<NexoReading>;
     ask(request: NexoAskWrite): Promise<NexoWriting>;
 }
+/** The connectors of the company, for the backend of an app. */
+export interface ConnectorsApi {
+    /**
+     * Runs a query of a connector and answers its output. The connector and the operation are in the manifest of the app:
+     * `"connectors": [{ "connector": "ActiveCampaign", "operations": ["mql_icp"] }]`, and the name here is the one written there. It runs
+     * the published version of the connector, for real in a rehearsal too, since it only reads. Who has the app open needs neither
+     * Integrações nor the profiles of the operation. It has up to 60 s: an operation of an app that declares connectors has 75 s in all.
+     * Refused, late or failed, it throws a ConnectGatewayError whose `message` is ready for the person (`connect.app_connector_paused`,
+     * `connect.app_connector_gone`, `connect.app_connector_timeout`, `connect.app_connector_busy`, `connect.app_connector_failed`).
+     */
+    query(connector: string, operation: string, args?: Readonly<Record<string, JsonValue>>): Promise<Readonly<Record<string, JsonValue>>>;
+    /**
+     * Runs a script of the company that only reads, the one whose manifest has the call trigger and an output, and answers that output. The
+     * manifest of the app declares it with `"script": true`: `"connectors": [{ "connector": "Tickets abertos", "script": true }]`. The
+     * script reads the args in `ctx.input.args`, as it does when an automation calls it. Time and errors are those of `query`.
+     */
+    script(connector: string, args?: Readonly<Record<string, JsonValue>>): Promise<Readonly<Record<string, JsonValue>>>;
+}
 /** The app a backend belongs to, as its code sees it. */
 export interface AppApi {
     /** One of the objects the backend's manifest declares, by its key. */
@@ -1630,6 +1650,12 @@ export type NexoCall = {
 } | {
     readonly op: 'ask';
     readonly ask: NexoAskRequest;
+} | {
+    readonly op: 'connector';
+    readonly connector: string;
+    /** The key of the operation; null runs the script of the connector. */
+    readonly operation: string | null;
+    readonly args: Readonly<Record<string, JsonValue>>;
 };
 /** What an app asks of one of its objects. */
 export type AppObjectAct = ({
@@ -1721,6 +1747,9 @@ export type NexoReply = {
 } | {
     readonly op: 'ask';
     readonly answer: NexoAskAnswer;
+} | {
+    readonly op: 'connector';
+    readonly output: Readonly<Record<string, JsonValue>>;
 };
 export {};
 

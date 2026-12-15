@@ -87,7 +87,7 @@ export function handlesByHand(program: Command, words: readonly string[]): boole
     for (const word of words) {
         const child: Command | undefined = childNamed(current, word);
         if (child === undefined) {
-            return current !== program && (current.commands.length === 0 || hasAction(current));
+            return current !== program && (current.commands.length === 0 || (hasAction(current) && current.registeredArguments.length > 0));
         }
         current = child;
     }

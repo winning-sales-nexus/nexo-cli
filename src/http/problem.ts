@@ -79,10 +79,8 @@ const HINT_BY_TYPE: Readonly<Record<string, string | null>> = {
     'connect.erp_operation_not_found': 'Veja as operações que você alcança com `nexo erp list`.',
     'connect.operation_failed': 'O erro veio do outro sistema (o ERP), não do Nexo. Quem cuida do conector lê a execução citada e corrige.',
     'connect.operation_timeout': 'O outro sistema (o ERP) não respondeu a tempo; o Nexo está de pé. Tente de novo mais tarde.',
-    'connect.hosts_awaiting_approval': 'Aprove os hosts: `nexo connect hosts approve` abre a tela do conector, e a aprovação é da pessoa.',
-    'connect.change_request_closed': 'Rode o comando de novo para pedir outra vez.',
-    'connect.change_request_needs_person':
-        'Uma chave de API só pede. Confirme no link do pedido, ou entre com `nexo login` e rode o comando num terminal.',
+    'connect.hosts_awaiting_approval': 'Rode `nexo connect hosts approve`, confira os hosts e confirme o pedido na CLI.',
+    'connect.change_request_closed': 'Consulte o pedido antes de solicitar uma nova prévia.',
     'connect.confirmation_stale': 'Mudou algo depois do pedido: rode o comando de novo e confira o que muda.',
     'connect.pause_before_delete': 'Só se apaga um conector pausado ou em rascunho: pause antes com `nexo connect pause`.',
     'connect.run_in_progress': 'Há uma execução em andamento: espere terminar (veja `nexo connect runs`) e tente de novo.',
