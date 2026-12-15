@@ -309,7 +309,8 @@ export async function automationsRestore(
     }
     const flowId: string = flowIdOf(options, dir);
     const session: Session = sessionOf(context, options);
-    printLine(context, `Voltar à versão ${seq}: cria uma versão nova com o documento antigo e ela passa a rodar na empresa.`);
+    const say: (context: CliContext, text: string) => void = options.json === true ? printNotice : printLine;
+    say(context, `Voltar à versão ${seq}: cria uma versão nova com o documento antigo sem mudar o estado de ativação da automação.`);
     if (!(await confirmed(context, options))) {
         return;
     }
@@ -467,7 +468,9 @@ function showWarnings(context: CliContext, warnings: readonly FlowProblem[]): vo
 }
 
 function publishHeadline(publishedSeq: number | null): string {
-    return publishedSeq === null ? 'Primeira publicação: a automação liga.' : `Substitui a versão ${String(publishedSeq)}, que está no ar.`;
+    return publishedSeq === null
+        ? 'Primeira publicação: a automação fica pausada. Ligue com `nexo automations resume`.'
+        : `Substitui a versão ${String(publishedSeq)} publicada.`;
 }
 
 function showPublishPreview(

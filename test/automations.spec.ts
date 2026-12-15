@@ -165,6 +165,16 @@ describe('nexo automations publish', () => {
         versions: []
     });
 
+    it('shows how to start a new automation without activating it', async () => {
+        const h: Harness = harness({ [`GET /v1/automations/${FLOW}`]: () => detail([], null) });
+
+        expect(await run(h.context, ['automations', '--automation', FLOW, 'publish'])).toBe(0);
+
+        expect(h.out()).toContain('fica pausada');
+        expect(h.out()).toContain('nexo automations resume');
+        expect(h.calls.map((call) => call.method)).toEqual(['GET']);
+    });
+
     it('without a terminal, shows what goes live and does not publish', async () => {
         const h: Harness = harness({
             [`GET /v1/automations/${FLOW}`]: () => detail(),
@@ -447,6 +457,15 @@ describe('nexo automations get, versions, restore and the window', () => {
         expect(await run(h.context, ['automations', '--automation', FLOW, 'restore', '2', '--yes', '--cancel-live-runs'])).toBe(0);
 
         expect(h.calls[0]?.body).toEqual({ cancelLiveRuns: true });
+    });
+
+    it('restore --json keeps stdout as JSON and says the rest on stderr', async () => {
+        const h: Harness = harness({ [`POST /v1/automations/${FLOW}/versions/2/restore`]: () => ({ flow: FLOW_ROW }) });
+
+        expect(await run(h.context, ['automations', '--automation', FLOW, 'restore', '2', '--yes', '--json'])).toBe(0);
+
+        expect(JSON.parse(h.out())).toEqual({ flow: FLOW_ROW });
+        expect(h.err()).toContain('Voltar à versão 2');
     });
 
     it('publish preview names the 24 h window for an entidade.alterada trigger', async () => {
