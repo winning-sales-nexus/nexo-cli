@@ -37,8 +37,12 @@ export function addDecisionOptions(group: Command, channel: Channel, context: Cl
         .helpCommand('help [comando]', 'mostra a ajuda de um comando')
         .option('--confirmar <id>', 'confirma o pedido uma vez, só com o sim da pessoa depois da prévia', onlyOnce('--confirmar'))
         .option('--recusar <id>', 'recusa o pedido sem aplicar a mudança', onlyOnce('--recusar'))
+        .allowExcessArguments(true)
         .hook('preAction', checkDecision)
         .action(async (_options: DecisionOptions, command: Command) => {
+            if (command.args.length > 0) {
+                (command as unknown as { unknownCommand(): never }).unknownCommand();
+            }
             const options: DecisionOptions = command.optsWithGlobals();
             const id: string | undefined = options.confirmar ?? options.recusar;
             if (id === undefined) {

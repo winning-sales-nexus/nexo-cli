@@ -81,8 +81,7 @@ function refuseShortcuts(options: PersonChange['options']): void {
 }
 
 function someoneReads(context: CliContext): boolean {
-    const terminal = (stream: unknown): boolean => (stream as { readonly isTTY?: boolean }).isTTY === true;
-    return terminal(context.stdout) || terminal(context.stderr);
+    return (context.stderr as { readonly isTTY?: boolean }).isTTY === true;
 }
 
 function timeOf(iso: string): string {

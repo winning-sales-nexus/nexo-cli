@@ -600,6 +600,26 @@ describe('nexo connect: a person confirms each change (CU12)', () => {
     });
 
     it.each([
+        ['connect', 'publsh'],
+        ['erp', 'acton']
+    ])('still names an unknown command and suggests the right one (%s %s)', async (...args) => {
+        const h: Harness = harness({});
+        expect(await run(h.context, args)).not.toBe(0);
+        expect(h.err()).toContain(`unknown command '${args[1]}'`);
+        expect(h.err()).toMatch(/Did you mean/);
+        expect(h.posts()).toEqual([]);
+    });
+
+    it('with only stderr redirected, does not wait for a name whose question nobody sees', async () => {
+        const h: Harness = harness(asking({ id: CONNECTOR }), { typed: `${NAME}\n`, unread: true });
+        Object.defineProperty(h.context.stdout, 'isTTY', { value: true });
+
+        expect(await run(h.context, connect('publish'))).toBe(0);
+
+        expect(h.posts().map((call: Call) => call.path)).toEqual([ASK]);
+    });
+
+    it.each([
         ['connect', 'help', 'publish'],
         ['erp', 'help', 'action']
     ])('keeps the help command of each group (%s %s %s)', async (...args) => {
