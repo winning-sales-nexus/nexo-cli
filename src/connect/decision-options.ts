@@ -34,6 +34,7 @@ function checkDecision(group: Command, action: Command): void {
 
 export function addDecisionOptions(group: Command, channel: Channel, context: CliContext): void {
     group
+        .helpCommand('help [comando]', 'mostra a ajuda de um comando')
         .option('--confirmar <id>', 'confirma o pedido uma vez, só com o sim da pessoa depois da prévia', onlyOnce('--confirmar'))
         .option('--recusar <id>', 'recusa o pedido sem aplicar a mudança', onlyOnce('--recusar'))
         .hook('preAction', checkDecision)

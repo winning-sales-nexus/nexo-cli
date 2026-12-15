@@ -85,10 +85,14 @@ function typing(text: string): CliContext['stdin'] {
     return stream;
 }
 
-function harness(routes: Readonly<Record<string, Route>>, options: { readonly typed?: string; readonly token?: string } = {}): Harness {
+function harness(
+    routes: Readonly<Record<string, Route>>,
+    options: { readonly typed?: string; readonly token?: string; readonly unread?: boolean } = {}
+): Harness {
     const calls: Call[] = [];
     const stdout: PassThrough = new PassThrough();
-    const stderr: PassThrough = new PassThrough();
+    const stderr: PassThrough & { isTTY?: boolean } = new PassThrough();
+    stderr.isTTY = options.typed !== undefined && options.unread !== true;
     let out: string = '';
     let err: string = '';
     stdout.on('data', (chunk: Buffer) => (out += chunk.toString()));
@@ -263,6 +267,15 @@ describe('nexo connect: a person confirms each change (CU12)', () => {
         ]);
         expect(h.out()).toContain('Publicar a versão 3');
         expect(h.out()).toContain('Feito.');
+    });
+
+    it('with both outputs redirected, does not wait for a name nobody can read and shows the next step', async () => {
+        const h: Harness = harness(asking({ id: CONNECTOR }), { typed: `${NAME}\n`, unread: true });
+
+        expect(await run(h.context, connect('publish'))).toBe(0);
+
+        expect(h.posts().map((call: Call) => call.path)).toEqual([ASK]);
+        expect(h.out()).toContain(`nexo connect --confirmar ${REQUEST}`);
     });
 
     it('in a terminal with the output redirected, the request is shown where the person reads before the name is asked', async () => {
@@ -584,6 +597,15 @@ describe('nexo connect: a person confirms each change (CU12)', () => {
         const down: CliContext = { ...h.context, fetchFn: () => Promise.resolve(problem(503, 'internal_error', 'Fora do ar.')) };
 
         expect(await run(down, connect('publish', '--yes'))).toBe(2);
+    });
+
+    it.each([
+        ['connect', 'help', 'publish'],
+        ['erp', 'help', 'action']
+    ])('keeps the help command of each group (%s %s %s)', async (...args) => {
+        const h: Harness = harness({});
+        expect(await run(h.context, args)).toBe(0);
+        expect(h.posts()).toEqual([]);
     });
 
     it('no covered command lists --yes or --confirm in the reference', () => {

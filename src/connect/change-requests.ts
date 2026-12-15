@@ -80,6 +80,11 @@ function refuseShortcuts(options: PersonChange['options']): void {
     }
 }
 
+function someoneReads(context: CliContext): boolean {
+    const terminal = (stream: unknown): boolean => (stream as { readonly isTTY?: boolean }).isTTY === true;
+    return terminal(context.stdout) || terminal(context.stderr);
+}
+
 function timeOf(iso: string): string {
     return new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 }
@@ -226,7 +231,7 @@ export async function changeByPerson(context: CliContext, session: Session, chan
     expectStatus(request, 'pending', channel);
     if (change.options.json !== true) {
         showRequest(context, request);
-        if (isInteractive(context) && change.previewOnly !== true) {
+        if (isInteractive(context) && someoneReads(context) && change.previewOnly !== true) {
             await decideHere(context, session, channel, request, change);
             return;
         }
