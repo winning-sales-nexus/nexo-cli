@@ -75,7 +75,7 @@ function refuseShortcuts(options: PersonChange['options']): void {
     if (options.yes === true || options.confirm !== undefined) {
         throw usageError(
             'Esta mudança espera o sim de uma pessoa: --yes e --confirm não valem mais. Nada foi pedido.',
-            'Rode sem essas opções. Confira a prévia e digite o nome ou use o comando com --confirmar que a CLI mostrar.'
+            'Rode sem essas opções. Confira a prévia e digite o nome ou use o comando confirmar que a CLI mostrar.'
         );
     }
 }
@@ -105,21 +105,28 @@ function decisionCommand(channel: Channel, flag: string, id: string, profile: st
     return `${command} --profile=${quoted}${format}`;
 }
 
-function showNextStep(context: CliContext, session: Session, channel: Channel, request: ChangeRequestView, change: PersonChange): void {
+function showNextStep(
+    context: CliContext,
+    session: Session,
+    channel: Channel,
+    request: ChangeRequestView,
+    change: PersonChange,
+    print: (context: CliContext, text: string) => void = printLine
+): void {
     const json: boolean = change.options.json === true;
     const profile: string | undefined = change.options.profile ?? (session.profile === DEFAULT_PROFILE ? undefined : session.profile);
-    const confirmCommand: string = decisionCommand(channel, '--confirmar', request.id, profile, json);
-    const refuseCommand: string = decisionCommand(channel, '--recusar', request.id, profile, json);
+    const confirmCommand: string = decisionCommand(channel, 'confirmar', request.id, profile, json);
+    const refuseCommand: string = decisionCommand(channel, 'recusar', request.id, profile, json);
     if (json) {
         printJson(context, { ...request, nextStep: NEXT_STEP, confirmCommand, refuseCommand, afterwards: change.afterwards });
         return;
     }
-    printLine(context, NEXT_STEP);
-    printLine(context, `Para confirmar até ${timeOf(request.expiresAt)}, execute`);
-    printLine(context, `  ${confirmCommand}`);
-    printLine(context, 'Para recusar, execute');
-    printLine(context, `  ${refuseCommand}`);
-    printLine(context, `Consultar pedido: ${terminalSafe(request.link)}`);
+    print(context, NEXT_STEP);
+    print(context, `Para confirmar até ${timeOf(request.expiresAt)}, execute`);
+    print(context, `  ${confirmCommand}`);
+    print(context, 'Para recusar, execute');
+    print(context, `  ${refuseCommand}`);
+    print(context, `Consultar pedido: ${terminalSafe(request.link)}`);
     if (change.afterwards !== undefined) {
         printNotice(context, change.afterwards);
     }
@@ -204,7 +211,7 @@ async function decideHere(
     );
     if (typed !== '' && typed !== request.subjectName.trim()) {
         printNotice(context, 'O nome não confere, e nada foi confirmado.');
-        showNextStep(context, session, channel, request, change);
+        showNextStep(context, session, channel, request, change, printNotice);
         return;
     }
     const answer: ChangeRequestView = await decide(context, session, channel, request, typed !== '', false);

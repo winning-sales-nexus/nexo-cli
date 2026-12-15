@@ -114,10 +114,10 @@ O conector vive numa pasta do seu repositório: `connector.ts`, `manifest.json`,
 
 ```sh
 nexo connect publish clientes-erp --json
-nexo connect --confirmar <id> --json
+nexo connect confirmar <id> --json
 ```
 
-Use o `id` da prévia apenas depois de conferir as mudanças. Para recusar, use `nexo connect --recusar <id>`. O pedido vale uma vez, por 10 minutos, para a mesma pessoa e empresa. Se o conector mudar, peça outra prévia. O link serve para consultar o pedido. Em JSON, `title` e `changes` descrevem a mudança, `confirmCommand` e `refuseCommand` trazem os comandos completos e a resposta final inclui `status` e `result`. O comando `nexo api` não confirma.
+Use o `id` da prévia apenas depois de conferir as mudanças. Para recusar, use `nexo connect recusar <id>`. O pedido vale uma vez, por 10 minutos, para a mesma pessoa e empresa. Se o conector mudar, peça outra prévia. O link serve para consultar o pedido. Em JSON, `title` e `changes` descrevem a mudança, `confirmCommand` e `refuseCommand` trazem os comandos completos e a resposta final inclui `status` e `result`. O comando `nexo api` não confirma.
 
 O valor de um segredo só é digitado por uma pessoa num terminal (ou por `--stdin`, num script) e nunca volta pela API.
 
@@ -146,7 +146,7 @@ nexo connect undo <execução> clientes-erp                # mostra o que volta;
 nexo connect run <execução> --quiet                      # só o resumo
 ```
 
-`restore` grava a versão antiga como uma versão nova, em edição (o que está publicado não muda) e reescreve a pasta. Se a pasta tem mudanças que não subiram, recusa sem chamar o Nexo, a não ser com `--force`. Quando você confirma em outro comando com `--confirmar`, a pasta fica como estava. Baixe a versão restaurada com `nexo connect pull`. `run-now` e `initial-load` gravam no Nexo de verdade, o `undo` leva de volta, e a execução só abre depois do sim. Um conector pausado responde `connect.not_enabled` e o comando sai com código diferente de zero.
+`restore` grava a versão antiga como uma versão nova, em edição (o que está publicado não muda) e reescreve a pasta. Se a pasta tem mudanças que não subiram, recusa sem chamar o Nexo, a não ser com `--force`. Quando você confirma em outro comando `confirmar`, a pasta fica como estava. Baixe a versão restaurada com `nexo connect pull`. `run-now` e `initial-load` gravam no Nexo de verdade, o `undo` leva de volta, e a execução só abre depois do sim. Um conector pausado responde `connect.not_enabled` e o comando sai com código diferente de zero.
 
 `rehearse` e `run <id>` mostram, depois do resumo: os **logs do script** (hora, mensagem e `data` em JSON compacto), o **resultado da operação** (`output`) e **"Iriam para a quarentena (N)"** (objeto, chave, motivo e valores). Na tela os logs e o resultado são cortados em 20 linhas e a quarentena em 10 registros; `--json` traz tudo, sem corte, e `--quiet` só o resumo. Uma resposta antiga, sem esses campos, não quebra o comando.
 
@@ -232,7 +232,7 @@ nexo erp note estoque_por_sku --field sku "Em maiúsculas."        # ou num argu
 nexo erp note estoque_por_sku --remove                           # apaga a nota
 ```
 
-`<operação>` é o id (`<conector>:<chave>`) ou a chave; a chave é resolvida pela lista, e se existir em mais de um conector a CLI pede o id. `--args` é um objeto JSON e é recusado antes de chamar o Nexo se não for. Uma consulta mostra o resultado cortado em 20 linhas (`--json` traz tudo). Para uma ação, a CLI mostra o conector, a operação e cada valor inteiro. Depois de conferir, digite o nome do conector no terminal. Com `--json` ou fora do terminal, use `nexo erp --confirmar <id>` depois do sim da pessoa ou `nexo erp --recusar <id>` se ela recusar. O pedido vale 10 minutos e prende estes valores: mudou um, é outro pedido. Não existe opção que pule o sim. `nexo erp note` mostra o texto de antes e o de depois e espera o mesmo sim (o assistente lê a nota como verdade da empresa); a nota usa `nexo connect --confirmar <id>`, é da empresa e serve a todos que usam a operação, e `list` a mostra junto de cada operação. Erros: operação não encontrada (aponta `nexo erp list`), empresa sem o Nexo Connect no plano, e ERP fora do ar (diz que é o outro sistema, não o Nexo).
+`<operação>` é o id (`<conector>:<chave>`) ou a chave; a chave é resolvida pela lista, e se existir em mais de um conector a CLI pede o id. `--args` é um objeto JSON e é recusado antes de chamar o Nexo se não for. Uma consulta mostra o resultado cortado em 20 linhas (`--json` traz tudo). Para uma ação, a CLI mostra o conector, a operação e cada valor inteiro. Depois de conferir, digite o nome do conector no terminal. Com `--json` ou fora do terminal, use `nexo erp confirmar <id>` depois do sim da pessoa ou `nexo erp recusar <id>` se ela recusar. O pedido vale 10 minutos e prende estes valores: mudou um, é outro pedido. Não existe opção que pule o sim. `nexo erp note` mostra o texto de antes e o de depois e espera o mesmo sim (o assistente lê a nota como verdade da empresa); a nota usa `nexo connect confirmar <id>`, é da empresa e serve a todos que usam a operação, e `list` a mostra junto de cada operação. Erros: operação não encontrada (aponta `nexo erp list`), empresa sem o Nexo Connect no plano, e ERP fora do ar (diz que é o outro sistema, não o Nexo).
 
 ## Nexo Apps: `nexo apps`
 
@@ -254,7 +254,7 @@ nexo apps unpublish vendas                                 # espera o sim de uma
 
 `create` com HTML, `get`, `push` e `push --restore-seq` mostram a prévia da versão lida ou gravada. O link continua abrindo essa versão depois de outras edições. Só quem edita consegue abrir. Use `nexo apps open <app> --preview --no-browser` para copiar a URL. Retomar uma versão preserva o histórico e deixa a versão publicada como está.
 
-`<app>` é o endereço ou o id. `push` grava o arquivo (até 512 KB) como versão nova e o que está no ar não muda até `publish`. Com `--base-seq`, a versão que você leu (o `get --out` mostra o comando certo), o Nexo recusa a gravação se outra pessoa ou IA gravou uma versão depois, e a CLI diz qual é a mais nova e como juntar as mudanças; sem ele, grava sobre a mais nova do momento e avisa. `publish`, `unpublish` e o `update` de um app que está no ar mostram o que muda e esperam o sim de uma pessoa. Digite o nome do app no terminal ou use o comando com `--confirmar` mostrado na prévia. Com o app fora do ar, `update` muda na hora. `publish --seq` publica uma versão específica. Ler pede `context:read`; criar, gravar, mudar e publicar pedem `connectors:write`. Todos aceitam `--json`. O ícone do app se sobe na tela do app no Nexo.
+`<app>` é o endereço ou o id. `push` grava o arquivo (até 512 KB) como versão nova e o que está no ar não muda até `publish`. Com `--base-seq`, a versão que você leu (o `get --out` mostra o comando certo), o Nexo recusa a gravação se outra pessoa ou IA gravou uma versão depois, e a CLI diz qual é a mais nova e como juntar as mudanças; sem ele, grava sobre a mais nova do momento e avisa. `publish`, `unpublish` e o `update` de um app que está no ar mostram o que muda e esperam o sim de uma pessoa. Digite o nome do app no terminal ou use o comando `confirmar` mostrado na prévia. Com o app fora do ar, `update` muda na hora. `publish --seq` publica uma versão específica. Ler pede `context:read`; criar, gravar, mudar e publicar pedem `connectors:write`. Todos aceitam `--json`. O ícone do app se sobe na tela do app no Nexo.
 
 ## As automações
 

@@ -78,7 +78,7 @@ function refuseConfirmation(path: string): void {
     if (CONFIRM_PATH.test(decoded(asked).replace(/\/{2,}/g, '/'))) {
         throw usageError(
             'Só uma pessoa confirma um pedido do Connect: `nexo api` não confirma. Nada mudou.',
-            'Após ler a prévia e dar o sim, use o comando com --confirmar que a CLI mostrou.'
+            'Após ler a prévia e dar o sim, use o comando confirmar que a CLI mostrou.'
         );
     }
 }
