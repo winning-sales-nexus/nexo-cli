@@ -467,9 +467,9 @@ function showWarnings(context: CliContext, warnings: readonly FlowProblem[]): vo
     });
 }
 
-function publishHeadline(publishedSeq: number | null): string {
+function publishHeadline({ publishedSeq, id }: FlowRow): string {
     return publishedSeq === null
-        ? 'Primeira publicação: a automação fica pausada. Ligue com `nexo automations resume`.'
+        ? `Primeira publicação: a automação fica pausada. Para ligar depois de publicar, use \`nexo automations --automation ${id} resume\`.`
         : `Substitui a versão ${String(publishedSeq)} publicada.`;
 }
 
@@ -480,7 +480,7 @@ function showPublishPreview(
     local: AutomationSettings | null,
     live: Record<string, unknown> | null
 ): void {
-    printLine(context, `Publicar "${detail.flow.name}". ${publishHeadline(detail.flow.publishedSeq)}`);
+    printLine(context, `Publicar "${detail.flow.name}". ${publishHeadline(detail.flow)}`);
     showContent(context, live, working.document);
     showWarnings(context, working.warnings ?? []);
     if (listensToUpdates(working.document)) {

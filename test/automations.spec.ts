@@ -171,8 +171,24 @@ describe('nexo automations publish', () => {
         expect(await run(h.context, ['automations', '--automation', FLOW, 'publish'])).toBe(0);
 
         expect(h.out()).toContain('fica pausada');
-        expect(h.out()).toContain('nexo automations resume');
+        expect(h.out()).toContain(`nexo automations --automation ${FLOW} resume`);
         expect(h.calls.map((call) => call.method)).toEqual(['GET']);
+    });
+
+    it('resumes the published automation even with another folder selected', async () => {
+        const h: Harness = harness({
+            [`GET /v1/automations/${FLOW}`]: () => detail([], null),
+            [`POST /v1/automations/${FLOW}/publish`]: () => ({ flow: FLOW_ROW }),
+            [`POST /v1/automations/${FLOW}/resume`]: () => ({})
+        });
+        writeFileSync(join(h.root, 'automation.json'), JSON.stringify({ name: 'Boas-vindas', document: DOCUMENT }));
+        writeFileSync(join(h.root, 'nexo-automation.json'), JSON.stringify({ flowId: FLOW }));
+        expect(await run(h.context, ['automations', 'publish', h.root, '--yes'])).toBe(0);
+
+        writeFileSync(join(h.root, 'nexo-automation.json'), JSON.stringify({ flowId: 'other' }));
+        const command: string = /`nexo (automations [^`]+)`/.exec(h.out())?.[1] ?? '';
+        expect(await run(h.context, [...command.split(' '), h.root])).toBe(0);
+        expect(h.calls.at(-1)?.path).toBe(`/v1/automations/${FLOW}/resume`);
     });
 
     it('without a terminal, shows what goes live and does not publish', async () => {
