@@ -379,6 +379,12 @@ describe('nexo connect: a person confirms each change (CU12)', () => {
         expect(right.posts().map((call: Call) => call.path)).toEqual([`${ASK}/${REQUEST}/confirm`]);
     });
 
+    it('confirmar in a terminal with stderr redirected refuses instead of confirming unseen', async () => {
+        const h: Harness = harness(asking(), { typed: `${NAME}\n`, unread: true });
+        expect(await run(h.context, ['connect', 'confirmar', REQUEST])).toBe(2);
+        expect(h.posts()).toEqual([]);
+    });
+
     it('confirmar refuses --connector, since the request already names its connector', async () => {
         const h: Harness = harness(asking());
         expect(await run(h.context, ['connect', '--connector', CONNECTOR, 'confirmar', REQUEST])).toBe(2);

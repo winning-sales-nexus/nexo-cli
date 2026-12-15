@@ -171,6 +171,19 @@ function checkDecisionInput(id: string, options: GlobalOptions): void {
     }
 }
 
+async function seenHere(context: CliContext, request: ChangeRequestView): Promise<boolean> {
+    if (!isInteractive(context)) {
+        return true;
+    }
+    if (!someoneReads(context)) {
+        throw usageError(
+            'Num terminal, o pedido aparece e o nome é pedido na saída de erro: rode sem redirecioná-la.',
+            'Fora do terminal ou com --json, a CLI confirma pelo id da prévia.'
+        );
+    }
+    return namedHere(context, request);
+}
+
 async function namedHere(context: CliContext, request: ChangeRequestView): Promise<boolean> {
     printNotice(context, terminalSafe(request.title));
     for (const line of request.changes) {
@@ -199,7 +212,7 @@ export async function decideRequest(
         printJson(context, request);
     }
     expectStatus(request, 'pending', channel);
-    if (confirm && !json && isInteractive(context) && someoneReads(context) && !(await namedHere(context, request))) {
+    if (confirm && !json && !(await seenHere(context, request))) {
         return;
     }
     const answer: ChangeRequestView = await decide(context, session, channel, request, confirm, json);
