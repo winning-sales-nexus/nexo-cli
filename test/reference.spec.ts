@@ -43,17 +43,12 @@ describe('cliReference', () => {
         expect(find(reference.program, 'nexo knowledge')).toBeUndefined();
     });
 
-    it('lists the Cérebro skills commands with level and status choices', () => {
+    it('lists the Agent Skills commands with scope and status choices', () => {
         const reference: CliReference = cliReference();
         const skills: CommandEntry | undefined = find(reference.program, 'nexo skills');
         expect(skills?.commands.map((command) => command.name)).toEqual(['install', 'list', 'show', 'create', 'edit', 'remove']);
         const skillsList: CommandEntry | undefined = find(reference.program, 'nexo skills list');
-        expect(skillsList?.options.find((option) => option.flags === '--level <nível>')?.choices).toEqual([
-            'company',
-            'area',
-            'team',
-            'person'
-        ]);
+        expect(skillsList?.options.find((option) => option.flags === '--scope <escopo>')?.choices).toEqual(['company', 'personal']);
         expect(skillsList?.options.find((option) => option.flags === '--status <situação>')?.choices).toEqual(['active', 'disabled']);
         const skillsEdit: CommandEntry | undefined = find(reference.program, 'nexo skills edit');
         expect(skillsEdit?.options.find((option) => option.flags === '--status <situação>')?.choices).toEqual(['active', 'disabled']);

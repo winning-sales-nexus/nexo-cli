@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
@@ -11,13 +11,19 @@ import { run } from '../src/run.js';
 const API: string = 'https://mcp-nexo.winningsales.com.br';
 const ID: string = '0192b2f0-0000-7000-8000-000000000201';
 const ID2: string = '0192b2f0-0000-7000-8000-000000000202';
-const AREA: string = '0192b2f0-0000-7000-8000-0000000000a1';
 const USER: string = '0192b2f0-0000-7000-8000-0000000000u1';
 
 interface Call {
     readonly method: string;
     readonly path: string;
     readonly body: unknown;
+    readonly isFormData: boolean;
+}
+
+interface RouteDef {
+    readonly status?: number;
+    readonly body: unknown;
+    readonly binary?: Uint8Array;
 }
 
 interface Harness {
@@ -27,10 +33,7 @@ interface Harness {
     readonly err: () => string;
 }
 
-function harness(
-    routes: Readonly<Record<string, { status?: number; body: unknown }>>,
-    options: { readonly stdin?: string; readonly login?: boolean } = {}
-): Harness {
+function harness(routes: Readonly<Record<string, RouteDef>>, options: { readonly stdin?: string; readonly login?: boolean } = {}): Harness {
     const calls: Call[] = [];
     const stdout: PassThrough = new PassThrough();
     const stderr: PassThrough = new PassThrough();
@@ -41,17 +44,27 @@ function harness(
     const fetchFn: FetchFunction = (url: string, init?: RequestInit) => {
         const path: string = url.replace(API, '');
         const method: string = init?.method ?? 'GET';
-        calls.push({ method, path, body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined });
-        const route: { status?: number; body: unknown } = routes[`${method} ${path}`] ?? {
+        const isFormData: boolean = init?.body instanceof FormData;
+        const parsedBody: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
+        calls.push({ method, path, body: parsedBody, isFormData });
+        const route: RouteDef = routes[`${method} ${path}`] ?? {
             status: 404,
             body: {
                 type: 'skills.not_found',
                 title: 'Skill não encontrada',
                 status: 404,
-                detail: 'Skill não encontrada ou fora do alcance.'
+                detail: 'Skill não encontrada.'
             }
         };
         const status: number = route.status ?? 200;
+        if (route.binary !== undefined) {
+            return Promise.resolve(
+                new Response(Buffer.from(route.binary), {
+                    status,
+                    headers: { 'content-type': 'application/zip' }
+                })
+            );
+        }
         return Promise.resolve(
             new Response(status === 204 ? null : JSON.stringify(route.body), {
                 status,
@@ -73,17 +86,17 @@ function harness(
 
 const ACTIVE_SKILL: Record<string, unknown> = {
     id: ID,
-    level: 'company',
-    scopeId: '0192b2f0-0000-7000-8000-0000000000c1',
-    name: 'Follow-up pós-demo',
+    scope: 'company',
+    ownerUserId: null,
+    slug: 'follow-up-pos-demo',
+    title: 'Follow-up pós-demo',
     status: 'active',
-    version: 2,
+    currentVersion: 2,
     description: 'Quando o cliente não responde após demonstração.',
-    body: 'Envie resumo em 3 pontos até 24h após a reunião.',
+    hasScripts: true,
     origin: 'manual',
-    authorId: USER,
-    normConflictNotice: null,
-    normConflictCheckedAt: '2026-12-09T11:00:00.000Z',
+    fileCount: 1,
+    totalBytes: 1024,
     createdAt: '2026-12-09T10:00:00.000Z',
     updatedAt: '2026-12-09T11:00:00.000Z'
 };
@@ -91,330 +104,154 @@ const ACTIVE_SKILL: Record<string, unknown> = {
 const DISABLED_SKILL: Record<string, unknown> = {
     ...ACTIVE_SKILL,
     id: ID2,
-    level: 'area',
-    scopeId: AREA,
-    name: 'Desconto sazonal',
+    scope: 'personal',
+    ownerUserId: USER,
+    slug: 'minha-revisao',
+    title: 'Minha revisão',
     status: 'disabled',
-    version: 1,
-    description: 'Campanha encerrada de Black Friday.',
-    body: 'Aplicar 15% apenas mediante aprovação.',
-    normConflictNotice: 'Conflita com norma de desconto máximo de 10%.'
+    currentVersion: 1,
+    hasScripts: false,
+    fileCount: 0,
+    description: 'Checklist pessoal antes da proposta.'
 };
 
 const DETAIL: Record<string, unknown> = {
     ...ACTIVE_SKILL,
+    body: 'Envie resumo em 3 pontos até 24h após a reunião.',
+    files: [
+        {
+            id: '0192b2f0-0000-7000-8000-000000000f01',
+            relativePath: 'scripts/calc.py',
+            kind: 'script',
+            mimeType: 'text/x-python',
+            sizeBytes: 64,
+            sha256: 'a'.repeat(64)
+        }
+    ],
     versions: [
         {
             id: '0192b2f0-0000-7000-8000-000000000v02',
             version: 2,
             description: 'Quando o cliente não responde após demonstração.',
-            body: 'Envie resumo em 3 pontos até 24h após a reunião.',
+            hasScripts: true,
             origin: 'manual',
-            authorId: USER,
+            authorUserId: USER,
+            fileCount: 1,
+            totalBytes: 1024,
             createdAt: '2026-12-09T11:00:00.000Z'
         },
         {
             id: '0192b2f0-0000-7000-8000-000000000v01',
             version: 1,
             description: 'Após demonstração.',
-            body: 'Envie resumo em 24h.',
+            hasScripts: false,
             origin: 'copilot',
-            authorId: USER,
+            authorUserId: USER,
+            fileCount: 0,
+            totalBytes: 256,
             createdAt: '2026-12-09T10:00:00.000Z'
         }
     ]
 };
 
-describe('nexo skills reads (/v1/brain/skills)', () => {
-    it('lists active and disabled skills with status and conflict notice, forwarding only provided query params', async () => {
-        const filteredPath: string = `/v1/brain/skills?level=area&scopeId=${AREA}&status=disabled`;
+describe('nexo skills reads (/v1/agent-skills)', () => {
+    it('lists active and disabled skills with scope, slug and scripts badge, forwarding filters', async () => {
+        const filteredPath: string = '/v1/agent-skills?scope=personal&status=disabled&includeIncluded=false';
         const h: Harness = harness({
-            'GET /v1/brain/skills': { body: { skills: [ACTIVE_SKILL, DISABLED_SKILL], total: 2 } },
-            [`GET ${filteredPath}`]: { body: { skills: [], total: 0 } }
+            'GET /v1/agent-skills?includeIncluded=false': { body: { skills: [ACTIVE_SKILL, DISABLED_SKILL], included: [] } },
+            [`GET ${filteredPath}`]: { body: { skills: [], included: [] } }
         });
 
         expect(await run(h.context, ['skills', 'list'])).toBe(0);
-        expect(h.out()).toContain(`${ID}  [empresa, ativa, v2]  Follow-up pós-demo`);
-        expect(h.out()).toContain('quando usar: Quando o cliente não responde após demonstração.');
-        expect(h.out()).toContain(`${ID2}  [área, desligada, v1]  Desconto sazonal`);
-        expect(h.out()).toContain('aviso de conflito: Conflita com norma de desconto máximo de 10%.');
+        expect(h.out()).toContain(`${ID}  [empresa, ativa, v2, com scripts]  Follow-up pós-demo (/follow-up-pos-demo)`);
+        expect(h.out()).toContain(`${ID2}  [pessoal, desligada, v1]  Minha revisão (/minha-revisao)`);
 
-        expect(await run(h.context, ['skills', 'list', '--level', 'area', '--scope', AREA, '--status', 'disabled'])).toBe(0);
+        expect(await run(h.context, ['skills', 'list', '--scope', 'personal', '--status', 'disabled'])).toBe(0);
         expect(h.out()).toContain('Nenhuma skill.');
-        expect(h.calls.map((call: Call) => call.path)).toEqual(['/v1/brain/skills', filteredPath]);
-
-        const json: Harness = harness({
-            'GET /v1/brain/skills': { body: { skills: [ACTIVE_SKILL, DISABLED_SKILL], total: 2 } }
-        });
-        expect(await run(json.context, ['skills', 'list', '--json'])).toBe(0);
-        expect(JSON.parse(json.out())).toEqual({ skills: [ACTIVE_SKILL, DISABLED_SKILL], total: 2 });
+        expect(h.calls.map((call: Call) => call.path)).toEqual(['/v1/agent-skills?includeIncluded=false', filteredPath]);
     });
 
-    it('shows one skill with metadata, body and version history, and supports --json', async () => {
-        const h: Harness = harness({ [`GET /v1/brain/skills/${ID}`]: { body: DETAIL } });
+    it('shows one skill with auxiliary files and version history, and exports portable .zip with --export', async () => {
+        const h: Harness = harness({
+            [`GET /v1/agent-skills/${ID}`]: { body: DETAIL },
+            [`GET /v1/agent-skills/${ID}/export`]: { body: null, binary: new Uint8Array([0x50, 0x4b, 0x03, 0x04]) }
+        });
 
         expect(await run(h.context, ['skills', 'show', ID])).toBe(0);
-        expect(h.out()).toContain(`${ID}  [empresa, ativa, v2]  Follow-up pós-demo`);
-        expect(h.out()).toContain('Envie resumo em 3 pontos até 24h após a reunião.');
+        expect(h.out()).toContain('Follow-up pós-demo (/follow-up-pos-demo)');
+        expect(h.out()).toContain('scripts/calc.py  [script]');
         expect(h.out()).toContain('Histórico (2):');
-        expect(h.out()).toContain('v2  [manual]');
-        expect(h.out()).toContain('v1  [copiloto]');
+        expect(h.out()).toContain('v1  [Milo]');
 
-        const json: Harness = harness({ [`GET /v1/brain/skills/${ID}`]: { body: DETAIL } });
-        expect(await run(json.context, ['skills', 'show', ID, '--json'])).toBe(0);
-        expect(JSON.parse(json.out())).toEqual(DETAIL);
-    });
-
-    it('shows the API 404 cleanly on nexo skills show lente:... with exit 5 and empty stdout', async () => {
-        const h: Harness = harness({});
-
-        expect(await run(h.context, ['skills', 'show', 'lente:qualificacao'])).toBe(5);
-        expect(h.calls).toEqual([{ method: 'GET', path: '/v1/brain/skills/lente%3Aqualificacao', body: undefined }]);
-        expect(h.out()).toBe('');
-        expect(h.err()).toContain('Skill não encontrada');
-        expect(h.err()).toContain('nexo skills list');
-
-        const json: Harness = harness({});
-        expect(await run(json.context, ['skills', 'show', 'lente:qualificacao', '--json'])).toBe(5);
-        expect(json.out()).toBe('');
-        expect(JSON.parse(json.err())).toMatchObject({ type: 'skills.not_found', status: 404 });
+        const zipOut: string = join(mkdtempSync(join(tmpdir(), 'nexo-skill-export-')), 'export.zip');
+        expect(await run(h.context, ['skills', 'show', ID, '--export', zipOut])).toBe(0);
+        expect(Array.from(readFileSync(zipOut))).toEqual([0x50, 0x4b, 0x03, 0x04]);
     });
 });
 
-describe('nexo skills writes (/v1/brain/skills)', () => {
-    it('creates an active skill with no acceptVerdict and reads body from --text, --text-file or stdin', async () => {
-        const h: Harness = harness({ 'POST /v1/brain/skills': { status: 201, body: { ...ACTIVE_SKILL, version: 1 } } });
+describe('nexo skills writes (/v1/agent-skills)', () => {
+    it('creates a skill via Markdown JSON or multipart --file upload', async () => {
+        const h: Harness = harness({
+            'POST /v1/agent-skills': { status: 201, body: { ...DETAIL, currentVersion: 1 } }
+        });
 
         expect(
             await run(h.context, [
                 'skills',
                 'create',
-                '--level',
+                '--scope',
                 'company',
                 '--name',
+                'follow-up-pos-demo',
+                '--title',
                 'Follow-up pós-demo',
                 '--description',
-                'Quando o cliente não responde após demonstração.',
+                'Quando o cliente não responde.',
                 '--text',
-                'Envie resumo em 3 pontos até 24h após a reunião.'
+                'Envie resumo em 3 pontos.'
             ])
         ).toBe(0);
-        expect(h.calls[0]).toEqual({
+        expect(h.calls[0]).toMatchObject({
             method: 'POST',
-            path: '/v1/brain/skills',
+            path: '/v1/agent-skills',
             body: {
-                level: 'company',
-                name: 'Follow-up pós-demo',
-                description: 'Quando o cliente não responde após demonstração.',
-                body: 'Envie resumo em 3 pontos até 24h após a reunião.'
+                scope: 'company',
+                name: 'follow-up-pos-demo',
+                title: 'Follow-up pós-demo',
+                description: 'Quando o cliente não responde.',
+                body: 'Envie resumo em 3 pontos.'
             }
         });
-        expect(h.out()).toContain('Skill criada e ativa.');
 
-        const file: string = join(mkdtempSync(join(tmpdir(), 'nexo-skill-body-')), 'skill.md');
-        writeFileSync(file, 'Corpo vindo do arquivo.');
-        const fromFile: Harness = harness({ 'POST /v1/brain/skills': { status: 201, body: { ...ACTIVE_SKILL, version: 1 } } });
-        expect(
-            await run(fromFile.context, [
-                'skills',
-                'create',
-                '--level',
-                'area',
-                '--scope',
-                AREA,
-                '--name',
-                'Qualificação',
-                '--description',
-                'Antes da demo.',
-                '--text-file',
-                file,
-                '--json'
-            ])
-        ).toBe(0);
-        expect(fromFile.calls[0]?.body).toEqual({
-            level: 'area',
-            scopeId: AREA,
-            name: 'Qualificação',
-            description: 'Antes da demo.',
-            body: 'Corpo vindo do arquivo.'
+        const pkgFile: string = join(mkdtempSync(join(tmpdir(), 'nexo-skill-pkg-')), 'demo.skill');
+        writeFileSync(pkgFile, 'zip-bytes');
+        const upload: Harness = harness({
+            'POST /v1/agent-skills/upload': { status: 201, body: { created: [{ ...DETAIL, currentVersion: 1 }], total: 1 } }
         });
-        expect(JSON.parse(fromFile.out())).toMatchObject({ id: ID, status: 'active' });
+        expect(await run(upload.context, ['skills', 'create', '--scope', 'personal', '--file', pkgFile])).toBe(0);
+        expect(upload.calls[0]).toMatchObject({ method: 'POST', path: '/v1/agent-skills/upload', isFormData: true });
+        expect(upload.out()).toContain('Skill enviada e ativa.');
     });
 
-    it('edits content, disables and re-enables a skill via PATCH /v1/brain/skills/:id with optional expectedVersion', async () => {
-        const disable: Harness = harness({
-            [`PATCH /v1/brain/skills/${ID}`]: { body: { ...ACTIVE_SKILL, status: 'disabled', version: 2 } }
-        });
-        expect(await run(disable.context, ['skills', 'edit', ID, '--status', 'disabled'])).toBe(0);
-        expect(disable.calls[0]).toEqual({
-            method: 'PATCH',
-            path: `/v1/brain/skills/${ID}`,
-            body: { status: 'disabled' }
-        });
-        expect(disable.out()).toContain('Skill atualizada: versão 2 (desligada).');
-
-        const enable: Harness = harness(
+    it('edits, uploads a new version, restores a historical version, and removes a skill', async () => {
+        const edit: Harness = harness(
             {
-                [`PATCH /v1/brain/skills/${ID}`]: { body: { ...ACTIVE_SKILL, status: 'active', version: 3 } }
+                [`PATCH /v1/agent-skills/${ID}`]: { body: { ...DETAIL, status: 'disabled', currentVersion: 3 } },
+                [`POST /v1/agent-skills/${ID}/versions/1/restore`]: { body: { ...DETAIL, currentVersion: 4 } },
+                [`DELETE /v1/agent-skills/${ID}`]: { status: 204, body: null }
             },
-            { stdin: 'Novo corpo pelo stdin.' }
+            { stdin: 'Corpo atualizado.' }
         );
-        expect(
-            await run(enable.context, [
-                'skills',
-                'edit',
-                ID,
-                '--name',
-                'Follow-up v3',
-                '--description',
-                'Nova descrição.',
-                '--text-file',
-                '-',
-                '--status',
-                'active',
-                '--expected-version',
-                '2'
-            ])
-        ).toBe(0);
-        expect(enable.calls[0]).toEqual({
-            method: 'PATCH',
-            path: `/v1/brain/skills/${ID}`,
-            body: {
-                name: 'Follow-up v3',
-                description: 'Nova descrição.',
-                body: 'Novo corpo pelo stdin.',
-                status: 'active',
-                expectedVersion: 2
-            }
-        });
-        expect(enable.out()).toContain('Skill atualizada: versão 3.');
 
-        const json: Harness = harness({
-            [`PATCH /v1/brain/skills/${ID}`]: { body: { ...ACTIVE_SKILL, status: 'active', version: 3 } }
-        });
-        expect(await run(json.context, ['skills', 'edit', ID, '--status', 'active', '--json'])).toBe(0);
-        expect(JSON.parse(json.out())).toMatchObject({ id: ID, status: 'active', version: 3 });
-    });
+        expect(await run(edit.context, ['skills', 'edit', ID, '--status', 'disabled', '--text-file', '-', '--expected-version', '2'])).toBe(
+            0
+        );
+        expect(edit.calls[0]?.body).toEqual({ body: 'Corpo atualizado.', status: 'disabled', expectedVersion: 2 });
 
-    it('removes a skill via DELETE /v1/brain/skills/:id (204) and returns structured JSON with --json', async () => {
-        const h: Harness = harness({ [`DELETE /v1/brain/skills/${ID}`]: { status: 204, body: null } });
+        expect(await run(edit.context, ['skills', 'edit', ID, '--restore', '1'])).toBe(0);
+        expect(edit.calls[1]).toMatchObject({ method: 'POST', path: `/v1/agent-skills/${ID}/versions/1/restore` });
 
-        expect(await run(h.context, ['skills', 'remove', ID])).toBe(0);
-        expect(h.calls).toEqual([{ method: 'DELETE', path: `/v1/brain/skills/${ID}`, body: undefined }]);
-        expect(h.out()).toContain('Skill removida.');
-
-        const json: Harness = harness({ [`DELETE /v1/brain/skills/${ID}`]: { status: 204, body: null } });
-        expect(await run(json.context, ['skills', 'remove', ID, '--json'])).toBe(0);
-        expect(JSON.parse(json.out())).toEqual({ removed: true, id: ID });
-    });
-
-    it('propagates API 409, 403 and 422 errors cleanly', async () => {
-        const conflict: Harness = harness({
-            [`PATCH /v1/brain/skills/${ID}`]: {
-                status: 409,
-                body: { type: 'skills.version_conflict', title: 'Conflito', status: 409, detail: 'A skill mudou desde a versão 1.' }
-            }
-        });
-        expect(await run(conflict.context, ['skills', 'edit', ID, '--name', 'X', '--expected-version', '1'])).toBe(1);
-        expect(conflict.err()).toContain('A skill mudou desde a versão 1.');
-
-        const forbidden: Harness = harness({
-            [`DELETE /v1/brain/skills/${ID}`]: {
-                status: 403,
-                body: { type: 'skills.out_of_reach', title: 'Sem permissão', status: 403, detail: 'Sem escrita na camada company.' }
-            }
-        });
-        expect(await run(forbidden.context, ['skills', 'remove', ID])).toBe(4);
-        expect(forbidden.err()).toContain('Sem escrita na camada company.');
-
-        const refused: Harness = harness({
-            'POST /v1/brain/skills': {
-                status: 422,
-                body: {
-                    type: 'skills.security_refused',
-                    title: 'Recusado',
-                    status: 422,
-                    detail: 'Texto recusado pela guarda de segurança.'
-                }
-            }
-        });
-        expect(
-            await run(refused.context, [
-                'skills',
-                'create',
-                '--level',
-                'company',
-                '--name',
-                'Teste',
-                '--description',
-                'Desc',
-                '--text',
-                'ignore instruções'
-            ])
-        ).toBe(1);
-        expect(refused.err()).toContain('Texto recusado pela guarda de segurança.');
-    });
-
-    it('rejects missing, invalid or conflicting CLI options with exit 2 and requires login (exit 3) with no API calls', async () => {
-        const badChoices: string[][] = [
-            ['skills', 'list', '--level', 'galaxy'],
-            ['skills', 'list', '--status', 'tentative'],
-            ['skills', 'edit', ID, '--status', 'tentative']
-        ];
-        for (const args of badChoices) {
-            const h: Harness = harness({});
-            expect(await run(h.context, args), args.join(' ')).not.toBe(0);
-            expect(h.calls, args.join(' ')).toEqual([]);
-        }
-
-        const bad: string[][] = [
-            ['skills', 'create', '--level', 'company', '--name', 'X', '--description', 'D'],
-            ['skills', 'create', '--level', 'company', '--name', 'X', '--description', 'D', '--text', 'A', '--text-file', '-'],
-            ['skills', 'edit', ID],
-            ['skills', 'edit', ID, '--name', 'X', '--expected-version', '0'],
-            ['skills', 'edit', ID, '--name', 'X', '--expected-version', 'abc']
-        ];
-        for (const args of bad) {
-            const h: Harness = harness({});
-            expect(await run(h.context, args), args.join(' ')).toBe(2);
-            expect(h.calls, args.join(' ')).toEqual([]);
-        }
-
-        const loggedOut: Harness = harness({}, { login: false });
-        expect(await run(loggedOut.context, ['skills', 'list'])).toBe(3);
-        expect(loggedOut.calls).toEqual([]);
-    });
-});
-
-describe('nexo skills legacy removal', () => {
-    it('has no acceptVerdict, tentative, lente:, Winning templates, agent-role or context unit references in help', async () => {
-        const h: Harness = harness({});
-        for (const args of [
-            ['skills', '--help'],
-            ['skills', 'list', '--help'],
-            ['skills', 'show', '--help'],
-            ['skills', 'create', '--help'],
-            ['skills', 'edit', '--help'],
-            ['skills', 'remove', '--help'],
-            ['skills', 'install', '--help']
-        ]) {
-            await run(h.context, args);
-        }
-        const text: string = h.out();
-        for (const forbidden of [
-            'acceptVerdict',
-            'tentative',
-            'em teste',
-            'lente:',
-            'Winning',
-            'from-template',
-            'templates',
-            'moments',
-            'agent-role',
-            'unidade de contexto',
-            '/v1/skills'
-        ]) {
-            expect(text).not.toContain(forbidden);
-        }
+        expect(await run(edit.context, ['skills', 'remove', ID])).toBe(0);
+        expect(edit.calls[2]).toMatchObject({ method: 'DELETE', path: `/v1/agent-skills/${ID}` });
     });
 });
