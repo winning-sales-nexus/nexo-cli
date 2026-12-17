@@ -7,6 +7,14 @@ metadata:
 
 # Automações do Nexo
 
+Quando pedirem uma cadência, monte uma automação comum com os passos do catálogo. Em um funil específico, confira o ID do funil na entrada e depois de cada espera. Confira também a etapa na entrada se ela for o gatilho. Use o modelo pronto e combine o intervalo e o que encerra o acompanhamento.
+
+Por exemplo, após enviar o e-mail no passo `convite` e esperar dois dias, teste `passos.convite.repliedAt` com `is_not_empty`. Se houve resposta, o ramo pode terminar com `skipped` (sem ação). No outro ramo, crie a tarefa ou faça o próximo envio pedido e termine com `done`. Siga o desfecho que a pessoa pediu. Use a chave do passo que enviou a mensagem. Consulte no catálogo os resultados disponíveis para aquele canal. Entrega, abertura, clique, leitura e resposta são fatos distintos. Sem a leitura da caixa conectada, uma resposta por e-mail pode passar despercebida.
+
+Para parar por reunião marcada ou aceite de proposta, escolha na condição o fato do registro desde o disparo. Abrir o convite não confirma reunião nem aceite.
+
+Ofereça `{{link_agendamento}}` para uma pessoa por vez, respeitando a qualificação combinada. Use no corpo do e-mail ou como destino inteiro do botão de e-mail ou WhatsApp. Sem texto padrão, endereço colado ou valor informado. Em e-mail manual prepare o rascunho com os identificadores do contato e do modelo publicado. Para WhatsApp exija modelo aprovado pela Meta. Na automação Lembrete antes da reunião, mantenha o modelo comum em templateId e proponha o botão Ver reunião em managementTemplateId para reservas gerenciáveis. Mostre a prévia inerte e espere o sim. O acesso sai na entrega. `{{reuniao.meetingUrl}}` serve para entrar na sala.
+
 Uma automação é um **documento** JSON (`automation.json`): `schema` (sempre `1`), `name`, `nodes` (os passos, cada um com uma `key`) e `edges` (as ligações). Pede um token com `automations:read` e `automations:write`, de um administrador ou líder de vendas. Por enquanto esses escopos só existem no token pessoal: use `nexo login --token` ou `NEXO_TOKEN`.
 
 ## Antes de montar: a regra do módulo
