@@ -152,16 +152,14 @@ describe('nexo brain import', () => {
 
         expect(await run(h.context, ['brain', 'import', folder, '--scope', 'company'])).toBe(0);
 
-        expect(h.err()).toContain(
-            '2 documento(s) (material interno (só o time)) e 1 skill(s) (já ativas) para mandar para a empresa toda.'
-        );
+        expect(h.err()).toContain('2 documento(s) para mandar para a empresa toda, como material interno (só o time).');
         expect(h.err()).toContain('Ignorado: foto.png');
         expect(h.err()).toContain('Ignorado: .git (oculto)');
-        expect(h.err()).not.toContain('Ignorado: SKILL.md');
+        expect(h.err()).toContain('Ignorado: SKILL.md (skill — use `nexo skills create --file`)');
         expect(h.calls).toEqual([]);
     });
 
-    it('sends documents via presigned S3 + confirm and SKILL.md directly to POST /v1/brain/skills (active, with chosen level and scope)', async () => {
+    it('sends documents via presigned S3 + confirm and ignores SKILL.md files (directing to nexo skills)', async () => {
         const h: Harness = harness(routesFor());
 
         expect(await run(h.context, ['brain', 'import', folder, '--scope', 'area', '--area', AREA, '--yes'])).toBe(0);
@@ -172,8 +170,7 @@ describe('nexo brain import', () => {
             `POST ${MATERIALS}/m1/versions/v1/confirm`,
             `POST ${MATERIALS}`,
             `PUT ${STORAGE}/2`,
-            `POST ${MATERIALS}/m2/versions/v2/confirm`,
-            `POST ${SKILLS}`
+            `POST ${MATERIALS}/m2/versions/v2/confirm`
         ]);
         expect(h.calls[0]?.body).toEqual({
             level: 'area',
@@ -183,64 +180,24 @@ describe('nexo brain import', () => {
             sizeInBytes: 19
         });
         expect(h.calls[3]?.body).toEqual({ level: 'area', scopeId: AREA, fileName: 'proposta.pdf', sizeInBytes: 17 });
-        expect(h.calls[6]?.body).toEqual({
-            level: 'area',
-            scopeId: AREA,
-            name: 'follow-up',
-            description: 'quando escrever',
-            body: 'corpo',
-            origin: 'upload'
-        });
         expect(h.calls[1]?.contentType).toBe('text/plain; charset=utf-8');
         expect(h.calls[4]?.contentType).toBe('application/pdf');
         expect(h.out()).toContain('  entrou: notas/contexto.txt (material m1, interno)');
-        expect(h.out()).toContain('  entrou: SKILL.md (skill s1, follow-up, ativa)');
-        expect(h.out()).toContain('Entraram 3; já estavam 0; ficaram de fora 0.');
-        expect(h.out()).toContain('As skills criadas já estão ativas no Cérebro.');
+        expect(h.out()).toContain('Entraram 2; já estavam 0; ficaram de fora 0.');
+        expect(h.err()).toContain('Ignorado: SKILL.md (skill — use `nexo skills create --file`)');
     });
 
-    it('works on a folder containing only SKILL.md, skill.markdown or skill.txt (with or without frontmatter)', async () => {
+    it('refuses a folder containing only SKILL.md and points to nexo skills create --file', async () => {
         const only: string = mkdtempSync(join(tmpdir(), 'nexo-only-skills-'));
-        mkdirSync(join(only, 'pos-demo'));
-        writeFileSync(join(only, 'SKILL.md'), '---\nname: "Follow-up"\ndescription: "Após demo"\n---\n\nEnvie resumo em 24h.');
-        writeFileSync(join(only, 'pos-demo', 'skill.markdown'), '# Pós-demo\n\nValide próximos passos.');
-        writeFileSync(join(only, 'skill.txt'), 'Sempre confirmar o decisor.');
-        const h: Harness = harness({
-            [`POST ${SKILLS}`]: [skillCreated('s1', 'Follow-up'), skillCreated('s2', 'Pós-demo'), skillCreated('s3', 'skill.txt')]
-        });
+        writeFileSync(join(only, 'SKILL.md'), '---\nname: "follow-up"\ndescription: "Após demo"\n---\n\nEnvie resumo em 24h.');
+        const h: Harness = harness({});
 
-        expect(await run(h.context, ['brain', 'import', only, '--scope', 'company', '--yes'])).toBe(0);
-
-        expect(sequence(h)).toEqual([`POST ${SKILLS}`, `POST ${SKILLS}`, `POST ${SKILLS}`]);
-        expect(h.calls.map((call: Call) => call.body)).toEqual([
-            {
-                level: 'company',
-                name: 'Pós-demo',
-                description: 'Valide próximos passos.',
-                body: '# Pós-demo\n\nValide próximos passos.',
-                origin: 'upload'
-            },
-            {
-                level: 'company',
-                name: 'Follow-up',
-                description: 'Após demo',
-                body: 'Envie resumo em 24h.',
-                origin: 'upload'
-            },
-            {
-                level: 'company',
-                name: 'skill.txt',
-                description: 'Sempre confirmar o decisor.',
-                body: 'Sempre confirmar o decisor.',
-                origin: 'upload'
-            }
-        ]);
-        expect(h.err()).toContain('3 skill(s) para mandar para a empresa toda, já ativa(s).');
-        expect(h.out()).toContain('Entraram 3; já estavam 0; ficaram de fora 0.');
-        expect(h.out()).not.toContain('entra na Base');
+        expect(await run(h.context, ['brain', 'import', only, '--scope', 'company', '--yes'])).toBe(2);
+        expect(h.err()).toContain('Não há documentos para importar nesta pasta.');
+        expect(h.err()).toContain('nexo skills create --file');
     });
 
-    it('marks documents external and sends topics only on materials, keeping POST /v1/brain/skills clean', async () => {
+    it('marks documents external and sends topics on materials without touching skills', async () => {
         const h: Harness = harness(
             routesFor({
                 [`POST ${MATERIALS}/m1/versions/v1/confirm`]: material(1, 'external'),
@@ -271,18 +228,11 @@ describe('nexo brain import', () => {
             name: 'notas/contexto.txt',
             sizeInBytes: 19
         });
-        expect(h.calls[6]?.body).toEqual({
-            level: 'company',
-            name: 'follow-up',
-            description: 'quando escrever',
-            body: 'corpo',
-            origin: 'upload'
-        });
         expect(h.err()).toContain('material para clientes (externo)');
         expect(h.out()).toContain('(material m1, para clientes)');
     });
 
-    it('reports duplicate or refused documents and skills without stopping the rest, and --json keeps one JSON', async () => {
+    it('reports duplicate or refused documents without stopping the rest, and --json keeps one JSON', async () => {
         const h: Harness = harness(
             routesFor({
                 [`POST ${MATERIALS}/m1/versions/v1/confirm`]: {
@@ -297,10 +247,6 @@ describe('nexo brain import', () => {
                         status: 422,
                         detail: 'Não é um PDF.'
                     }
-                },
-                [`POST ${SKILLS}`]: {
-                    status: 409,
-                    body: { type: 'skills.name_taken', title: 'Conflito', status: 409, detail: 'Já existe skill com este nome.' }
                 }
             })
         );
@@ -310,22 +256,10 @@ describe('nexo brain import', () => {
         const printed: { files: unknown[]; ignored: unknown[] } = JSON.parse(h.out()) as { files: unknown[]; ignored: unknown[] };
         expect(printed.files).toEqual([
             { fileName: 'notas/contexto.txt', outcome: 'already_there', reason: 'Já está na Base.' },
-            { fileName: 'proposta.pdf', outcome: 'left_out', reason: 'Não é um PDF.' },
-            { fileName: 'SKILL.md', outcome: 'already_there', reason: 'Já existe skill com este nome.' }
+            { fileName: 'proposta.pdf', outcome: 'left_out', reason: 'Não é um PDF.' }
         ]);
         expect(printed.ignored).toContainEqual({ fileName: 'foto.png', reason: 'formato que o Nexo não lê' });
-
-        const refusedSkill: Harness = harness(
-            routesFor({
-                [`POST ${SKILLS}`]: {
-                    status: 422,
-                    body: { type: 'skills.security_refused', title: 'Recusado', status: 422, detail: 'Texto recusado pela guarda.' }
-                }
-            })
-        );
-        expect(await run(refusedSkill.context, ['brain', 'import', folder, '--scope', 'company', '--yes'])).toBe(0);
-        expect(refusedSkill.out()).toContain('  ficou de fora: SKILL.md (Texto recusado pela guarda.)');
-        expect(refusedSkill.out()).toContain('Entraram 2; já estavam 0; ficaram de fora 1.');
+        expect(printed.ignored).toContainEqual({ fileName: 'SKILL.md', reason: 'skill — use `nexo skills create --file`' });
     });
 
     it('waits as the API asks on its rate limit, up to 60 s each time, and goes on', async () => {
@@ -353,7 +287,7 @@ describe('nexo brain import', () => {
         expect(h.err()).toContain('Limite de envios da API: esperando 60 s.');
         expect(h.err()).toContain('Limite de envios da API: esperando 5 s.');
         expect(sequence(h).filter((call: string) => call === `POST ${MATERIALS}`)).toHaveLength(4);
-        expect(h.out()).toContain('Entraram 3');
+        expect(h.out()).toContain('Entraram 2');
     });
 
     it('stops on a refusal of the request, before sending the file, with the reason of the API', async () => {
@@ -446,7 +380,7 @@ describe('nexo brain import', () => {
         expect(await run(h.context, ['brain', 'import', folder, '--scope', 'company'])).toBe(0);
 
         expect(h.err()).toContain('62 documento(s)');
-        expect(h.err()).toContain('1 skill(s)');
+        expect(h.err()).toContain('Ignorado: SKILL.md');
         expect(h.calls).toEqual([]);
     });
 
@@ -500,12 +434,12 @@ describe('nexo brain import', () => {
         await run(h.context, ['brain', 'import', folder, '--scope', 'company']);
         expect(h.err()).toContain('Ignorado: atalho (link simbólico)');
         expect(h.err()).toContain('2 documento(s)');
-        expect(h.err()).toContain('1 skill(s)');
+        expect(h.err()).toContain('Ignorado: SKILL.md');
 
         const empty: string = mkdtempSync(join(tmpdir(), 'nexo-empty-'));
         writeFileSync(join(empty, 'foto.png'), 'png');
         expect(await run(h.context, ['brain', 'import', empty, '--scope', 'company', '--yes'])).toBe(2);
-        expect(h.err()).toContain('Não há documentos nem skills para importar nesta pasta.');
+        expect(h.err()).toContain('Não há documentos para importar nesta pasta.');
         expect(h.calls).toEqual([]);
     });
 });

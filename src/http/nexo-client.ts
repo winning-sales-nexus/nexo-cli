@@ -13,6 +13,7 @@ export interface ApiRequest {
     readonly query?: Readonly<Record<string, string>>;
     readonly body?: unknown;
     readonly headers?: Readonly<Record<string, string>>;
+    readonly responseType?: 'binary';
 }
 
 export interface ApiResponse {
@@ -59,7 +60,8 @@ export class NexoClient {
             const renewed: string | null = await this.tokens.renewed();
             response = renewed === null ? response : await this.send(request, renewed);
         }
-        const body: unknown = await bodyOf(response);
+        const body: unknown =
+            request.responseType === 'binary' && response.ok ? new Uint8Array(await response.arrayBuffer()) : await bodyOf(response);
         if (!response.ok && response.status !== NOT_MODIFIED) {
             const problem: Problem = problemOf(response.status, body);
             throw new NexoApiError(problem, await this.scopeHint(problem));
@@ -90,11 +92,14 @@ export class NexoClient {
         for (const [key, value] of Object.entries(request.query ?? {})) {
             url.searchParams.append(key, value);
         }
+        const isForm: boolean = request.body instanceof FormData;
+        const payload: FormData | string | undefined =
+            request.body === undefined ? undefined : isForm ? (request.body as FormData) : JSON.stringify(request.body);
         try {
             return await this.fetchFn(url.toString(), {
                 method: request.method,
-                headers: { ...this.headers(token, request.body !== undefined), ...request.headers },
-                ...(request.body === undefined ? {} : { body: JSON.stringify(request.body) })
+                headers: { ...this.headers(token, request.body !== undefined && !isForm), ...request.headers },
+                ...(payload === undefined ? {} : { body: payload })
             });
         } catch (error: unknown) {
             const reason: string = error instanceof Error ? error.message : String(error);

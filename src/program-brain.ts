@@ -147,10 +147,8 @@ function addExternalAndUndoCommands(brain: Command, context: CliContext): void {
 function addImportCommand(brain: Command, context: CliContext): void {
     brain
         .command('import')
-        .description(
-            'Sobe documentos (como materiais da Base) e skills (SKILL.md, skill.markdown, skill.txt, já ativas em /v1/brain/skills) de uma pasta para o Cérebro'
-        )
-        .argument('<pasta>', 'a pasta com os documentos (PDF, DOCX, PPTX, XLSX, MD, TXT) e/ou skills (SKILL.md, skill.markdown, skill.txt)')
+        .description('Sobe documentos de uma pasta como materiais da Base para o Cérebro')
+        .argument('<pasta>', 'a pasta com os documentos (PDF, DOCX, PPTX, XLSX, MD, TXT)')
         .option('--scope <nível>', 'onde o import vale: company (empresa) ou area')
         .option('--area <id>', 'a área (veja `nexo brain index`); vale com o nível area')
         .option(

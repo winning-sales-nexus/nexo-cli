@@ -1,25 +1,44 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import type { SkillTarget } from './skill-targets.types.js';
 
 /**
- * The active Cérebro skills of the company, area, team and person live in the user folder, never in the project:
- * in the project they would be committed and personal skills would leak into the repository. Each folder carries
- * the profile in its name and a marker file.
+ * Active company and personal skills live in the user folder, never in the project:
+ * in the project they would be committed and personal skills would leak into the repository.
+ * Sync metadata lives in `.nexo-sync.json`, keeping `SKILL.md` pure agentskills.io format.
  */
 export type UserTool = 'claude' | 'cursor' | 'codex';
 
-export type UserSkillLevel = 'company' | 'area' | 'team' | 'person';
+export type UserSkillScope = 'company' | 'personal';
 
-export interface UserSkill {
+export interface UserSkillSummary {
     readonly id: string;
-    readonly name: string;
-    readonly level: UserSkillLevel;
+    readonly slug: string;
+    readonly title: string;
+    readonly scope: UserSkillScope;
     readonly description: string;
-    readonly body: string;
     readonly version: number;
+}
+
+export interface UserSkillAuxFile {
+    readonly relativePath: string;
+    readonly content: string | Uint8Array;
+}
+
+export interface UserSkillPackage extends UserSkillSummary {
+    readonly body: string;
+    readonly files: readonly UserSkillAuxFile[];
+}
+
+export interface SyncMetadata {
+    readonly profile: string;
+    readonly id: string;
+    readonly scope: UserSkillScope;
+    readonly slug: string;
+    readonly version: number;
+    readonly installedAt: string;
 }
 
 export const USER_TOOLS: readonly UserTool[] = ['claude', 'cursor', 'codex'];
@@ -30,16 +49,10 @@ const USER_DIRECTORIES: Readonly<Record<UserTool, readonly string[]>> = {
     codex: ['.codex', 'skills']
 };
 
-const LEVEL_LABELS: Readonly<Record<UserSkillLevel, string>> = {
-    company: 'empresa',
-    area: 'área',
-    team: 'time',
-    person: 'pessoal'
-};
-
 const CURSOR_READS: readonly UserTool[] = ['claude', 'codex'];
 
-const MARKER: string = '.nexo-profile';
+const SYNC_FILE: string = '.nexo-sync.json';
+const LEGACY_MARKER: string = '.nexo-profile';
 
 const TOOL_OF_TARGET: Readonly<Record<SkillTarget, UserTool>> = { claude: 'claude', cursor: 'cursor', agents: 'codex' };
 
@@ -52,7 +65,7 @@ export function userSkillsDirectory(home: string, tool: UserTool): string {
 }
 
 /**
- * The tools that receive the client skills. Cursor also reads the folders of Claude Code and Codex, so whoever
+ * The tools that receive client skills. Cursor also reads the folders of Claude Code and Codex, so whoever
  * uses Cursor with one of them gets each skill in a single folder (Claude Code when present), avoiding duplicates.
  */
 export function userToolsFor(home: string, targets: readonly SkillTarget[]): readonly UserTool[] {
@@ -76,7 +89,6 @@ function slugOf(text: string, fallback: string = 'skill'): string {
     return slug === '' ? fallback : slug;
 }
 
-/** Uses the random tail of the id (safe for UUIDv7, whose prefix is a timestamp), falling back to a SHA-256 prefix. */
 function idSuffixOf(id: string): string {
     const tail: string = id
         .replace(/[^a-z0-9]/gi, '')
@@ -88,36 +100,66 @@ function idSuffixOf(id: string): string {
     return createHash('sha256').update(id).digest('hex').slice(0, 8);
 }
 
-function versionTagOf(version: number): string {
-    return `v${String(version)}`;
-}
-
-export function folderNameOf(profile: string, skill: Pick<UserSkill, 'id' | 'level' | 'name'>, disambiguate: boolean = false): string {
-    const base: string = `nexo-${slugOf(profile, 'default')}-${slugOf(skill.name, 'skill')}`;
-    return disambiguate ? `${base}-${skill.level}-${idSuffixOf(skill.id)}` : base;
+export function folderNameOf(
+    profile: string,
+    skill: Pick<UserSkillSummary, 'id' | 'scope' | 'slug'>,
+    disambiguate: boolean = false
+): string {
+    const base: string = `nexo-${slugOf(profile, 'default')}-${slugOf(skill.slug, 'skill')}`;
+    return disambiguate ? `${base}-${skill.scope}-${idSuffixOf(skill.id)}` : base;
 }
 
 function oneLine(text: string): string {
     return text.replace(/\s+/g, ' ').trim();
 }
 
-export function userSkillFileOf(profile: string, folderName: string, skill: UserSkill, now: Date): string {
+/** Renders a pure agentskills.io SKILL.md without injecting vendor-specific sync fields into frontmatter. */
+export function userSkillFileOf(folderName: string, skill: Pick<UserSkillPackage, 'description' | 'body'>): string {
     return [
         '---',
         `name: ${folderName}`,
         `description: ${JSON.stringify(oneLine(skill.description))}`,
-        'metadata:',
-        `  nexo-profile: ${JSON.stringify(profile)}`,
-        `  nexo-id: ${JSON.stringify(skill.id)}`,
-        `  nexo-level: ${skill.level}`,
-        `  nexo-level-label: ${LEVEL_LABELS[skill.level]}`,
-        `  nexo-version: ${JSON.stringify(versionTagOf(skill.version))}`,
-        `  nexo-installed-at: ${now.toISOString()}`,
         '---',
         '',
         skill.body.trim(),
         ''
     ].join('\n');
+}
+
+function isSyncMetadata(parsed: unknown): parsed is SyncMetadata {
+    if (typeof parsed !== 'object' || parsed === null) {
+        return false;
+    }
+    const record: Readonly<Record<string, unknown>> = parsed as Readonly<Record<string, unknown>>;
+    const stringsOk: boolean =
+        typeof record.profile === 'string' &&
+        typeof record.id === 'string' &&
+        typeof record.slug === 'string' &&
+        typeof record.installedAt === 'string';
+    const scopeOk: boolean = record.scope === 'company' || record.scope === 'personal';
+    return stringsOk && scopeOk && typeof record.version === 'number';
+}
+
+function readSyncMeta(folder: string): SyncMetadata | null {
+    const syncPath: string = join(folder, SYNC_FILE);
+    if (!existsSync(syncPath)) {
+        return null;
+    }
+    try {
+        const parsed: unknown = JSON.parse(readFileSync(syncPath, 'utf8'));
+        return isSyncMetadata(parsed) ? parsed : null;
+    } catch {
+        return null;
+    }
+}
+
+function belongsToProfile(folder: string, profile: string): boolean {
+    const meta: SyncMetadata | null = readSyncMeta(folder);
+    if (meta !== null) {
+        return meta.profile === profile;
+    }
+    const legacy: string = join(folder, LEGACY_MARKER);
+    return existsSync(legacy) && readFileSync(legacy, 'utf8').trim() === profile;
 }
 
 function foldersOf(directory: string, profile: string): readonly string[] {
@@ -127,13 +169,10 @@ function foldersOf(directory: string, profile: string): readonly string[] {
     return readdirSync(directory, { withFileTypes: true })
         .filter((entry) => entry.isDirectory() && entry.name.startsWith('nexo-'))
         .map((entry) => join(directory, entry.name))
-        .filter((folder: string) => {
-            const marker: string = join(folder, MARKER);
-            return existsSync(marker) && readFileSync(marker, 'utf8').trim() === profile;
-        });
+        .filter((folder: string) => belongsToProfile(folder, profile));
 }
 
-/** Removes what this profile left in the three user folders; the product skills of the project and other profiles stay. */
+/** Removes what this profile left in the three user folders; product skills in the project and other profiles stay. */
 export function removeUserSkills(home: string, profile: string): readonly string[] {
     const removed: string[] = USER_TOOLS.flatMap((tool: UserTool) => foldersOf(userSkillsDirectory(home, tool), profile));
     for (const folder of removed) {
@@ -143,56 +182,83 @@ export function removeUserSkills(home: string, profile: string): readonly string
 }
 
 export interface UserSkillsSync {
-    /** Files written: skills that were new or whose version changed. */
     readonly written: readonly string[];
-    /** Skills already in every folder at the version the API lists: not rewritten, only their date refreshed. */
     readonly upToDate: readonly string[];
-    /** Folders of this profile that are no longer active in the reach (disabled, removed, or legacy index folders). */
     readonly removed: readonly string[];
 }
 
-const ID_LINE: RegExp = /^ {2}nexo-id: (.*)$/m;
-const VERSION_LINE: RegExp = /^ {2}nexo-version: (.*)$/m;
-const LEVEL_LINE: RegExp = /^ {2}nexo-level: (.*)$/m;
-const INSTALLED_AT_LINE: RegExp = /^( {2}nexo-installed-at: ).*$/m;
-
-function isCurrent(folder: string, profile: string, skill: UserSkill): boolean {
-    const marker: string = join(folder, MARKER);
-    const file: string = join(folder, 'SKILL.md');
-    if (!existsSync(marker) || !existsSync(file) || readFileSync(marker, 'utf8').trim() !== profile) {
+function isCurrent(folder: string, profile: string, skill: UserSkillSummary): boolean {
+    const meta: SyncMetadata | null = readSyncMeta(folder);
+    if (meta === null || !existsSync(join(folder, 'SKILL.md'))) {
         return false;
     }
-    const content: string = readFileSync(file, 'utf8');
-    const id: string | undefined = ID_LINE.exec(content)?.[1];
-    const version: string | undefined = VERSION_LINE.exec(content)?.[1];
-    const level: string | undefined = LEVEL_LINE.exec(content)?.[1];
-    return id === JSON.stringify(skill.id) && version === JSON.stringify(versionTagOf(skill.version)) && level === skill.level;
+    return meta.profile === profile && meta.id === skill.id && meta.scope === skill.scope && meta.version === skill.version;
 }
 
-function writeSkill(folder: string, folderName: string, profile: string, skill: UserSkill, now: Date): string {
+function safeTargetPath(folder: string, relativePath: string): string | null {
+    const clean: string = relativePath.replace(/\\/g, '/').replace(/^\/+/, '');
+    if (clean === '' || clean === 'SKILL.md' || clean === SYNC_FILE || clean === LEGACY_MARKER || isAbsolute(clean)) {
+        return null;
+    }
+    const root: string = resolve(folder);
+    const full: string = resolve(root, clean);
+    const rel: string = relative(root, full);
+    return rel.startsWith('..') || isAbsolute(rel) ? null : full;
+}
+
+function writeAuxFile(folder: string, file: UserSkillAuxFile): string | null {
+    const destination: string | null = safeTargetPath(folder, file.relativePath);
+    if (destination === null) {
+        return null;
+    }
+    mkdirSync(dirname(destination), { recursive: true });
+    writeFileSync(destination, file.content);
+    return destination;
+}
+
+function writeSkillFolder(folder: string, folderName: string, profile: string, pkg: UserSkillPackage, now: Date): readonly string[] {
+    rmSync(folder, { recursive: true, force: true });
     mkdirSync(folder, { recursive: true });
-    writeFileSync(join(folder, MARKER), `${profile}\n`);
-    const file: string = join(folder, 'SKILL.md');
-    writeFileSync(file, userSkillFileOf(profile, folderName, skill, now));
-    return file;
+    const meta: SyncMetadata = {
+        profile,
+        id: pkg.id,
+        scope: pkg.scope,
+        slug: pkg.slug,
+        version: pkg.version,
+        installedAt: now.toISOString()
+    };
+    writeFileSync(join(folder, SYNC_FILE), `${JSON.stringify(meta, null, 2)}\n`);
+    const skillMd: string = join(folder, 'SKILL.md');
+    writeFileSync(skillMd, userSkillFileOf(folderName, pkg));
+    const extras: string[] = [];
+    for (const aux of pkg.files) {
+        const saved: string | null = writeAuxFile(folder, aux);
+        if (saved !== null) {
+            extras.push(saved);
+        }
+    }
+    return [skillMd, ...extras];
 }
 
-function refreshDate(folder: string, now: Date): void {
-    const file: string = join(folder, 'SKILL.md');
-    writeFileSync(file, readFileSync(file, 'utf8').replace(INSTALLED_AT_LINE, `$1${now.toISOString()}`));
+function refreshSyncTimestamp(folder: string, now: Date): void {
+    const meta: SyncMetadata | null = readSyncMeta(folder);
+    if (meta === null) {
+        return;
+    }
+    writeFileSync(join(folder, SYNC_FILE), `${JSON.stringify({ ...meta, installedAt: now.toISOString() }, null, 2)}\n`);
 }
 
 interface Slot {
     readonly folder: string;
     readonly folderName: string;
-    readonly skill: UserSkill;
+    readonly skill: UserSkillSummary;
     readonly current: boolean;
 }
 
-function slugCountsOf(skills: readonly UserSkill[]): ReadonlyMap<string, number> {
+function slugCountsOf(skills: readonly UserSkillSummary[]): ReadonlyMap<string, number> {
     const counts: Map<string, number> = new Map();
     for (const skill of skills) {
-        const slug: string = slugOf(skill.name, 'skill');
+        const slug: string = slugOf(skill.slug, 'skill');
         counts.set(slug, (counts.get(slug) ?? 0) + 1);
     }
     return counts;
@@ -208,36 +274,51 @@ function removeUnwanted(profile: string, wanted: ReadonlySet<string>, home: stri
     return removed;
 }
 
-/**
- * Syncs the user folders with the active Cérebro skills returned by `GET /v1/brain/skills?status=active`,
- * comparing id, level and version so unchanged skills only refresh their date, new or changed ones are written,
- * and disabled, removed or legacy folders leave the machine.
- */
-export function syncUserSkills(
-    home: string,
-    tools: readonly UserTool[],
-    profile: string,
-    skills: readonly UserSkill[],
-    now: Date = new Date()
-): UserSkillsSync {
+function slotsFor(home: string, tools: readonly UserTool[], profile: string, skills: readonly UserSkillSummary[]): readonly Slot[] {
     const counts: ReadonlyMap<string, number> = slugCountsOf(skills);
-    const slots: readonly Slot[] = tools.flatMap((tool: UserTool) =>
-        skills.map((skill: UserSkill) => {
-            const folderName: string = folderNameOf(profile, skill, (counts.get(slugOf(skill.name, 'skill')) ?? 0) > 1);
+    return tools.flatMap((tool: UserTool) =>
+        skills.map((skill: UserSkillSummary) => {
+            const folderName: string = folderNameOf(profile, skill, (counts.get(slugOf(skill.slug, 'skill')) ?? 0) > 1);
             const folder: string = join(userSkillsDirectory(home, tool), folderName);
             return { folder, folderName, skill, current: isCurrent(folder, profile, skill) };
         })
     );
+}
+
+/**
+ * Syncs the user folders with active Agent Skills from `GET /v1/agent-skills?status=active`.
+ * Unchanged skills only refresh `.nexo-sync.json` (leaving `SKILL.md` untouched); new or updated skills
+ * load their full package (SKILL.md + auxiliary files) on demand through `loadPackage`.
+ */
+export async function syncUserSkills(
+    home: string,
+    tools: readonly UserTool[],
+    profile: string,
+    skills: readonly UserSkillSummary[],
+    loadPackage: (skill: UserSkillSummary) => Promise<UserSkillPackage>,
+    now: Date = new Date()
+): Promise<UserSkillsSync> {
+    const slots: readonly Slot[] = slotsFor(home, tools, profile, skills);
     const staleIds: ReadonlySet<string> = new Set(slots.filter((slot: Slot) => !slot.current).map((slot: Slot) => slot.skill.id));
     const wanted: ReadonlySet<string> = new Set(slots.map((slot: Slot) => slot.folder));
     const removed: readonly string[] = removeUnwanted(profile, wanted, home);
-    const written: readonly string[] = slots.flatMap((slot: Slot) => {
-        if (slot.current) {
-            refreshDate(slot.folder, now);
-            return [];
+    const loaded: Map<string, UserSkillPackage> = new Map();
+    for (const skill of skills) {
+        if (staleIds.has(skill.id)) {
+            loaded.set(skill.id, await loadPackage(skill));
         }
-        return [writeSkill(slot.folder, slot.folderName, profile, slot.skill, now)];
-    });
-    const upToDate: readonly string[] = skills.filter((skill: UserSkill) => !staleIds.has(skill.id)).map((skill: UserSkill) => skill.name);
+    }
+    const written: string[] = [];
+    for (const slot of slots) {
+        if (slot.current) {
+            refreshSyncTimestamp(slot.folder, now);
+            continue;
+        }
+        const pkg: UserSkillPackage | undefined = loaded.get(slot.skill.id);
+        if (pkg !== undefined) {
+            written.push(...writeSkillFolder(slot.folder, slot.folderName, profile, pkg, now));
+        }
+    }
+    const upToDate: readonly string[] = skills.filter((skill: UserSkillSummary) => !staleIds.has(skill.id)).map((s) => s.slug);
     return { written, upToDate, removed };
 }
