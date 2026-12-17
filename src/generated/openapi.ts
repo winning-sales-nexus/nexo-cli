@@ -317,7 +317,7 @@ export interface paths {
         };
         /**
          * Leitura das conversas do negócio
-         * @description A leitura das conversas do negócio, enxuta: objeções abertas e respondidas com os trechos, combinados com status e quem deve, o próximo passo que vale, o resumo do Nexo e os 8 itens mais recentes da linha do tempo com a linha do Nexo e o tom de cada interação (positivo, neutro ou negativo). É o que o copiloto do Nexo lê sobre o negócio antes de responder. Vem do que já foi lido quando cada conversa chegou: não roda IA e não tem custo de IA. Listas e textos têm limite, e omitted diz quantos itens ficaram de fora; o raio X traz tudo. Cada pessoa enxerga os negócios que o perfil dela alcança (próprios, do time, do time e abaixo, todos, mais as regras de compartilhamento), como no app; um negócio fora do alcance responde 404.
+         * @description A leitura das conversas do negócio, enxuta: objeções abertas e respondidas com os trechos, combinados com status e quem deve, o próximo passo que vale, o resumo do Nexo e os 8 itens mais recentes da linha do tempo com a linha do Nexo e o tom de cada interação (positivo, neutro ou negativo). É o que o copiloto do Nexo lê sobre o negócio antes de responder. Vem do que já foi lido quando cada conversa chegou: não roda IA e não tem custo de IA. Listas e textos têm limite, e omitted diz quantos itens ficaram de fora. Soma até 2 envios recentes (email_send, whatsapp_send ou proposal_send) com os horários conhecidos de entrega, abertura, clique, leitura, resposta ou aceite. A abertura pode ser automática. Cada pessoa enxerga os negócios que o perfil dela alcança (próprios, do time, do time e abaixo, todos, mais as regras de compartilhamento), como no app; um negócio fora do alcance responde 404.
          */
         get: operations["DealsPublicController_reading"];
         put?: never;
@@ -357,7 +357,7 @@ export interface paths {
         };
         /**
          * Conversas do negócio, em cartões
-         * @description As conversas do negócio como cartões, das mais novas para as mais antigas: as reuniões gravadas e cada conversa vinculada a ele (WhatsApp, e-mail da caixa conectada ou anotado no negócio, notas e ligações). Cada cartão traz título, período, duração (reunião), quantas mensagens (WhatsApp e e-mail), as pessoas com o lado, se há áudio e transcrição, a linha do Nexo quando a conversa já foi lida e qual rota baixa a transcrição, com o id que ela recebe (nulo, e sem áudio, quando a pessoa não pode baixar aquela conversa pela regra de escopo dos downloads). Leve: não traz os trechos; o texto da conversa sai na rota de trechos e nos downloads. Filtre por canal e busque com q, que procura também no que foi dito nas conversas que a pessoa pode abrir. Os arquivos saem nas rotas /v1/downloads, sempre por link assinado. Cada pessoa enxerga os negócios que o perfil dela alcança (próprios, do time, do time e abaixo, todos, mais as regras de compartilhamento), como no app; um negócio fora do alcance responde 404. Exige o escopo conversations:read; cada listagem fica registrada na atividade da empresa.
+         * @description As conversas do negócio que a pessoa alcança em Conversas e reuniões, como cartões, das mais novas para as mais antigas: as reuniões gravadas e cada conversa vinculada a ele (WhatsApp, e-mail da caixa conectada ou anotado no negócio, notas e ligações). Cada cartão traz título, período, duração (reunião), quantas mensagens (WhatsApp e e-mail), as pessoas com o lado, se há áudio e transcrição, a linha do Nexo quando a conversa já foi lida e qual rota baixa a transcrição, com o id que ela recebe (nulo, e sem áudio, quando a pessoa não pode baixar aquela conversa pela regra de escopo dos downloads). Leve: não traz os trechos; o texto da conversa sai na rota de trechos e nos downloads. Filtre por canal e busque com q, que procura também no que foi dito nas conversas que a pessoa pode abrir. Os arquivos saem nas rotas /v1/downloads, sempre por link assinado. Cada pessoa enxerga os negócios que o perfil dela alcança (próprios, do time, do time e abaixo, todos, mais as regras de compartilhamento), como no app; um negócio fora do alcance responde 404. Exige o escopo conversations:read; cada listagem fica registrada na atividade da empresa.
          */
         get: operations["DealsPublicController_conversationsOf"];
         put?: never;
@@ -2812,6 +2812,162 @@ export interface paths {
          * @description O resumo das calls com scorecard que começaram num período: "objetivo atingido em X de Y" (summary.objective.yes de summary.meetings; o rótulo é o de a condução ter levado a call ao resultado do objetivo dentro dela), a média da nota e os critérios marcados como "não se aplica". Uma média nunca mistura réguas: com pelo menos uma call com nota guiada pelo objetivo (guided), é a média só dessas; senão, a das calls com nota dos eixos (scoreModel diz qual). A semana em que a régua muda vem marcada (breaksSeries) e o histórico nunca é reescrito: as calls antigas seguem com a nota que tinham, e a call sem nota fica fora de toda média. O vendedor vê as próprias calls; admin e líder veem o time todo ou escolhem o vendedor. Até 366 dias.
          */
         get: operations["ScorecardsPublicController_period"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent-skills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar skills da empresa, pessoais e incluídas
+         * @description Lista as skills disponíveis para a pessoa (empresa e próprias pessoais), metadados somente leitura das skills incluídas no Nexo e a matriz de permissões por escopo. Exige o escopo `context:read` e segue as permissões de Skills da pessoa (empresa e pessoais próprias).
+         */
+        get: operations["AgentSkillsPublicController_listPublic"];
+        put?: never;
+        /**
+         * Criar uma skill
+         * @description Cria uma nova skill pessoal ou da empresa a partir de campos estruturados ou de um pacote .zip/.skill/.md em base64 (até 10 MB). Exige o escopo `calibration:write`, pessoa dona da credencial e permissão de escrita no escopo alvo.
+         */
+        post: operations["AgentSkillsPublicController_createPublic"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent-skills/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Consultar uma skill
+         * @description Retorna o conteúdo atual, arquivos e histórico de versões da skill. Exige o escopo `context:read` e segue as permissões de Skills da pessoa (empresa e pessoais próprias).
+         */
+        get: operations["AgentSkillsPublicController_getPublic"];
+        put?: never;
+        post?: never;
+        /**
+         * Remover uma skill
+         * @description Remove a skill do catálogo ativo (soft delete). Exige o escopo `calibration:write`, pessoa dona da credencial e permissão de escrita no escopo alvo.
+         */
+        delete: operations["AgentSkillsPublicController_removePublic"];
+        options?: never;
+        head?: never;
+        /**
+         * Editar uma skill
+         * @description Atualiza título, status (active/disabled) ou publica revisão do SKILL.md preservando scripts e referências existentes. Exige o escopo `calibration:write`, pessoa dona da credencial e permissão de escrita no escopo alvo.
+         */
+        patch: operations["AgentSkillsPublicController_updatePublic"];
+        trace?: never;
+    };
+    "/v1/agent-skills/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar versões de uma skill
+         * @description Retorna todas as versões publicadas da skill. Exige o escopo `context:read` e segue as permissões de Skills da pessoa (empresa e pessoais próprias).
+         */
+        get: operations["AgentSkillsPublicController_versionsPublic"];
+        put?: never;
+        /**
+         * Publicar nova versão de uma skill
+         * @description Publica uma nova versão da skill a partir de um pacote .zip/.skill/.md em base64 ou de novos campos de SKILL.md. Exige o escopo `calibration:write`, pessoa dona da credencial e permissão de escrita no escopo alvo.
+         */
+        post: operations["AgentSkillsPublicController_publishVersionPublic"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent-skills/{id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ler arquivo de uma skill
+         * @description Retorna o conteúdo textual ou em base64 de um arquivo específico dentro da skill. Exige o escopo `context:read` e segue as permissões de Skills da pessoa (empresa e pessoais próprias).
+         */
+        get: operations["AgentSkillsPublicController_filePublic"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent-skills/{id}/duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Duplicar uma skill
+         * @description Cria uma cópia independente da skill (incluindo arquivos auxiliares) no escopo de destino. Exige o escopo `calibration:write`, pessoa dona da credencial e permissão de escrita no escopo alvo.
+         */
+        post: operations["AgentSkillsPublicController_duplicatePublic"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent-skills/{id}/versions/{version}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restaurar versão de uma skill
+         * @description Restaura uma versão anterior publicada como nova versão atual da skill. Exige o escopo `calibration:write`, pessoa dona da credencial e permissão de escrita no escopo alvo.
+         */
+        post: operations["AgentSkillsPublicController_restorePublic"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent-skills/{id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Exportar skill em formato .zip
+         * @description Baixa o pacote completo da skill (SKILL.md, scripts, referências e recursos) no formato portável .zip. Exige o escopo `context:read` e segue as permissões de Skills da pessoa (empresa e pessoais próprias).
+         */
+        get: operations["AgentSkillsPublicController_exportPublic"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5755,7 +5911,7 @@ export interface paths {
         put?: never;
         /**
          * Criar afirmação no Cérebro
-         * @description Cria uma afirmação com vigência imediata (0 s, origem human), validando permissão por camada, escopo, guarda de segurança (sem segredos nem ordens ao assistente) e escrita apenas por humano presente. Com kind auto, o Nexo identifica o tipo pelo texto e mantém o conteúdo interno na camada indicada. Publicação externa exige administrador na camada company. Exige escopo calibration:write e pessoa dona da credencial; devolve o mesmo contrato JSON do app sem fila nem veredito.
+         * @description Cria uma afirmação com vigência imediata (0 s, origem human), validando permissão por camada, escopo, guarda de segurança (sem segredos nem ordens ao assistente) e escrita apenas por humano presente. Com kind auto, o Nexo identifica o tipo pelo texto e mantém o conteúdo interno na camada indicada. A criação é sempre interna. A publicação para clientes é uma ação separada e exige administrador na camada company. Exige escopo calibration:write e pessoa dona da credencial; devolve o mesmo contrato JSON do app sem fila nem veredito.
          */
         post: operations["BrainClaimsPublicController_createClaim"];
         delete?: never;
@@ -6209,7 +6365,7 @@ export interface paths {
         };
         /**
          * Listar os artefatos de um negócio
-         * @description Os documentos ligados ao negócio, como proposta, contrato e a análise escrita, do mais recente para o mais antigo, cada um com a versão atual (com `aiState` nas páginas geradas pelo Nexo) e sem o conteúdo. Só traz o que a pessoa lê pela regra de Documentos. O filtro `kind` restringe pelo tipo. Esta rota só lê. Criar um artefato no negócio ou publicar uma versão nova é `POST /v1/tools/deal_artifact_publish`, com o escopo `deals:write`; visibilidade, link público, apagar e restaurar versão ficam no app e no copiloto. A leitura segue a permissão de Documentos da pessoa e pede o escopo `context:read`. O artefato nasce privado de quem pediu ao copiloto. Quem criou lê, edita pela conversa, compartilha e apaga; depois de passado para a empresa, os colegas leem e baixam, sem editar. Um artefato privado de outra pessoa responde 404, como se não existisse. O artefato ligado a um negócio (`dealId`) é interno e segue a regra de Documentos: quem tem Ver em Todos lê todos; quem tem Meus lê os que criou e os dos negócios de que é dono. Para mudá-lo (nova versão, renomear, apagar) é preciso lê-lo e ter Editar de Negócios alcançando o dono do negócio; quem lê mas não edita recebe 403 `deals.not_editable`. Ele nunca é passado para a empresa nem tem link público (409 `artifacts.deal_bound`).
+         * @description Os documentos ligados ao negócio, como proposta, contrato e a análise escrita, do mais recente para o mais antigo, cada um com a versão atual (com `aiState` nas páginas geradas pelo Nexo) e sem o conteúdo. Só traz o que a pessoa lê pela regra de Documentos. O filtro `kind` restringe pelo tipo. Esta rota só lê. Criar um artefato no negócio ou publicar uma versão nova é `POST /v1/tools/deal_artifact_publish`, com o escopo `deals:write`; visibilidade, link público, apagar e restaurar versão ficam no app e no copiloto. A leitura segue a permissão de Documentos da pessoa e pede o escopo `context:read`. O artefato nasce privado de quem pediu ao copiloto. Quem criou lê, edita pela conversa, compartilha e apaga; depois de passado para a empresa, os colegas leem e baixam, sem editar. Um artefato privado de outra pessoa responde 404, como se não existisse. O artefato ligado a um negócio (`dealId`) é interno e segue a regra de Documentos: quem tem Ver em Todos lê todos; quem tem Meus lê os que criou e os dos negócios de que é dono. Para mudá-lo (nova versão, renomear, apagar) é preciso lê-lo e ter Editar de Negócios alcançando o dono do negócio; quem lê mas não edita recebe 403 `deals.not_editable`. Ele nunca é passado para a empresa nem admite link genérico (409 `artifacts.deal_bound`). O convite individual de proposta é uma ação separada.
          */
         get: operations["ArtifactsPublicController_list"];
         put?: never;
@@ -6229,7 +6385,7 @@ export interface paths {
         };
         /**
          * Abrir um artefato com as versões
-         * @description O artefato e todas as versões, da mais nova para a mais antiga, sem o conteúdo de nenhuma. Esta rota só lê. Criar um artefato no negócio ou publicar uma versão nova é `POST /v1/tools/deal_artifact_publish`, com o escopo `deals:write`; visibilidade, link público, apagar e restaurar versão ficam no app e no copiloto. A leitura segue a permissão de Documentos da pessoa e pede o escopo `context:read`. O artefato nasce privado de quem pediu ao copiloto. Quem criou lê, edita pela conversa, compartilha e apaga; depois de passado para a empresa, os colegas leem e baixam, sem editar. Um artefato privado de outra pessoa responde 404, como se não existisse. O artefato ligado a um negócio (`dealId`) é interno e segue a regra de Documentos: quem tem Ver em Todos lê todos; quem tem Meus lê os que criou e os dos negócios de que é dono. Para mudá-lo (nova versão, renomear, apagar) é preciso lê-lo e ter Editar de Negócios alcançando o dono do negócio; quem lê mas não edita recebe 403 `deals.not_editable`. Ele nunca é passado para a empresa nem tem link público (409 `artifacts.deal_bound`).
+         * @description O artefato e todas as versões, da mais nova para a mais antiga, sem o conteúdo de nenhuma. Esta rota só lê. Criar um artefato no negócio ou publicar uma versão nova é `POST /v1/tools/deal_artifact_publish`, com o escopo `deals:write`; visibilidade, link público, apagar e restaurar versão ficam no app e no copiloto. A leitura segue a permissão de Documentos da pessoa e pede o escopo `context:read`. O artefato nasce privado de quem pediu ao copiloto. Quem criou lê, edita pela conversa, compartilha e apaga; depois de passado para a empresa, os colegas leem e baixam, sem editar. Um artefato privado de outra pessoa responde 404, como se não existisse. O artefato ligado a um negócio (`dealId`) é interno e segue a regra de Documentos: quem tem Ver em Todos lê todos; quem tem Meus lê os que criou e os dos negócios de que é dono. Para mudá-lo (nova versão, renomear, apagar) é preciso lê-lo e ter Editar de Negócios alcançando o dono do negócio; quem lê mas não edita recebe 403 `deals.not_editable`. Ele nunca é passado para a empresa nem admite link genérico (409 `artifacts.deal_bound`). O convite individual de proposta é uma ação separada.
          */
         get: operations["ArtifactsPublicController_detail"];
         put?: never;
@@ -6249,7 +6405,7 @@ export interface paths {
         };
         /**
          * Ler o conteúdo de uma versão
-         * @description Texto, código e HTML vêm em `content`, como texto dentro do JSON. A página da análise do negócio fica no S3: vem com `content` null, o link para baixar em `download` e o link para abrir no navegador em `view`, os dois assinados e válidos por 5 minutos. Esta rota só lê. Criar um artefato no negócio ou publicar uma versão nova é `POST /v1/tools/deal_artifact_publish`, com o escopo `deals:write`; visibilidade, link público, apagar e restaurar versão ficam no app e no copiloto. A leitura segue a permissão de Documentos da pessoa e pede o escopo `context:read`. O artefato nasce privado de quem pediu ao copiloto. Quem criou lê, edita pela conversa, compartilha e apaga; depois de passado para a empresa, os colegas leem e baixam, sem editar. Um artefato privado de outra pessoa responde 404, como se não existisse. O artefato ligado a um negócio (`dealId`) é interno e segue a regra de Documentos: quem tem Ver em Todos lê todos; quem tem Meus lê os que criou e os dos negócios de que é dono. Para mudá-lo (nova versão, renomear, apagar) é preciso lê-lo e ter Editar de Negócios alcançando o dono do negócio; quem lê mas não edita recebe 403 `deals.not_editable`. Ele nunca é passado para a empresa nem tem link público (409 `artifacts.deal_bound`).
+         * @description Texto, código e HTML vêm em `content`, como texto dentro do JSON. A página da análise do negócio fica no S3: vem com `content` null, o link para baixar em `download` e o link para abrir no navegador em `view`, os dois assinados e válidos por 5 minutos. Esta rota só lê. Criar um artefato no negócio ou publicar uma versão nova é `POST /v1/tools/deal_artifact_publish`, com o escopo `deals:write`; visibilidade, link público, apagar e restaurar versão ficam no app e no copiloto. A leitura segue a permissão de Documentos da pessoa e pede o escopo `context:read`. O artefato nasce privado de quem pediu ao copiloto. Quem criou lê, edita pela conversa, compartilha e apaga; depois de passado para a empresa, os colegas leem e baixam, sem editar. Um artefato privado de outra pessoa responde 404, como se não existisse. O artefato ligado a um negócio (`dealId`) é interno e segue a regra de Documentos: quem tem Ver em Todos lê todos; quem tem Meus lê os que criou e os dos negócios de que é dono. Para mudá-lo (nova versão, renomear, apagar) é preciso lê-lo e ter Editar de Negócios alcançando o dono do negócio; quem lê mas não edita recebe 403 `deals.not_editable`. Ele nunca é passado para a empresa nem admite link genérico (409 `artifacts.deal_bound`). O convite individual de proposta é uma ação separada.
          */
         get: operations["ArtifactsPublicController_content"];
         put?: never;
@@ -6542,6 +6698,86 @@ export interface paths {
          * @description O não da pessoa: nada muda, e quem pediu lê que foi recusado. Qualquer credencial da pessoa que pediu decide (MCP, CLI ou chave de API), com o que a pessoa disse, naquele canal, às mudanças que o pedido mostra.
          */
         post: operations["ConnectConfirmationsPublicController_refuse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/erp/confirmations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask a person for a write to the ERP
+         * @description Rehearses the action (what it reads comes from the other system, what it would write is only planned) and leaves it waiting for the person, with every value whole: nothing is written until they confirm. Only the person who asked reads and decides it, in the same company. It waits for 10 minutes, is good once, and ends if the connector changes in between.
+         */
+        post: operations["ErpConfirmationsPublicController_ask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/erp/confirmations/{requestId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where a write to the ERP stands
+         * @description Its state, the values it writes and, once done, what the action answered. Only the person who asked reads and decides it, in the same company. It waits for 10 minutes, is good once, and ends if the connector changes in between.
+         */
+        get: operations["ErpConfirmationsPublicController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/erp/confirmations/{requestId}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm a write to the ERP
+         * @description The yes of the person, sent with the name of the connector (subjectName; the CLI asks them to type it). The action writes once, with the access the person has now. Any credential of the person who asked decides it (MCP, CLI or API key), with what the person said in that channel to the changes the request shows.
+         */
+        post: operations["ErpConfirmationsPublicController_confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/erp/confirmations/{requestId}/refuse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refuse a write to the ERP
+         * @description The no of the person: nothing is written, and who asked reads it as refused. Any credential of the person who asked decides it (MCP, CLI or API key), with what the person said in that channel to the changes the request shows.
+         */
+        post: operations["ErpConfirmationsPublicController_refuse"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6909,7 +7145,7 @@ export interface paths {
         };
         /**
          * Webhook do conector
-         * @description O endereço que o outro sistema chama, com POST, e como o manifesto declara que a chamada é do outro sistema (auth, da versão publicada, que confere as chamadas agora, e authInEdit, da versão em edição: o tipo, o cabeçalho e os nomes dos segredos, nunca um valor). O token no endereço é a credencial do webhook: quem tem o endereço pode chamá-lo, então trate o endereço como um segredo e nunca o cole em lugar público. Lê-lo pede só o escopo de leitura, então toda chave que lê conectores carrega a credencial; trocar o token (a prévia e o apply deste mesmo caminho) é uma escrita.
+         * @description O endereço que o outro sistema chama, com POST, e como o manifesto declara que a chamada é do outro sistema (auth, da versão publicada, que confere as chamadas agora, e authInEdit, da versão em edição: o tipo, o cabeçalho e os nomes dos segredos, nunca um valor). O token no endereço é a credencial do webhook: quem tem o endereço pode chamá-lo, então trate o endereço como um segredo e nunca o cole em lugar público. Consultar o endereço exige connectors:write e entra na auditoria. Trocar o token continua exigindo prévia e confirmação.
          */
         get: operations["ConnectorAccessPublicController_webhook"];
         put?: never;
@@ -7529,86 +7765,6 @@ export interface paths {
          * @description Diz o que muda, em português, e não muda nada. Para fazer a mudança, peça em POST /v1/connect/confirmations: ela espera o sim de uma pessoa, e nenhuma rota a faz sem ele.
          */
         post: operations["ConnectAppsPublicController_previewPublish"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/erp/confirmations": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Ask a person for a write to the ERP
-         * @description Rehearses the action (what it reads comes from the other system, what it would write is only planned) and leaves it waiting for the person, with every value whole: nothing is written until they confirm. Only the person who asked reads and decides it, in the same company. It waits for 10 minutes, is good once, and ends if the connector changes in between.
-         */
-        post: operations["ErpConfirmationsPublicController_ask"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/erp/confirmations/{requestId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Where a write to the ERP stands
-         * @description Its state, the values it writes and, once done, what the action answered. Only the person who asked reads and decides it, in the same company. It waits for 10 minutes, is good once, and ends if the connector changes in between.
-         */
-        get: operations["ErpConfirmationsPublicController_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/erp/confirmations/{requestId}/confirm": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Confirm a write to the ERP
-         * @description The yes of the person, sent with the name of the connector (subjectName; the CLI asks them to type it). The action writes once, with the access the person has now. Any credential of the person who asked decides it (MCP, CLI or API key), with what the person said in that channel to the changes the request shows.
-         */
-        post: operations["ErpConfirmationsPublicController_confirm"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/erp/confirmations/{requestId}/refuse": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Refuse a write to the ERP
-         * @description The no of the person: nothing is written, and who asked reads it as refused. Any credential of the person who asked decides it (MCP, CLI or API key), with what the person said in that channel to the changes the request shows.
-         */
-        post: operations["ErpConfirmationsPublicController_refuse"];
         delete?: never;
         options?: never;
         head?: never;
@@ -14643,10 +14799,89 @@ export interface operations {
                                 excerptRefs: string[];
                             } | null;
                         }[];
-                        /** @description Os 8 itens mais recentes da linha do tempo: conversas lidas, mudanças de etapa e registros do vendedor */
+                        /** @description Até 8 itens entre conversas lidas, mudanças de etapa e registros do vendedor, mais os 2 envios mais recentes de e-mail ou WhatsApp */
                         timeline: {
                             /** @enum {string} */
-                            kind: "meeting" | "note" | "call" | "email" | "whatsapp" | "whatsapp_group" | "whatsapp_note" | "context_note" | "stage_entered" | "seller_note";
+                            kind: "meeting" | "note" | "call" | "email" | "proposal_send" | "email_send" | "whatsapp_send" | "whatsapp" | "whatsapp_group" | "whatsapp_note" | "context_note" | "stage_entered" | "seller_note";
+                            proposal?: {
+                                /**
+                                 * Format: uuid
+                                 * @description Id da proposta no Nexo
+                                 */
+                                id: string;
+                                version: number;
+                                title: string | null;
+                                /** Format: date-time */
+                                sentAt: string | null;
+                                /**
+                                 * Format: date-time
+                                 * @description Primeiro recibo do convite desta versão
+                                 */
+                                deliveredAt: string | null;
+                                /**
+                                 * Format: date-time
+                                 * @description Primeira exibição do PDF desta versão no link do cliente
+                                 */
+                                openedAt: string | null;
+                                /**
+                                 * Format: date-time
+                                 * @description Confirmação final do aceite desta versão
+                                 */
+                                acceptedAt: string | null;
+                            };
+                            email?: {
+                                /**
+                                 * Format: uuid
+                                 * @description Id do envio no Nexo
+                                 */
+                                id: string;
+                                /** Format: date-time */
+                                sentAt: string;
+                                /**
+                                 * Format: date-time
+                                 * @description Primeiro recibo de entrega com hora conhecida
+                                 */
+                                deliveredAt: string | null;
+                                /**
+                                 * Format: date-time
+                                 * @description Primeira resposta externa com referência a este envio
+                                 */
+                                repliedAt: string | null;
+                                /**
+                                 * Format: date-time
+                                 * @description Primeiro clique registrado pelo SES após filtrar varreduras
+                                 */
+                                clickedAt: string | null;
+                                /**
+                                 * Format: date-time
+                                 * @description Primeira abertura com hora conhecida, que pode ser automática
+                                 */
+                                openedAt: string | null;
+                            };
+                            whatsapp?: {
+                                /**
+                                 * Format: uuid
+                                 * @description Id do envio no Nexo
+                                 */
+                                id: string;
+                                /** Format: date-time */
+                                sentAt: string;
+                                /**
+                                 * Format: date-time
+                                 * @description Primeiro recibo de entrega com hora conhecida
+                                 */
+                                deliveredAt: string | null;
+                                /**
+                                 * Format: date-time
+                                 * @description Primeira resposta externa com referência a este envio
+                                 */
+                                repliedAt: string | null;
+                                /**
+                                 * Format: date-time
+                                 * @description Primeira leitura confirmada pela Meta
+                                 */
+                                readAt: string | null;
+                            };
                             at: string;
                             title: string;
                             /** @description A linha do Nexo sobre a conversa, ou o registro do vendedor */
@@ -14662,7 +14897,7 @@ export interface operations {
                             /** @description Os trechos da linha do Nexo */
                             excerptRefs: string[];
                         }[];
-                        /** @description Quantos itens ficaram de fora pelos limites; o raio X (GET /v1/deals/{dealId}) traz tudo */
+                        /** @description Quantos itens ficaram de fora pelos limites da leitura */
                         omitted: {
                             objections: number;
                             commitments: number;
@@ -20449,7 +20684,7 @@ export interface operations {
                                 /** @description Ids of the transcript excerpts (e1, e2...) that say this. Only ids that exist in the transcript; at least one. */
                                 excerptRefs: string[];
                             }[];
-                            /** @description Most recent price quoted by the rep to the customer (proposal, estimate or list price, already with any discount chosen by the buyer). Never buyer budget or spending limit. Null when no rep price was quoted. */
+                            /** @description Most recent total deal or contract price quoted by the rep to the customer (already with any discount chosen by the buyer). Never a per-unit rate when total depends on quantity, never a monthly installment in place of a total contract or credit-letter value, and never buyer budget or spending limit. Null when no total rep price was quoted. */
                             quotedPrice?: {
                                 /** @description Final price quoted by the rep to the customer, in cents. */
                                 amountInCents: number;
@@ -53863,6 +54098,1803 @@ export interface operations {
             };
         };
     };
+    AgentSkillsPublicController_listPublic: {
+        parameters: {
+            query?: {
+                /** @description Filtrar por escopo: company ou personal. */
+                scope?: "company" | "personal";
+                /** @description Filtrar por status: active ou disabled. */
+                status?: "active" | "disabled";
+                /** @description Busca textual em título, slug e descrição. */
+                q?: string;
+                /** @description Quando true, inclui metadados somente leitura das skills de produto incluídas no Nexo. */
+                includeIncluded?: boolean | ("true" | "false");
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Catálogo de skills */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        skills: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            scope: "company" | "personal";
+                            /** Format: uuid */
+                            ownerUserId: string | null;
+                            slug: string;
+                            title: string;
+                            /** @enum {string} */
+                            status: "active" | "disabled";
+                            currentVersion: number;
+                            description: string;
+                            hasScripts: boolean;
+                            /** @enum {string} */
+                            origin: "manual" | "upload" | "milo" | "cli" | "migration";
+                            fileCount: number;
+                            totalBytes: number;
+                            createdAt: string;
+                            updatedAt: string;
+                        }[];
+                        included: {
+                            slug: string;
+                            title: string;
+                            description: string;
+                            hasScripts: boolean;
+                            assets: string[];
+                            readOnly: boolean;
+                            /** @enum {string} */
+                            origin: "product";
+                        }[];
+                        permissions: {
+                            company: {
+                                use: boolean;
+                                create: boolean;
+                                edit: boolean;
+                                delete: boolean;
+                            };
+                            personal: {
+                                use: boolean;
+                                create: boolean;
+                                edit: boolean;
+                                delete: boolean;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Token ausente, inválido, expirado ou revogado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Papel, escopo do token ou plano não permitem a operação */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Limite de chamadas da empresa ou do token atingido */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    AgentSkillsPublicController_createPublic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Escopo da skill: company (empresa) ou personal (pessoal).
+                     * @enum {string}
+                     */
+                    scope: "company" | "personal";
+                    /** @description Slug da skill em kebab-case (obrigatório quando enviado por campos estruturados). */
+                    name?: string;
+                    /** @description Título amigável exibido na interface. */
+                    title?: string;
+                    /** @description Quando usar a skill (exibida no catálogo Turno 0). */
+                    description?: string;
+                    /** @description Corpo Markdown das instruções da skill. */
+                    body?: string;
+                    license?: string | null;
+                    compatibility?: string | null;
+                    allowedTools?: string[];
+                    /** @description Pacote .zip/.skill ou SKILL.md em base64 (até 10 MB). */
+                    archiveBase64?: string;
+                    /**
+                     * @description Formato do pacote enviado em archiveBase64: zip ou md.
+                     * @enum {string}
+                     */
+                    format?: "zip" | "md";
+                };
+            };
+        };
+        responses: {
+            /** @description Skill criada */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        scope: "company" | "personal";
+                        /** Format: uuid */
+                        ownerUserId: string | null;
+                        slug: string;
+                        title: string;
+                        /** @enum {string} */
+                        status: "active" | "disabled";
+                        currentVersion: number;
+                        description: string;
+                        hasScripts: boolean;
+                        /** @enum {string} */
+                        origin: "manual" | "upload" | "milo" | "cli" | "migration";
+                        fileCount: number;
+                        totalBytes: number;
+                        createdAt: string;
+                        updatedAt: string;
+                        body: string;
+                        license: string | null;
+                        compatibility: string | null;
+                        allowedTools: string[];
+                        /** Format: uuid */
+                        authorUserId: string | null;
+                        files: {
+                            /** Format: uuid */
+                            id: string;
+                            relativePath: string;
+                            /** @enum {string} */
+                            kind: "script" | "reference" | "asset";
+                            mimeType: string;
+                            sizeBytes: number;
+                            sha256: string;
+                        }[];
+                        versions: {
+                            /** Format: uuid */
+                            id: string;
+                            version: number;
+                            description: string;
+                            hasScripts: boolean;
+                            /** @enum {string} */
+                            origin: "manual" | "upload" | "milo" | "cli" | "migration";
+                            /** Format: uuid */
+                            authorUserId: string | null;
+                            fileCount: number;
+                            totalBytes: number;
+                            createdAt: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Token ausente, inválido, expirado ou revogado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Papel, escopo do token ou plano não permitem a operação */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Slug já utilizado neste escopo */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Pacote inválido ou bloqueado pela verificação de segurança */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Limite de chamadas da empresa ou do token atingido */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    AgentSkillsPublicController_getPublic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador único da skill. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Detalhe da skill */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        scope: "company" | "personal";
+                        /** Format: uuid */
+                        ownerUserId: string | null;
+                        slug: string;
+                        title: string;
+                        /** @enum {string} */
+                        status: "active" | "disabled";
+                        currentVersion: number;
+                        description: string;
+                        hasScripts: boolean;
+                        /** @enum {string} */
+                        origin: "manual" | "upload" | "milo" | "cli" | "migration";
+                        fileCount: number;
+                        totalBytes: number;
+                        createdAt: string;
+                        updatedAt: string;
+                        body: string;
+                        license: string | null;
+                        compatibility: string | null;
+                        allowedTools: string[];
+                        /** Format: uuid */
+                        authorUserId: string | null;
+                        files: {
+                            /** Format: uuid */
+                            id: string;
+                            relativePath: string;
+                            /** @enum {string} */
+                            kind: "script" | "reference" | "asset";
+                            mimeType: string;
+                            sizeBytes: number;
+                            sha256: string;
+                        }[];
+                        versions: {
+                            /** Format: uuid */
+                            id: string;
+                            version: number;
+                            description: string;
+                            hasScripts: boolean;
+                            /** @enum {string} */
+                            origin: "manual" | "upload" | "milo" | "cli" | "migration";
+                            /** Format: uuid */
+                            authorUserId: string | null;
+                            fileCount: number;
+                            totalBytes: number;
+                            createdAt: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Token ausente, inválido, expirado ou revogado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Papel, escopo do token ou plano não permitem a operação */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Skill não encontrada */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Limite de chamadas da empresa ou do token atingido */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    AgentSkillsPublicController_removePublic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador único da skill. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Skill removida */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        removed: boolean;
+                        /** Format: uuid */
+                        id: string;
+                    };
+                };
+            };
+            /** @description Token ausente, inválido, expirado ou revogado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Papel, escopo do token ou plano não permitem a operação */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Skill não encontrada */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Limite de chamadas da empresa ou do token atingido */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    AgentSkillsPublicController_updatePublic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador único da skill. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    expectedVersion?: number;
+                    title?: string;
+                    /** @enum {string} */
+                    status?: "active" | "disabled";
+                    description?: string;
+                    body?: string;
+                    license?: string | null;
+                    compatibility?: string | null;
+                    allowedTools?: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Skill atualizada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        scope: "company" | "personal";
+                        /** Format: uuid */
+                        ownerUserId: string | null;
+                        slug: string;
+                        title: string;
+                        /** @enum {string} */
+                        status: "active" | "disabled";
+                        currentVersion: number;
+                        description: string;
+                        hasScripts: boolean;
+                        /** @enum {string} */
+                        origin: "manual" | "upload" | "milo" | "cli" | "migration";
+                        fileCount: number;
+                        totalBytes: number;
+                        createdAt: string;
+                        updatedAt: string;
+                        body: string;
+                        license: string | null;
+                        compatibility: string | null;
+                        allowedTools: string[];
+                        /** Format: uuid */
+                        authorUserId: string | null;
+                        files: {
+                            /** Format: uuid */
+                            id: string;
+                            relativePath: string;
+                            /** @enum {string} */
+                            kind: "script" | "reference" | "asset";
+                            mimeType: string;
+                            sizeBytes: number;
+                            sha256: string;
+                        }[];
+                        versions: {
+                            /** Format: uuid */
+                            id: string;
+                            version: number;
+                            description: string;
+                            hasScripts: boolean;
+                            /** @enum {string} */
+                            origin: "manual" | "upload" | "milo" | "cli" | "migration";
+                            /** Format: uuid */
+                            authorUserId: string | null;
+                            fileCount: number;
+                            totalBytes: number;
+                            createdAt: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Token ausente, inválido, expirado ou revogado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Papel, escopo do token ou plano não permitem a operação */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Conflito de versão (expectedVersion) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Limite de chamadas da empresa ou do token atingido */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    AgentSkillsPublicController_versionsPublic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador único da skill. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Histórico de versões */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        skillId: string;
+                        currentVersion: number;
+                        versions: {
+                            /** Format: uuid */
+                            id: string;
+                            version: number;
+                            description: string;
+                            hasScripts: boolean;
+                            /** @enum {string} */
+                            origin: "manual" | "upload" | "milo" | "cli" | "migration";
+                            /** Format: uuid */
+                            authorUserId: string | null;
+                            fileCount: number;
+                            totalBytes: number;
+                            createdAt: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Token ausente, inválido, expirado ou revogado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Papel, escopo do token ou plano não permitem a operação */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Skill não encontrada */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Limite de chamadas da empresa ou do token atingido */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    AgentSkillsPublicController_publishVersionPublic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador único da skill. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Versão atual esperada para controle otimista de concorrência. */
+                    expectedVersion?: number;
+                    title?: string;
+                    /** @description Pacote .zip/.skill ou SKILL.md em base64 (até 10 MB). */
+                    archiveBase64?: string;
+                    /** @enum {string} */
+                    format?: "zip" | "md";
+                    description?: string;
+                    body?: string;
+                    license?: string | null;
+                    compatibility?: string | null;
+                    allowedTools?: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Nova versão publicada */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        scope: "company" | "personal";
+                        /** Format: uuid */
+                        ownerUserId: string | null;
+                        slug: string;
+                        title: string;
+                        /** @enum {string} */
+                        status: "active" | "disabled";
+                        currentVersion: number;
+                        description: string;
+                        hasScripts: boolean;
+                        /** @enum {string} */
+                        origin: "manual" | "upload" | "milo" | "cli" | "migration";
+                        fileCount: number;
+                        totalBytes: number;
+                        createdAt: string;
+                        updatedAt: string;
+                        body: string;
+                        license: string | null;
+                        compatibility: string | null;
+                        allowedTools: string[];
+                        /** Format: uuid */
+                        authorUserId: string | null;
+                        files: {
+                            /** Format: uuid */
+                            id: string;
+                            relativePath: string;
+                            /** @enum {string} */
+                            kind: "script" | "reference" | "asset";
+                            mimeType: string;
+                            sizeBytes: number;
+                            sha256: string;
+                        }[];
+                        versions: {
+                            /** Format: uuid */
+                            id: string;
+                            version: number;
+                            description: string;
+                            hasScripts: boolean;
+                            /** @enum {string} */
+                            origin: "manual" | "upload" | "milo" | "cli" | "migration";
+                            /** Format: uuid */
+                            authorUserId: string | null;
+                            fileCount: number;
+                            totalBytes: number;
+                            createdAt: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Token ausente, inválido, expirado ou revogado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Papel, escopo do token ou plano não permitem a operação */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Conflito de versão (expectedVersion) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Pacote inválido ou bloqueado pela verificação de segurança */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Limite de chamadas da empresa ou do token atingido */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    AgentSkillsPublicController_filePublic: {
+        parameters: {
+            query: {
+                /** @description Caminho relativo do arquivo na skill (ex.: SKILL.md, scripts/processar.py ou references/regras.md). */
+                path: string;
+                /** @description Versão específica da skill (padrão: versão atual). */
+                version?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Identificador único da skill. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Conteúdo do arquivo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        skillId: string;
+                        version: number;
+                        relativePath: string;
+                        mimeType: string;
+                        sizeBytes: number;
+                        isText: boolean;
+                        textContent: string | null;
+                        contentBase64: string | null;
+                    };
+                };
+            };
+            /** @description Token ausente, inválido, expirado ou revogado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Papel, escopo do token ou plano não permitem a operação */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Skill ou arquivo não encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Limite de chamadas da empresa ou do token atingido */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    AgentSkillsPublicController_duplicatePublic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador único da skill. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Escopo da cópia: personal ou company.
+                     * @enum {string}
+                     */
+                    targetScope: "company" | "personal";
+                    /** @description Slug opcional da cópia; omitido gera slug único automaticamente. */
+                    slug?: string;
+                    /** @description Título opcional da cópia. */
+                    title?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Cópia criada */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        scope: "company" | "personal";
+                        /** Format: uuid */
+                        ownerUserId: string | null;
+                        slug: string;
+                        title: string;
+                        /** @enum {string} */
+                        status: "active" | "disabled";
+                        currentVersion: number;
+                        description: string;
+                        hasScripts: boolean;
+                        /** @enum {string} */
+                        origin: "manual" | "upload" | "milo" | "cli" | "migration";
+                        fileCount: number;
+                        totalBytes: number;
+                        createdAt: string;
+                        updatedAt: string;
+                        body: string;
+                        license: string | null;
+                        compatibility: string | null;
+                        allowedTools: string[];
+                        /** Format: uuid */
+                        authorUserId: string | null;
+                        files: {
+                            /** Format: uuid */
+                            id: string;
+                            relativePath: string;
+                            /** @enum {string} */
+                            kind: "script" | "reference" | "asset";
+                            mimeType: string;
+                            sizeBytes: number;
+                            sha256: string;
+                        }[];
+                        versions: {
+                            /** Format: uuid */
+                            id: string;
+                            version: number;
+                            description: string;
+                            hasScripts: boolean;
+                            /** @enum {string} */
+                            origin: "manual" | "upload" | "milo" | "cli" | "migration";
+                            /** Format: uuid */
+                            authorUserId: string | null;
+                            fileCount: number;
+                            totalBytes: number;
+                            createdAt: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Token ausente, inválido, expirado ou revogado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Papel, escopo do token ou plano não permitem a operação */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Slug já utilizado no escopo de destino */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Limite de chamadas da empresa ou do token atingido */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    AgentSkillsPublicController_restorePublic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador único da skill. */
+                id: string;
+                /** @description Número da versão publicada (1, 2, ...). */
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Versão restaurada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        scope: "company" | "personal";
+                        /** Format: uuid */
+                        ownerUserId: string | null;
+                        slug: string;
+                        title: string;
+                        /** @enum {string} */
+                        status: "active" | "disabled";
+                        currentVersion: number;
+                        description: string;
+                        hasScripts: boolean;
+                        /** @enum {string} */
+                        origin: "manual" | "upload" | "milo" | "cli" | "migration";
+                        fileCount: number;
+                        totalBytes: number;
+                        createdAt: string;
+                        updatedAt: string;
+                        body: string;
+                        license: string | null;
+                        compatibility: string | null;
+                        allowedTools: string[];
+                        /** Format: uuid */
+                        authorUserId: string | null;
+                        files: {
+                            /** Format: uuid */
+                            id: string;
+                            relativePath: string;
+                            /** @enum {string} */
+                            kind: "script" | "reference" | "asset";
+                            mimeType: string;
+                            sizeBytes: number;
+                            sha256: string;
+                        }[];
+                        versions: {
+                            /** Format: uuid */
+                            id: string;
+                            version: number;
+                            description: string;
+                            hasScripts: boolean;
+                            /** @enum {string} */
+                            origin: "manual" | "upload" | "milo" | "cli" | "migration";
+                            /** Format: uuid */
+                            authorUserId: string | null;
+                            fileCount: number;
+                            totalBytes: number;
+                            createdAt: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Token ausente, inválido, expirado ou revogado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Papel, escopo do token ou plano não permitem a operação */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Skill ou versão não encontrada */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Limite de chamadas da empresa ou do token atingido */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    AgentSkillsPublicController_exportPublic: {
+        parameters: {
+            query?: {
+                /** @description Versão específica para exportar em .zip (padrão: versão atual). */
+                version?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Identificador único da skill. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pacote .zip da skill no formato agentskills.io */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            /** @description Token ausente, inválido, expirado ou revogado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Papel, escopo do token ou plano não permitem a operação */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Skill ou versão não encontrada */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Limite de chamadas da empresa ou do token atingido */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
     ProductCatalogPublicController_list: {
         parameters: {
             query?: {
@@ -61712,6 +63744,11 @@ export interface operations {
                         body: string;
                         /** @description Where the note is registered once recorded */
                         registration: string;
+                        /**
+                         * @description Why the note stays only in the Nexo: not_requested, sendToSalesRecord was false; profile_reads_only, the person's profile has no Editar on deals, so it does not change the sales record even when sending was asked. null when it goes to the sales record too
+                         * @enum {string|null}
+                         */
+                        nexoOnlyReason: "not_requested" | "profile_reads_only" | null;
                         /** @description What recording the note takes */
                         confirmation: {
                             /** @description Sent back to record exactly this note; valid for one note, once */
@@ -92615,7 +94652,7 @@ export interface operations {
                     /** @description Recorte opcional de tarefa */
                     taskScope?: string | null;
                     /**
-                     * @description internal (padrão) ou external (apenas admin na camada company)
+                     * @description Público inicial na criação: apenas internal (publicação externa ocorre na rota própria)
                      * @enum {string}
                      */
                     audience?: "internal" | "external";
@@ -101370,6 +103407,22 @@ export interface operations {
                     "application/json": {
                         /** @description Records of the current page */
                         data: {
+                            /** @description Só para proposta vinculada a um negócio */
+                            proposal?: {
+                                /** @enum {string} */
+                                status: "published";
+                                activity?: {
+                                    kind: string;
+                                    /** Format: date-time */
+                                    at: string;
+                                };
+                                /** @description Sem PDF, peça ao autor uma versão em PDF antes de conferir a oferta */
+                                pdf: {
+                                    /** @description SHA-256 dos bytes do PDF desta versão */
+                                    sha256: string;
+                                    sizeInBytes: number;
+                                } | null;
+                            };
                             /**
                              * Format: uuid
                              * @description Id do artefato
@@ -101579,6 +103632,22 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description Só para proposta vinculada a um negócio */
+                        proposal?: {
+                            /** @enum {string} */
+                            status: "published";
+                            activity?: {
+                                kind: string;
+                                /** Format: date-time */
+                                at: string;
+                            };
+                            /** @description Sem PDF, peça ao autor uma versão em PDF antes de conferir a oferta */
+                            pdf: {
+                                /** @description SHA-256 dos bytes do PDF desta versão */
+                                sha256: string;
+                                sizeInBytes: number;
+                            } | null;
+                        };
                         /**
                          * Format: uuid
                          * @description Id do artefato
@@ -101820,6 +103889,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description Prévia e download do mesmo PDF da proposta. Se pdf for nulo, publique uma versão em PDF. */
+                        proposal?: {
+                            /** @enum {string} */
+                            status: "published";
+                            activity?: {
+                                kind: string;
+                                /** Format: date-time */
+                                at: string;
+                            };
+                            pdf: {
+                                /** @description SHA-256 dos bytes do PDF desta versão */
+                                sha256: string;
+                                sizeInBytes: number;
+                                view: {
+                                    /** Format: uri */
+                                    url: string;
+                                    /** Format: date-time */
+                                    expiresAt: string;
+                                };
+                                download: {
+                                    /** Format: uri */
+                                    url: string;
+                                    /** Format: date-time */
+                                    expiresAt: string;
+                                };
+                            } | null;
+                        };
                         /**
                          * Format: uuid
                          * @description Id do artefato
@@ -106028,6 +108124,932 @@ export interface operations {
             };
         };
     };
+    ErpConfirmationsPublicController_ask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Os args da ação, pela key de cada um em erp_consultas, no tipo declarado
+                     * @default {}
+                     */
+                    args?: {
+                        [key: string]: unknown;
+                    };
+                    /** @description Id of the action, as the listing returns it: <connectorId>:<key> */
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The request, waiting */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description Id of the request
+                         */
+                        id: string;
+                        /**
+                         * @description pending: waits for the person; running: confirmed, being done; done; refused; expired: past its 10 minutes; failed: the connector changed after the request, maybe by the same change made on the screen, or the change was refused (failure says why)
+                         * @enum {string}
+                         */
+                        status: "pending" | "running" | "done" | "refused" | "expired" | "failed";
+                        /**
+                         * @description The change asked for
+                         * @enum {string}
+                         */
+                        change: "publicar" | "ligar" | "pausar" | "desfazer" | "confirmar_escrita_no_host" | "revogar_escrita_no_host" | "aprovar_hosts" | "confirmar_escrita_externa" | "reprocessar" | "carga_inicial" | "restaurar_versao" | "rodar_agora" | "descartar_quarentena" | "corrigir_quarentena" | "remover_cliente_oauth" | "descartar_exemplo" | "apagar" | "anotar_operacao" | "apagar_nota_da_operacao" | "renovar_email" | "renovar_webhook" | "renomear" | "revogar_agente" | "publicar_app" | "tirar_app_do_ar" | "mudar_app" | "pausar_app" | "religar_app" | "passar_app" | "tirar_app_da_fonte" | "gravar_no_erp";
+                        /**
+                         * Format: uuid
+                         * @description The connector; null for a local agent or a Nexo App
+                         */
+                        connectorId: string | null;
+                        /**
+                         * Format: uuid
+                         * @description The local agent, for revogar_agente
+                         */
+                        agentId: string | null;
+                        /**
+                         * Format: uuid
+                         * @description The Nexo App, for its changes
+                         */
+                        appId: string | null;
+                        /** @description The action of the connector, for gravar_no_erp */
+                        operationId: string | null;
+                        /** @description The name of the connector, of the app or of the agent: what the person types in the terminal, and what confirm sends */
+                        subjectName: string;
+                        /** @description What changes, in one line, in Portuguese */
+                        title: string;
+                        /** @description Each effect of the change, in Portuguese */
+                        changes: string[];
+                        /**
+                         * @description Where it was asked from
+                         * @enum {string}
+                         */
+                        surface: "app" | "rest" | "cli" | "mcp" | "copilot" | "import" | "connector";
+                        /**
+                         * Format: uri
+                         * @description The request on the screen, where the person can also confirm or refuse it
+                         */
+                        link: string;
+                        /** Format: date-time */
+                        requestedAt: string;
+                        /**
+                         * Format: date-time
+                         * @description The request waits for 10 minutes
+                         */
+                        expiresAt: string;
+                        /** Format: date-time */
+                        decidedAt: string | null;
+                        /** @description Why it cannot be done, or was not */
+                        failure: {
+                            code: string;
+                            message: string;
+                        } | null;
+                        /** @description What the change answered, once done */
+                        result: unknown;
+                    };
+                };
+            };
+            /** @description validation_failed: a field is missing or out of format (meta.errors says which). Fix the request and send it again. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Token ausente, inválido, expirado ou revogado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /**
+             * @description plans.product_not_contracted, or connect.external_writes_not_allowed: the connector may not write to other systems.
+             *
+             *     Papel, escopo do token ou plano não permitem a operação
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description connect.erp_operation_not_found: no action with this id that the person may use. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description connect.action_host_unconfirmed: the host the action writes to was not confirmed for writing yet. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Limite de chamadas da empresa ou do token atingido */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description connect.change_request_not_kept: the request could not be kept, and nothing changed. Ask again in a moment. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    ErpConfirmationsPublicController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the request */
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description Id of the request
+                         */
+                        id: string;
+                        /**
+                         * @description pending: waits for the person; running: confirmed, being done; done; refused; expired: past its 10 minutes; failed: the connector changed after the request, maybe by the same change made on the screen, or the change was refused (failure says why)
+                         * @enum {string}
+                         */
+                        status: "pending" | "running" | "done" | "refused" | "expired" | "failed";
+                        /**
+                         * @description The change asked for
+                         * @enum {string}
+                         */
+                        change: "publicar" | "ligar" | "pausar" | "desfazer" | "confirmar_escrita_no_host" | "revogar_escrita_no_host" | "aprovar_hosts" | "confirmar_escrita_externa" | "reprocessar" | "carga_inicial" | "restaurar_versao" | "rodar_agora" | "descartar_quarentena" | "corrigir_quarentena" | "remover_cliente_oauth" | "descartar_exemplo" | "apagar" | "anotar_operacao" | "apagar_nota_da_operacao" | "renovar_email" | "renovar_webhook" | "renomear" | "revogar_agente" | "publicar_app" | "tirar_app_do_ar" | "mudar_app" | "pausar_app" | "religar_app" | "passar_app" | "tirar_app_da_fonte" | "gravar_no_erp";
+                        /**
+                         * Format: uuid
+                         * @description The connector; null for a local agent or a Nexo App
+                         */
+                        connectorId: string | null;
+                        /**
+                         * Format: uuid
+                         * @description The local agent, for revogar_agente
+                         */
+                        agentId: string | null;
+                        /**
+                         * Format: uuid
+                         * @description The Nexo App, for its changes
+                         */
+                        appId: string | null;
+                        /** @description The action of the connector, for gravar_no_erp */
+                        operationId: string | null;
+                        /** @description The name of the connector, of the app or of the agent: what the person types in the terminal, and what confirm sends */
+                        subjectName: string;
+                        /** @description What changes, in one line, in Portuguese */
+                        title: string;
+                        /** @description Each effect of the change, in Portuguese */
+                        changes: string[];
+                        /**
+                         * @description Where it was asked from
+                         * @enum {string}
+                         */
+                        surface: "app" | "rest" | "cli" | "mcp" | "copilot" | "import" | "connector";
+                        /**
+                         * Format: uri
+                         * @description The request on the screen, where the person can also confirm or refuse it
+                         */
+                        link: string;
+                        /** Format: date-time */
+                        requestedAt: string;
+                        /**
+                         * Format: date-time
+                         * @description The request waits for 10 minutes
+                         */
+                        expiresAt: string;
+                        /** Format: date-time */
+                        decidedAt: string | null;
+                        /** @description Why it cannot be done, or was not */
+                        failure: {
+                            code: string;
+                            message: string;
+                        } | null;
+                        /** @description What the change answered, once done */
+                        result: unknown;
+                    };
+                };
+            };
+            /** @description Token ausente, inválido, expirado ou revogado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Papel, escopo do token ou plano não permitem a operação */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description connect.change_request_not_found: no request with this id for this person in this company. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Limite de chamadas da empresa ou do token atingido */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    ErpConfirmationsPublicController_confirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the request */
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description subjectName of the request, as the person typed it in the terminal or as the request gave it */
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The request, done */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description Id of the request
+                         */
+                        id: string;
+                        /**
+                         * @description pending: waits for the person; running: confirmed, being done; done; refused; expired: past its 10 minutes; failed: the connector changed after the request, maybe by the same change made on the screen, or the change was refused (failure says why)
+                         * @enum {string}
+                         */
+                        status: "pending" | "running" | "done" | "refused" | "expired" | "failed";
+                        /**
+                         * @description The change asked for
+                         * @enum {string}
+                         */
+                        change: "publicar" | "ligar" | "pausar" | "desfazer" | "confirmar_escrita_no_host" | "revogar_escrita_no_host" | "aprovar_hosts" | "confirmar_escrita_externa" | "reprocessar" | "carga_inicial" | "restaurar_versao" | "rodar_agora" | "descartar_quarentena" | "corrigir_quarentena" | "remover_cliente_oauth" | "descartar_exemplo" | "apagar" | "anotar_operacao" | "apagar_nota_da_operacao" | "renovar_email" | "renovar_webhook" | "renomear" | "revogar_agente" | "publicar_app" | "tirar_app_do_ar" | "mudar_app" | "pausar_app" | "religar_app" | "passar_app" | "tirar_app_da_fonte" | "gravar_no_erp";
+                        /**
+                         * Format: uuid
+                         * @description The connector; null for a local agent or a Nexo App
+                         */
+                        connectorId: string | null;
+                        /**
+                         * Format: uuid
+                         * @description The local agent, for revogar_agente
+                         */
+                        agentId: string | null;
+                        /**
+                         * Format: uuid
+                         * @description The Nexo App, for its changes
+                         */
+                        appId: string | null;
+                        /** @description The action of the connector, for gravar_no_erp */
+                        operationId: string | null;
+                        /** @description The name of the connector, of the app or of the agent: what the person types in the terminal, and what confirm sends */
+                        subjectName: string;
+                        /** @description What changes, in one line, in Portuguese */
+                        title: string;
+                        /** @description Each effect of the change, in Portuguese */
+                        changes: string[];
+                        /**
+                         * @description Where it was asked from
+                         * @enum {string}
+                         */
+                        surface: "app" | "rest" | "cli" | "mcp" | "copilot" | "import" | "connector";
+                        /**
+                         * Format: uri
+                         * @description The request on the screen, where the person can also confirm or refuse it
+                         */
+                        link: string;
+                        /** Format: date-time */
+                        requestedAt: string;
+                        /**
+                         * Format: date-time
+                         * @description The request waits for 10 minutes
+                         */
+                        expiresAt: string;
+                        /** Format: date-time */
+                        decidedAt: string | null;
+                        /** @description Why it cannot be done, or was not */
+                        failure: {
+                            code: string;
+                            message: string;
+                        } | null;
+                        /** @description What the change answered, once done */
+                        result: unknown;
+                    };
+                };
+            };
+            /** @description validation_failed: a field is missing or out of format (meta.errors says which). Fix the request and send it again. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Token ausente, inválido, expirado ou revogado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Papel, escopo do token ou plano não permitem a operação */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description connect.change_request_not_found: no request with this id for this person in this company. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description connect.change_request_closed (already decided, or past its 10 minutes), connect.confirmation_stale (the connector changed after the request), or the refusal of the change itself. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description connect.change_request_name_mismatch: the name typed is not subjectName. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Limite de chamadas da empresa ou do token atingido */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    ErpConfirmationsPublicController_refuse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of the request */
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request, refused */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description Id of the request
+                         */
+                        id: string;
+                        /**
+                         * @description pending: waits for the person; running: confirmed, being done; done; refused; expired: past its 10 minutes; failed: the connector changed after the request, maybe by the same change made on the screen, or the change was refused (failure says why)
+                         * @enum {string}
+                         */
+                        status: "pending" | "running" | "done" | "refused" | "expired" | "failed";
+                        /**
+                         * @description The change asked for
+                         * @enum {string}
+                         */
+                        change: "publicar" | "ligar" | "pausar" | "desfazer" | "confirmar_escrita_no_host" | "revogar_escrita_no_host" | "aprovar_hosts" | "confirmar_escrita_externa" | "reprocessar" | "carga_inicial" | "restaurar_versao" | "rodar_agora" | "descartar_quarentena" | "corrigir_quarentena" | "remover_cliente_oauth" | "descartar_exemplo" | "apagar" | "anotar_operacao" | "apagar_nota_da_operacao" | "renovar_email" | "renovar_webhook" | "renomear" | "revogar_agente" | "publicar_app" | "tirar_app_do_ar" | "mudar_app" | "pausar_app" | "religar_app" | "passar_app" | "tirar_app_da_fonte" | "gravar_no_erp";
+                        /**
+                         * Format: uuid
+                         * @description The connector; null for a local agent or a Nexo App
+                         */
+                        connectorId: string | null;
+                        /**
+                         * Format: uuid
+                         * @description The local agent, for revogar_agente
+                         */
+                        agentId: string | null;
+                        /**
+                         * Format: uuid
+                         * @description The Nexo App, for its changes
+                         */
+                        appId: string | null;
+                        /** @description The action of the connector, for gravar_no_erp */
+                        operationId: string | null;
+                        /** @description The name of the connector, of the app or of the agent: what the person types in the terminal, and what confirm sends */
+                        subjectName: string;
+                        /** @description What changes, in one line, in Portuguese */
+                        title: string;
+                        /** @description Each effect of the change, in Portuguese */
+                        changes: string[];
+                        /**
+                         * @description Where it was asked from
+                         * @enum {string}
+                         */
+                        surface: "app" | "rest" | "cli" | "mcp" | "copilot" | "import" | "connector";
+                        /**
+                         * Format: uri
+                         * @description The request on the screen, where the person can also confirm or refuse it
+                         */
+                        link: string;
+                        /** Format: date-time */
+                        requestedAt: string;
+                        /**
+                         * Format: date-time
+                         * @description The request waits for 10 minutes
+                         */
+                        expiresAt: string;
+                        /** Format: date-time */
+                        decidedAt: string | null;
+                        /** @description Why it cannot be done, or was not */
+                        failure: {
+                            code: string;
+                            message: string;
+                        } | null;
+                        /** @description What the change answered, once done */
+                        result: unknown;
+                    };
+                };
+            };
+            /** @description Token ausente, inválido, expirado ou revogado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Papel, escopo do token ou plano não permitem a operação */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description connect.change_request_not_found: no request with this id for this person in this company. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description connect.change_request_closed (already decided, or past its 10 minutes), connect.confirmation_stale (the connector changed after the request), or the refusal of the change itself. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description Limite de chamadas da empresa ou do token atingido */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
+                        type: string;
+                        /** @description Error class name */
+                        title: string;
+                        /** @description HTTP status code */
+                        status: number;
+                        /** @description Human-readable message, safe to display to end users */
+                        detail: string;
+                        /** @description Correlation id — send it to support to locate the full trail */
+                        requestId: string | null;
+                        /** @description Structured details safe for the frontend (field errors, ids) */
+                        meta?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
     ConnectCatalogPublicController_sdk: {
         parameters: {
             query?: never;
@@ -107176,7 +110198,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        /** @description Execuções ao vivo encerradas por data de início no fuso da empresa, da mais antiga até hoje, incluindo dias vazios. Exclui dry_run, waiting e running. */
+                        /** @description Execuções ao vivo encerradas do próprio script (cron, manual, webhook, event, initial_load) por data de início no fuso da empresa, da mais antiga até hoje, incluindo dias vazios. Exclui dry_run, waiting, running, call, query, action e reprocess. */
                         days: {
                             /** @description Execuções com status succeeded */
                             succeeded: number;
@@ -115826,932 +118848,6 @@ export interface operations {
             };
         };
     };
-    ErpConfirmationsPublicController_ask: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /**
-                     * @description Os args da ação, pela key de cada um em erp_consultas, no tipo declarado
-                     * @default {}
-                     */
-                    args?: {
-                        [key: string]: unknown;
-                    };
-                    /** @description Id of the action, as the listing returns it: <connectorId>:<key> */
-                    id: string;
-                };
-            };
-        };
-        responses: {
-            /** @description The request, waiting */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /**
-                         * Format: uuid
-                         * @description Id of the request
-                         */
-                        id: string;
-                        /**
-                         * @description pending: waits for the person; running: confirmed, being done; done; refused; expired: past its 10 minutes; failed: the connector changed after the request, maybe by the same change made on the screen, or the change was refused (failure says why)
-                         * @enum {string}
-                         */
-                        status: "pending" | "running" | "done" | "refused" | "expired" | "failed";
-                        /**
-                         * @description The change asked for
-                         * @enum {string}
-                         */
-                        change: "publicar" | "ligar" | "pausar" | "desfazer" | "confirmar_escrita_no_host" | "revogar_escrita_no_host" | "aprovar_hosts" | "confirmar_escrita_externa" | "reprocessar" | "carga_inicial" | "restaurar_versao" | "rodar_agora" | "descartar_quarentena" | "corrigir_quarentena" | "remover_cliente_oauth" | "descartar_exemplo" | "apagar" | "anotar_operacao" | "apagar_nota_da_operacao" | "renovar_email" | "renovar_webhook" | "renomear" | "revogar_agente" | "publicar_app" | "tirar_app_do_ar" | "mudar_app" | "pausar_app" | "religar_app" | "passar_app" | "tirar_app_da_fonte" | "gravar_no_erp";
-                        /**
-                         * Format: uuid
-                         * @description The connector; null for a local agent or a Nexo App
-                         */
-                        connectorId: string | null;
-                        /**
-                         * Format: uuid
-                         * @description The local agent, for revogar_agente
-                         */
-                        agentId: string | null;
-                        /**
-                         * Format: uuid
-                         * @description The Nexo App, for its changes
-                         */
-                        appId: string | null;
-                        /** @description The action of the connector, for gravar_no_erp */
-                        operationId: string | null;
-                        /** @description The name of the connector, of the app or of the agent: what the person types in the terminal, and what confirm sends */
-                        subjectName: string;
-                        /** @description What changes, in one line, in Portuguese */
-                        title: string;
-                        /** @description Each effect of the change, in Portuguese */
-                        changes: string[];
-                        /**
-                         * @description Where it was asked from
-                         * @enum {string}
-                         */
-                        surface: "app" | "rest" | "cli" | "mcp" | "copilot" | "import" | "connector";
-                        /**
-                         * Format: uri
-                         * @description The request on the screen, where the person can also confirm or refuse it
-                         */
-                        link: string;
-                        /** Format: date-time */
-                        requestedAt: string;
-                        /**
-                         * Format: date-time
-                         * @description The request waits for 10 minutes
-                         */
-                        expiresAt: string;
-                        /** Format: date-time */
-                        decidedAt: string | null;
-                        /** @description Why it cannot be done, or was not */
-                        failure: {
-                            code: string;
-                            message: string;
-                        } | null;
-                        /** @description What the change answered, once done */
-                        result: unknown;
-                    };
-                };
-            };
-            /** @description validation_failed: a field is missing or out of format (meta.errors says which). Fix the request and send it again. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
-                        type: string;
-                        /** @description Error class name */
-                        title: string;
-                        /** @description HTTP status code */
-                        status: number;
-                        /** @description Human-readable message, safe to display to end users */
-                        detail: string;
-                        /** @description Correlation id — send it to support to locate the full trail */
-                        requestId: string | null;
-                        /** @description Structured details safe for the frontend (field errors, ids) */
-                        meta?: {
-                            [key: string]: unknown;
-                        };
-                    };
-                };
-            };
-            /** @description Token ausente, inválido, expirado ou revogado */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
-                        type: string;
-                        /** @description Error class name */
-                        title: string;
-                        /** @description HTTP status code */
-                        status: number;
-                        /** @description Human-readable message, safe to display to end users */
-                        detail: string;
-                        /** @description Correlation id — send it to support to locate the full trail */
-                        requestId: string | null;
-                        /** @description Structured details safe for the frontend (field errors, ids) */
-                        meta?: {
-                            [key: string]: unknown;
-                        };
-                    };
-                };
-            };
-            /**
-             * @description plans.product_not_contracted, or connect.external_writes_not_allowed: the connector may not write to other systems.
-             *
-             *     Papel, escopo do token ou plano não permitem a operação
-             */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
-                        type: string;
-                        /** @description Error class name */
-                        title: string;
-                        /** @description HTTP status code */
-                        status: number;
-                        /** @description Human-readable message, safe to display to end users */
-                        detail: string;
-                        /** @description Correlation id — send it to support to locate the full trail */
-                        requestId: string | null;
-                        /** @description Structured details safe for the frontend (field errors, ids) */
-                        meta?: {
-                            [key: string]: unknown;
-                        };
-                    };
-                };
-            };
-            /** @description connect.erp_operation_not_found: no action with this id that the person may use. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
-                        type: string;
-                        /** @description Error class name */
-                        title: string;
-                        /** @description HTTP status code */
-                        status: number;
-                        /** @description Human-readable message, safe to display to end users */
-                        detail: string;
-                        /** @description Correlation id — send it to support to locate the full trail */
-                        requestId: string | null;
-                        /** @description Structured details safe for the frontend (field errors, ids) */
-                        meta?: {
-                            [key: string]: unknown;
-                        };
-                    };
-                };
-            };
-            /** @description connect.action_host_unconfirmed: the host the action writes to was not confirmed for writing yet. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
-                        type: string;
-                        /** @description Error class name */
-                        title: string;
-                        /** @description HTTP status code */
-                        status: number;
-                        /** @description Human-readable message, safe to display to end users */
-                        detail: string;
-                        /** @description Correlation id — send it to support to locate the full trail */
-                        requestId: string | null;
-                        /** @description Structured details safe for the frontend (field errors, ids) */
-                        meta?: {
-                            [key: string]: unknown;
-                        };
-                    };
-                };
-            };
-            /** @description Limite de chamadas da empresa ou do token atingido */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
-                        type: string;
-                        /** @description Error class name */
-                        title: string;
-                        /** @description HTTP status code */
-                        status: number;
-                        /** @description Human-readable message, safe to display to end users */
-                        detail: string;
-                        /** @description Correlation id — send it to support to locate the full trail */
-                        requestId: string | null;
-                        /** @description Structured details safe for the frontend (field errors, ids) */
-                        meta?: {
-                            [key: string]: unknown;
-                        };
-                    };
-                };
-            };
-            /** @description connect.change_request_not_kept: the request could not be kept, and nothing changed. Ask again in a moment. */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
-                        type: string;
-                        /** @description Error class name */
-                        title: string;
-                        /** @description HTTP status code */
-                        status: number;
-                        /** @description Human-readable message, safe to display to end users */
-                        detail: string;
-                        /** @description Correlation id — send it to support to locate the full trail */
-                        requestId: string | null;
-                        /** @description Structured details safe for the frontend (field errors, ids) */
-                        meta?: {
-                            [key: string]: unknown;
-                        };
-                    };
-                };
-            };
-        };
-    };
-    ErpConfirmationsPublicController_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Id of the request */
-                requestId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The request */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /**
-                         * Format: uuid
-                         * @description Id of the request
-                         */
-                        id: string;
-                        /**
-                         * @description pending: waits for the person; running: confirmed, being done; done; refused; expired: past its 10 minutes; failed: the connector changed after the request, maybe by the same change made on the screen, or the change was refused (failure says why)
-                         * @enum {string}
-                         */
-                        status: "pending" | "running" | "done" | "refused" | "expired" | "failed";
-                        /**
-                         * @description The change asked for
-                         * @enum {string}
-                         */
-                        change: "publicar" | "ligar" | "pausar" | "desfazer" | "confirmar_escrita_no_host" | "revogar_escrita_no_host" | "aprovar_hosts" | "confirmar_escrita_externa" | "reprocessar" | "carga_inicial" | "restaurar_versao" | "rodar_agora" | "descartar_quarentena" | "corrigir_quarentena" | "remover_cliente_oauth" | "descartar_exemplo" | "apagar" | "anotar_operacao" | "apagar_nota_da_operacao" | "renovar_email" | "renovar_webhook" | "renomear" | "revogar_agente" | "publicar_app" | "tirar_app_do_ar" | "mudar_app" | "pausar_app" | "religar_app" | "passar_app" | "tirar_app_da_fonte" | "gravar_no_erp";
-                        /**
-                         * Format: uuid
-                         * @description The connector; null for a local agent or a Nexo App
-                         */
-                        connectorId: string | null;
-                        /**
-                         * Format: uuid
-                         * @description The local agent, for revogar_agente
-                         */
-                        agentId: string | null;
-                        /**
-                         * Format: uuid
-                         * @description The Nexo App, for its changes
-                         */
-                        appId: string | null;
-                        /** @description The action of the connector, for gravar_no_erp */
-                        operationId: string | null;
-                        /** @description The name of the connector, of the app or of the agent: what the person types in the terminal, and what confirm sends */
-                        subjectName: string;
-                        /** @description What changes, in one line, in Portuguese */
-                        title: string;
-                        /** @description Each effect of the change, in Portuguese */
-                        changes: string[];
-                        /**
-                         * @description Where it was asked from
-                         * @enum {string}
-                         */
-                        surface: "app" | "rest" | "cli" | "mcp" | "copilot" | "import" | "connector";
-                        /**
-                         * Format: uri
-                         * @description The request on the screen, where the person can also confirm or refuse it
-                         */
-                        link: string;
-                        /** Format: date-time */
-                        requestedAt: string;
-                        /**
-                         * Format: date-time
-                         * @description The request waits for 10 minutes
-                         */
-                        expiresAt: string;
-                        /** Format: date-time */
-                        decidedAt: string | null;
-                        /** @description Why it cannot be done, or was not */
-                        failure: {
-                            code: string;
-                            message: string;
-                        } | null;
-                        /** @description What the change answered, once done */
-                        result: unknown;
-                    };
-                };
-            };
-            /** @description Token ausente, inválido, expirado ou revogado */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
-                        type: string;
-                        /** @description Error class name */
-                        title: string;
-                        /** @description HTTP status code */
-                        status: number;
-                        /** @description Human-readable message, safe to display to end users */
-                        detail: string;
-                        /** @description Correlation id — send it to support to locate the full trail */
-                        requestId: string | null;
-                        /** @description Structured details safe for the frontend (field errors, ids) */
-                        meta?: {
-                            [key: string]: unknown;
-                        };
-                    };
-                };
-            };
-            /** @description Papel, escopo do token ou plano não permitem a operação */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
-                        type: string;
-                        /** @description Error class name */
-                        title: string;
-                        /** @description HTTP status code */
-                        status: number;
-                        /** @description Human-readable message, safe to display to end users */
-                        detail: string;
-                        /** @description Correlation id — send it to support to locate the full trail */
-                        requestId: string | null;
-                        /** @description Structured details safe for the frontend (field errors, ids) */
-                        meta?: {
-                            [key: string]: unknown;
-                        };
-                    };
-                };
-            };
-            /** @description connect.change_request_not_found: no request with this id for this person in this company. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
-                        type: string;
-                        /** @description Error class name */
-                        title: string;
-                        /** @description HTTP status code */
-                        status: number;
-                        /** @description Human-readable message, safe to display to end users */
-                        detail: string;
-                        /** @description Correlation id — send it to support to locate the full trail */
-                        requestId: string | null;
-                        /** @description Structured details safe for the frontend (field errors, ids) */
-                        meta?: {
-                            [key: string]: unknown;
-                        };
-                    };
-                };
-            };
-            /** @description Limite de chamadas da empresa ou do token atingido */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
-                        type: string;
-                        /** @description Error class name */
-                        title: string;
-                        /** @description HTTP status code */
-                        status: number;
-                        /** @description Human-readable message, safe to display to end users */
-                        detail: string;
-                        /** @description Correlation id — send it to support to locate the full trail */
-                        requestId: string | null;
-                        /** @description Structured details safe for the frontend (field errors, ids) */
-                        meta?: {
-                            [key: string]: unknown;
-                        };
-                    };
-                };
-            };
-        };
-    };
-    ErpConfirmationsPublicController_confirm: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Id of the request */
-                requestId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description subjectName of the request, as the person typed it in the terminal or as the request gave it */
-                    name: string;
-                };
-            };
-        };
-        responses: {
-            /** @description The request, done */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /**
-                         * Format: uuid
-                         * @description Id of the request
-                         */
-                        id: string;
-                        /**
-                         * @description pending: waits for the person; running: confirmed, being done; done; refused; expired: past its 10 minutes; failed: the connector changed after the request, maybe by the same change made on the screen, or the change was refused (failure says why)
-                         * @enum {string}
-                         */
-                        status: "pending" | "running" | "done" | "refused" | "expired" | "failed";
-                        /**
-                         * @description The change asked for
-                         * @enum {string}
-                         */
-                        change: "publicar" | "ligar" | "pausar" | "desfazer" | "confirmar_escrita_no_host" | "revogar_escrita_no_host" | "aprovar_hosts" | "confirmar_escrita_externa" | "reprocessar" | "carga_inicial" | "restaurar_versao" | "rodar_agora" | "descartar_quarentena" | "corrigir_quarentena" | "remover_cliente_oauth" | "descartar_exemplo" | "apagar" | "anotar_operacao" | "apagar_nota_da_operacao" | "renovar_email" | "renovar_webhook" | "renomear" | "revogar_agente" | "publicar_app" | "tirar_app_do_ar" | "mudar_app" | "pausar_app" | "religar_app" | "passar_app" | "tirar_app_da_fonte" | "gravar_no_erp";
-                        /**
-                         * Format: uuid
-                         * @description The connector; null for a local agent or a Nexo App
-                         */
-                        connectorId: string | null;
-                        /**
-                         * Format: uuid
-                         * @description The local agent, for revogar_agente
-                         */
-                        agentId: string | null;
-                        /**
-                         * Format: uuid
-                         * @description The Nexo App, for its changes
-                         */
-                        appId: string | null;
-                        /** @description The action of the connector, for gravar_no_erp */
-                        operationId: string | null;
-                        /** @description The name of the connector, of the app or of the agent: what the person types in the terminal, and what confirm sends */
-                        subjectName: string;
-                        /** @description What changes, in one line, in Portuguese */
-                        title: string;
-                        /** @description Each effect of the change, in Portuguese */
-                        changes: string[];
-                        /**
-                         * @description Where it was asked from
-                         * @enum {string}
-                         */
-                        surface: "app" | "rest" | "cli" | "mcp" | "copilot" | "import" | "connector";
-                        /**
-                         * Format: uri
-                         * @description The request on the screen, where the person can also confirm or refuse it
-                         */
-                        link: string;
-                        /** Format: date-time */
-                        requestedAt: string;
-                        /**
-                         * Format: date-time
-                         * @description The request waits for 10 minutes
-                         */
-                        expiresAt: string;
-                        /** Format: date-time */
-                        decidedAt: string | null;
-                        /** @description Why it cannot be done, or was not */
-                        failure: {
-                            code: string;
-                            message: string;
-                        } | null;
-                        /** @description What the change answered, once done */
-                        result: unknown;
-                    };
-                };
-            };
-            /** @description validation_failed: a field is missing or out of format (meta.errors says which). Fix the request and send it again. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
-                        type: string;
-                        /** @description Error class name */
-                        title: string;
-                        /** @description HTTP status code */
-                        status: number;
-                        /** @description Human-readable message, safe to display to end users */
-                        detail: string;
-                        /** @description Correlation id — send it to support to locate the full trail */
-                        requestId: string | null;
-                        /** @description Structured details safe for the frontend (field errors, ids) */
-                        meta?: {
-                            [key: string]: unknown;
-                        };
-                    };
-                };
-            };
-            /** @description Token ausente, inválido, expirado ou revogado */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
-                        type: string;
-                        /** @description Error class name */
-                        title: string;
-                        /** @description HTTP status code */
-                        status: number;
-                        /** @description Human-readable message, safe to display to end users */
-                        detail: string;
-                        /** @description Correlation id — send it to support to locate the full trail */
-                        requestId: string | null;
-                        /** @description Structured details safe for the frontend (field errors, ids) */
-                        meta?: {
-                            [key: string]: unknown;
-                        };
-                    };
-                };
-            };
-            /** @description Papel, escopo do token ou plano não permitem a operação */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
-                        type: string;
-                        /** @description Error class name */
-                        title: string;
-                        /** @description HTTP status code */
-                        status: number;
-                        /** @description Human-readable message, safe to display to end users */
-                        detail: string;
-                        /** @description Correlation id — send it to support to locate the full trail */
-                        requestId: string | null;
-                        /** @description Structured details safe for the frontend (field errors, ids) */
-                        meta?: {
-                            [key: string]: unknown;
-                        };
-                    };
-                };
-            };
-            /** @description connect.change_request_not_found: no request with this id for this person in this company. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
-                        type: string;
-                        /** @description Error class name */
-                        title: string;
-                        /** @description HTTP status code */
-                        status: number;
-                        /** @description Human-readable message, safe to display to end users */
-                        detail: string;
-                        /** @description Correlation id — send it to support to locate the full trail */
-                        requestId: string | null;
-                        /** @description Structured details safe for the frontend (field errors, ids) */
-                        meta?: {
-                            [key: string]: unknown;
-                        };
-                    };
-                };
-            };
-            /** @description connect.change_request_closed (already decided, or past its 10 minutes), connect.confirmation_stale (the connector changed after the request), or the refusal of the change itself. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
-                        type: string;
-                        /** @description Error class name */
-                        title: string;
-                        /** @description HTTP status code */
-                        status: number;
-                        /** @description Human-readable message, safe to display to end users */
-                        detail: string;
-                        /** @description Correlation id — send it to support to locate the full trail */
-                        requestId: string | null;
-                        /** @description Structured details safe for the frontend (field errors, ids) */
-                        meta?: {
-                            [key: string]: unknown;
-                        };
-                    };
-                };
-            };
-            /** @description connect.change_request_name_mismatch: the name typed is not subjectName. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
-                        type: string;
-                        /** @description Error class name */
-                        title: string;
-                        /** @description HTTP status code */
-                        status: number;
-                        /** @description Human-readable message, safe to display to end users */
-                        detail: string;
-                        /** @description Correlation id — send it to support to locate the full trail */
-                        requestId: string | null;
-                        /** @description Structured details safe for the frontend (field errors, ids) */
-                        meta?: {
-                            [key: string]: unknown;
-                        };
-                    };
-                };
-            };
-            /** @description Limite de chamadas da empresa ou do token atingido */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
-                        type: string;
-                        /** @description Error class name */
-                        title: string;
-                        /** @description HTTP status code */
-                        status: number;
-                        /** @description Human-readable message, safe to display to end users */
-                        detail: string;
-                        /** @description Correlation id — send it to support to locate the full trail */
-                        requestId: string | null;
-                        /** @description Structured details safe for the frontend (field errors, ids) */
-                        meta?: {
-                            [key: string]: unknown;
-                        };
-                    };
-                };
-            };
-        };
-    };
-    ErpConfirmationsPublicController_refuse: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Id of the request */
-                requestId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The request, refused */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /**
-                         * Format: uuid
-                         * @description Id of the request
-                         */
-                        id: string;
-                        /**
-                         * @description pending: waits for the person; running: confirmed, being done; done; refused; expired: past its 10 minutes; failed: the connector changed after the request, maybe by the same change made on the screen, or the change was refused (failure says why)
-                         * @enum {string}
-                         */
-                        status: "pending" | "running" | "done" | "refused" | "expired" | "failed";
-                        /**
-                         * @description The change asked for
-                         * @enum {string}
-                         */
-                        change: "publicar" | "ligar" | "pausar" | "desfazer" | "confirmar_escrita_no_host" | "revogar_escrita_no_host" | "aprovar_hosts" | "confirmar_escrita_externa" | "reprocessar" | "carga_inicial" | "restaurar_versao" | "rodar_agora" | "descartar_quarentena" | "corrigir_quarentena" | "remover_cliente_oauth" | "descartar_exemplo" | "apagar" | "anotar_operacao" | "apagar_nota_da_operacao" | "renovar_email" | "renovar_webhook" | "renomear" | "revogar_agente" | "publicar_app" | "tirar_app_do_ar" | "mudar_app" | "pausar_app" | "religar_app" | "passar_app" | "tirar_app_da_fonte" | "gravar_no_erp";
-                        /**
-                         * Format: uuid
-                         * @description The connector; null for a local agent or a Nexo App
-                         */
-                        connectorId: string | null;
-                        /**
-                         * Format: uuid
-                         * @description The local agent, for revogar_agente
-                         */
-                        agentId: string | null;
-                        /**
-                         * Format: uuid
-                         * @description The Nexo App, for its changes
-                         */
-                        appId: string | null;
-                        /** @description The action of the connector, for gravar_no_erp */
-                        operationId: string | null;
-                        /** @description The name of the connector, of the app or of the agent: what the person types in the terminal, and what confirm sends */
-                        subjectName: string;
-                        /** @description What changes, in one line, in Portuguese */
-                        title: string;
-                        /** @description Each effect of the change, in Portuguese */
-                        changes: string[];
-                        /**
-                         * @description Where it was asked from
-                         * @enum {string}
-                         */
-                        surface: "app" | "rest" | "cli" | "mcp" | "copilot" | "import" | "connector";
-                        /**
-                         * Format: uri
-                         * @description The request on the screen, where the person can also confirm or refuse it
-                         */
-                        link: string;
-                        /** Format: date-time */
-                        requestedAt: string;
-                        /**
-                         * Format: date-time
-                         * @description The request waits for 10 minutes
-                         */
-                        expiresAt: string;
-                        /** Format: date-time */
-                        decidedAt: string | null;
-                        /** @description Why it cannot be done, or was not */
-                        failure: {
-                            code: string;
-                            message: string;
-                        } | null;
-                        /** @description What the change answered, once done */
-                        result: unknown;
-                    };
-                };
-            };
-            /** @description Token ausente, inválido, expirado ou revogado */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
-                        type: string;
-                        /** @description Error class name */
-                        title: string;
-                        /** @description HTTP status code */
-                        status: number;
-                        /** @description Human-readable message, safe to display to end users */
-                        detail: string;
-                        /** @description Correlation id — send it to support to locate the full trail */
-                        requestId: string | null;
-                        /** @description Structured details safe for the frontend (field errors, ids) */
-                        meta?: {
-                            [key: string]: unknown;
-                        };
-                    };
-                };
-            };
-            /** @description Papel, escopo do token ou plano não permitem a operação */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
-                        type: string;
-                        /** @description Error class name */
-                        title: string;
-                        /** @description HTTP status code */
-                        status: number;
-                        /** @description Human-readable message, safe to display to end users */
-                        detail: string;
-                        /** @description Correlation id — send it to support to locate the full trail */
-                        requestId: string | null;
-                        /** @description Structured details safe for the frontend (field errors, ids) */
-                        meta?: {
-                            [key: string]: unknown;
-                        };
-                    };
-                };
-            };
-            /** @description connect.change_request_not_found: no request with this id for this person in this company. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
-                        type: string;
-                        /** @description Error class name */
-                        title: string;
-                        /** @description HTTP status code */
-                        status: number;
-                        /** @description Human-readable message, safe to display to end users */
-                        detail: string;
-                        /** @description Correlation id — send it to support to locate the full trail */
-                        requestId: string | null;
-                        /** @description Structured details safe for the frontend (field errors, ids) */
-                        meta?: {
-                            [key: string]: unknown;
-                        };
-                    };
-                };
-            };
-            /** @description connect.change_request_closed (already decided, or past its 10 minutes), connect.confirmation_stale (the connector changed after the request), or the refusal of the change itself. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
-                        type: string;
-                        /** @description Error class name */
-                        title: string;
-                        /** @description HTTP status code */
-                        status: number;
-                        /** @description Human-readable message, safe to display to end users */
-                        detail: string;
-                        /** @description Correlation id — send it to support to locate the full trail */
-                        requestId: string | null;
-                        /** @description Structured details safe for the frontend (field errors, ids) */
-                        meta?: {
-                            [key: string]: unknown;
-                        };
-                    };
-                };
-            };
-            /** @description Limite de chamadas da empresa ou do token atingido */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description Stable machine-readable error code (e.g. identity.email_already_in_use) */
-                        type: string;
-                        /** @description Error class name */
-                        title: string;
-                        /** @description HTTP status code */
-                        status: number;
-                        /** @description Human-readable message, safe to display to end users */
-                        detail: string;
-                        /** @description Correlation id — send it to support to locate the full trail */
-                        requestId: string | null;
-                        /** @description Structured details safe for the frontend (field errors, ids) */
-                        meta?: {
-                            [key: string]: unknown;
-                        };
-                    };
-                };
-            };
-        };
-    };
     ErpOperationsPublicController_list: {
         parameters: {
             query?: {
@@ -118446,6 +120542,8 @@ export interface operations {
                                 /** @enum {string} */
                                 type: "text" | "number" | "money" | "date" | "phone" | "email" | "cnpj" | "choice" | "list";
                                 mayBeEmpty: boolean;
+                                /** @description Uso exclusivo em condições */
+                                conditionOnly?: boolean;
                             }[];
                         }[];
                         /** @description As operações das conexões da empresa como passos do assunto Conexões */
@@ -119106,6 +121204,8 @@ export interface operations {
                             flowName: string | null;
                             /** Format: uuid */
                             versionId: string;
+                            /** @description Número da versão publicada em que a execução rodou (ex.: 1 para V1) */
+                            versionSeq: number | null;
                             /** @enum {string} */
                             state: "queued" | "running" | "waiting" | "completed" | "failed" | "canceled";
                             /** @description O estado em português ("Concluída", "Falhou", "Esperando"), para mostrar sem traduzir o código */
@@ -119123,6 +121223,26 @@ export interface operations {
                             /** @description Em espera sem hora marcada, o que ela espera ("Até o outro sistema responder"); nulo nos outros casos */
                             waitingFor: string | null;
                             outcome: string | null;
+                            /**
+                             * @description Situação real estruturada do efeito: acted (agiu), partial (parcial), pending (solicitado), failed (falhou no efeito), no_effect (sem efeito) ou unknown (legado sem registro); nulo enquanto em andamento
+                             * @enum {string|null}
+                             */
+                            effectStatus: "acted" | "partial" | "pending" | "failed" | "no_effect" | "unknown" | null;
+                            /** @description Contagem estruturada das ações da execução (agiu, solicitado, sem efeito, falhou, legado); nulo enquanto em andamento */
+                            effectSummary: {
+                                /** @description Ações concluídas com efeito aplicado */
+                                acted: number;
+                                /** @description Ações com envio ou escrita solicitados, ainda sem confirmação */
+                                pending: number;
+                                /** @description Ações concluídas sem efeito (no_change ou canais sem entrega) */
+                                noEffect: number;
+                                /** @description Ações que falharam */
+                                failed: number;
+                                /** @description Ações legadas sem registro estruturado de actionOutcome */
+                                unknown: number;
+                            } | null;
+                            /** @description Resumo humano em 0 cliques do que aconteceu e para quem; nulo quando não se aplica */
+                            effectHeadline: string | null;
                             triggerKind: string;
                             subject: {
                                 type: string;
@@ -119187,6 +121307,31 @@ export interface operations {
                         nextCursor: string | null;
                         /** @description A busca parou no teto do lote antes de fechar a página (só para quem lê o que o perfil alcança): a página pode vir com menos itens do que o pedido e `nextCursor` continua de onde parou. Nunca é silencioso */
                         truncated: boolean;
+                        /** @description Totais agregados do servidor para o recorte (independente da paginação e do filtro de estado/efeito); nulo para quem tem alcance restrito ou na rota por registro */
+                        counts?: {
+                            /** @description Total de execuções no recorte (independente da página e do filtro de estado/efeito) */
+                            total: number;
+                            /** @description Quantas execuções do recorte nasceram hoje no fuso da empresa */
+                            today: number;
+                            /** @description Execuções concluídas com efeito aplicado */
+                            acted: number;
+                            /** @description Execuções concluídas com efeito parcial */
+                            partial: number;
+                            /** @description Execuções concluídas com efeito solicitado, ainda sem confirmação de entrega ou escrita */
+                            pending: number;
+                            /** @description Execuções concluídas com desfecho done mas sem efeito real */
+                            noEffect: number;
+                            /** @description Execuções puladas ou paradas pela regra sem efeito */
+                            skipped: number;
+                            /** @description Execuções concluídas legadas sem registro estruturado de efeito */
+                            unknown: number;
+                            /** @description Execuções em andamento (na fila, rodando ou esperando) */
+                            inProgress: number;
+                            /** @description Execuções que falharam (incluindo falhas confirmadas no efeito assíncrono) */
+                            failed: number;
+                            /** @description Execuções canceladas */
+                            canceled: number;
+                        } | null;
                     };
                 };
             };
@@ -119288,6 +121433,8 @@ export interface operations {
                             flowName: string | null;
                             /** Format: uuid */
                             versionId: string;
+                            /** @description Número da versão publicada em que a execução rodou (ex.: 1 para V1) */
+                            versionSeq: number | null;
                             /** @enum {string} */
                             state: "queued" | "running" | "waiting" | "completed" | "failed" | "canceled";
                             /** @description O estado em português ("Concluída", "Falhou", "Esperando"), para mostrar sem traduzir o código */
@@ -119305,6 +121452,26 @@ export interface operations {
                             /** @description Em espera sem hora marcada, o que ela espera ("Até o outro sistema responder"); nulo nos outros casos */
                             waitingFor: string | null;
                             outcome: string | null;
+                            /**
+                             * @description Situação real estruturada do efeito: acted (agiu), partial (parcial), pending (solicitado), failed (falhou no efeito), no_effect (sem efeito) ou unknown (legado sem registro); nulo enquanto em andamento
+                             * @enum {string|null}
+                             */
+                            effectStatus: "acted" | "partial" | "pending" | "failed" | "no_effect" | "unknown" | null;
+                            /** @description Contagem estruturada das ações da execução (agiu, solicitado, sem efeito, falhou, legado); nulo enquanto em andamento */
+                            effectSummary: {
+                                /** @description Ações concluídas com efeito aplicado */
+                                acted: number;
+                                /** @description Ações com envio ou escrita solicitados, ainda sem confirmação */
+                                pending: number;
+                                /** @description Ações concluídas sem efeito (no_change ou canais sem entrega) */
+                                noEffect: number;
+                                /** @description Ações que falharam */
+                                failed: number;
+                                /** @description Ações legadas sem registro estruturado de actionOutcome */
+                                unknown: number;
+                            } | null;
+                            /** @description Resumo humano em 0 cliques do que aconteceu e para quem; nulo quando não se aplica */
+                            effectHeadline: string | null;
                             triggerKind: string;
                             subject: {
                                 type: string;
@@ -119382,17 +121549,76 @@ export interface operations {
                             branch: string | null;
                             /** @description A frase do que o passo fez */
                             summary: string | null;
+                            /**
+                             * @description Desfecho estruturado gravado pelo motor para o passo de ação; nulo em passos não-ação ou legados
+                             * @enum {string|null}
+                             */
+                            actionOutcome: "done" | "no_change" | null;
+                            /**
+                             * @description Situação real estruturada do efeito do passo (acted, partial, pending, failed, no_effect ou unknown); nulo fora de ação concluída
+                             * @enum {string|null}
+                             */
+                            effectStatus: "acted" | "partial" | "pending" | "failed" | "no_effect" | "unknown" | null;
                             /** @description O que o passo produziu no Nexo */
                             effect: {
                                 kind: string;
                                 id: string;
                             } | null;
-                            /** @description O que aconteceu depois com o efeito que segue fora da execução, como a escrita no CRM externo; nulo quando não há */
+                            /** @description O que aconteceu depois com o efeito que segue fora da execução (CRM externo ou aviso pela fila); nulo quando não há */
                             effectResult: {
-                                /** @description pending: ainda vai ao CRM; written: está no CRM; refused: não foi escrita; undone: desfeita; superseded: outra escrita tomou o lugar */
+                                /** @description pending: ainda vai ao CRM; written: está no CRM; refused: não foi escrita; undone: desfeita; superseded: outra escrita tomou o lugar; requested/persisted/partial/failed/muted/skipped para avisos */
                                 state: string;
-                                /** @description Por que não foi escrita (ex.: "O CRM recusou: <motivo>"); nulo quando pendente ou escrita */
+                                /** @description Por que não foi escrita ou resumo honesto da entrega por canal; nulo quando não há observação */
                                 reason: string | null;
+                                /** @description Detalhe honesto por canal quando o efeito é um aviso */
+                                channels?: {
+                                    /**
+                                     * @description Canal de entrega do aviso
+                                     * @enum {string}
+                                     */
+                                    channel: "bell" | "email" | "push" | "whatsapp";
+                                    /**
+                                     * @description Situação honesta do canal: requested (solicitado), bell_persisted (salvo no sino), email_queued (na fila), email_accepted (aceito pelo envio, sem confirmar recebimento/leitura), email_delivered (entrega confirmada pelo provedor), failed, muted ou skipped
+                                     * @enum {string}
+                                     */
+                                    status: "requested" | "bell_persisted" | "email_queued" | "email_accepted" | "email_delivered" | "failed" | "muted" | "skipped";
+                                    requestedCount: number;
+                                    reachedCount: number;
+                                    failedCount: number;
+                                    mutedCount: number;
+                                    /** @description Descrição legível em português da situação do canal */
+                                    label: string;
+                                }[];
+                            } | null;
+                            /** @description Destinatários, exclusões e situação por canal para passos de aviso (nexo.avisar); nulo nos demais passos */
+                            delivery: {
+                                /** @description Quantas pessoas elegíveis foram pedidas para o aviso */
+                                targetedCount: number;
+                                /** @description Quantas pessoas ficaram de fora por alcance ou limite */
+                                excludedCount: number;
+                                /** @description Por que ficaram de fora ou ninguém foi avisado; nulo quando não houve exclusão */
+                                excludedReason: string | null;
+                                /** @description Nomes de exibição das pessoas pedidas para o aviso */
+                                recipientNames: string[];
+                                /** @description Situação honesta por canal configurado */
+                                channels: {
+                                    /**
+                                     * @description Canal de entrega do aviso
+                                     * @enum {string}
+                                     */
+                                    channel: "bell" | "email" | "push" | "whatsapp";
+                                    /**
+                                     * @description Situação honesta do canal: requested (solicitado), bell_persisted (salvo no sino), email_queued (na fila), email_accepted (aceito pelo envio, sem confirmar recebimento/leitura), email_delivered (entrega confirmada pelo provedor), failed, muted ou skipped
+                                     * @enum {string}
+                                     */
+                                    status: "requested" | "bell_persisted" | "email_queued" | "email_accepted" | "email_delivered" | "failed" | "muted" | "skipped";
+                                    requestedCount: number;
+                                    reachedCount: number;
+                                    failedCount: number;
+                                    mutedCount: number;
+                                    /** @description Descrição legível em português da situação do canal */
+                                    label: string;
+                                }[];
                             } | null;
                             /** Format: date-time */
                             nextAttemptAt: string | null;
@@ -120627,6 +122853,8 @@ export interface operations {
                      * @description O rascunho a publicar; sem ele, o rascunho atual da automação
                      */
                     versionId?: string;
+                    /** @description O documentHash do rascunho que a tela conferiu. Se o rascunho mudou antes da publicação, volta 409 flows.draft_stale e nada é publicado */
+                    expectedHash?: string;
                     /**
                      * @description Cancela as execuções em andamento junto com a publicação (para corrigir uma regra errada). Sem a opção, elas terminam na versão em que começaram
                      * @default false
@@ -120817,7 +123045,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description A versão não é um rascunho (flows.version_not_draft) */
+            /** @description A versão não é um rascunho (flows.version_not_draft) ou o rascunho mudou após a leitura (flows.draft_stale) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -121514,6 +123742,8 @@ export interface operations {
                 state?: "queued" | "running" | "waiting" | "completed" | "failed" | "canceled";
                 /** @description Só as execuções que terminaram com este desfecho: concluída, pulada sem fazer nada ou parada pela regra */
                 outcome?: "done" | "skipped" | "stopped_by_rule";
+                /** @description Só as execuções com esta situação real de efeito: acted (agiu), partial (efeito parcial), pending (envio/escrita solicitado sem confirmação), failed (efeito assíncrono falhou), no_effect (sem efeito) ou unknown (legado sem registro estruturado) */
+                effectStatus?: "acted" | "partial" | "pending" | "failed" | "no_effect" | "unknown";
                 /** @description Só as execuções que nasceram a partir deste instante (inclusive) */
                 from?: string;
                 /** @description Só as que nasceram antes deste instante (exclusive) */
@@ -121546,6 +123776,8 @@ export interface operations {
                             flowName: string | null;
                             /** Format: uuid */
                             versionId: string;
+                            /** @description Número da versão publicada em que a execução rodou (ex.: 1 para V1) */
+                            versionSeq: number | null;
                             /** @enum {string} */
                             state: "queued" | "running" | "waiting" | "completed" | "failed" | "canceled";
                             /** @description O estado em português ("Concluída", "Falhou", "Esperando"), para mostrar sem traduzir o código */
@@ -121563,6 +123795,26 @@ export interface operations {
                             /** @description Em espera sem hora marcada, o que ela espera ("Até o outro sistema responder"); nulo nos outros casos */
                             waitingFor: string | null;
                             outcome: string | null;
+                            /**
+                             * @description Situação real estruturada do efeito: acted (agiu), partial (parcial), pending (solicitado), failed (falhou no efeito), no_effect (sem efeito) ou unknown (legado sem registro); nulo enquanto em andamento
+                             * @enum {string|null}
+                             */
+                            effectStatus: "acted" | "partial" | "pending" | "failed" | "no_effect" | "unknown" | null;
+                            /** @description Contagem estruturada das ações da execução (agiu, solicitado, sem efeito, falhou, legado); nulo enquanto em andamento */
+                            effectSummary: {
+                                /** @description Ações concluídas com efeito aplicado */
+                                acted: number;
+                                /** @description Ações com envio ou escrita solicitados, ainda sem confirmação */
+                                pending: number;
+                                /** @description Ações concluídas sem efeito (no_change ou canais sem entrega) */
+                                noEffect: number;
+                                /** @description Ações que falharam */
+                                failed: number;
+                                /** @description Ações legadas sem registro estruturado de actionOutcome */
+                                unknown: number;
+                            } | null;
+                            /** @description Resumo humano em 0 cliques do que aconteceu e para quem; nulo quando não se aplica */
+                            effectHeadline: string | null;
                             triggerKind: string;
                             subject: {
                                 type: string;
@@ -121627,6 +123879,31 @@ export interface operations {
                         nextCursor: string | null;
                         /** @description A busca parou no teto do lote antes de fechar a página (só para quem lê o que o perfil alcança): a página pode vir com menos itens do que o pedido e `nextCursor` continua de onde parou. Nunca é silencioso */
                         truncated: boolean;
+                        /** @description Totais agregados do servidor para o recorte (independente da paginação e do filtro de estado/efeito); nulo para quem tem alcance restrito ou na rota por registro */
+                        counts?: {
+                            /** @description Total de execuções no recorte (independente da página e do filtro de estado/efeito) */
+                            total: number;
+                            /** @description Quantas execuções do recorte nasceram hoje no fuso da empresa */
+                            today: number;
+                            /** @description Execuções concluídas com efeito aplicado */
+                            acted: number;
+                            /** @description Execuções concluídas com efeito parcial */
+                            partial: number;
+                            /** @description Execuções concluídas com efeito solicitado, ainda sem confirmação de entrega ou escrita */
+                            pending: number;
+                            /** @description Execuções concluídas com desfecho done mas sem efeito real */
+                            noEffect: number;
+                            /** @description Execuções puladas ou paradas pela regra sem efeito */
+                            skipped: number;
+                            /** @description Execuções concluídas legadas sem registro estruturado de efeito */
+                            unknown: number;
+                            /** @description Execuções em andamento (na fila, rodando ou esperando) */
+                            inProgress: number;
+                            /** @description Execuções que falharam (incluindo falhas confirmadas no efeito assíncrono) */
+                            failed: number;
+                            /** @description Execuções canceladas */
+                            canceled: number;
+                        } | null;
                     };
                 };
             };
