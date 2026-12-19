@@ -115,6 +115,15 @@ function htmlFile(content: string): string {
     return path;
 }
 
+/** Só os bytes importam para a CLI: quem confere se é um PNG de 128 px ou mais é o Nexo. */
+const PNG_BYTES: Buffer = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
+
+function iconFile(bytes: Buffer = PNG_BYTES): string {
+    const path: string = join(mkdtempSync(join(tmpdir(), 'nexo-apps-icon-')), 'logo.png');
+    writeFileSync(path, bytes);
+    return path;
+}
+
 function routesOf(calls: readonly Call[]): string[] {
     return calls.map((call: Call) => `${call.method} ${call.path}`);
 }
@@ -413,5 +422,120 @@ describe('nexo apps update, unpublish, create and open', () => {
         expect(await run(h.context, ['apps', 'open', 'vendas', '--no-browser'])).toBe(0);
         expect(h.opened).toEqual([LINK]);
         expect(h.out()).toBe(`${LINK}\n`);
+    });
+});
+
+describe('nexo apps update and create --icon', () => {
+    const PATCH: string = `PATCH /v1/connect/apps/${APP_ID}`;
+    const OFF_AIR: Record<string, unknown> = { ...SUMMARY, publishedSeq: null };
+
+    it('sends the PNG of the file in base64 with the other fields, and "" takes the icon off', async () => {
+        const h: Harness = harness({ [LIST]: { body: [OFF_AIR] }, [PATCH]: { body: { ...OFF_AIR, iconUrl: 'https://cdn/icon-1.png' } } });
+
+        expect(await run(h.context, ['apps', 'update', 'vendas', '--name', 'Vendas', '--icon', iconFile()])).toBe(0);
+        expect(h.calls[1]).toEqual({
+            method: 'PATCH',
+            path: `/v1/connect/apps/${APP_ID}`,
+            body: { name: 'Vendas', iconPng: PNG_BYTES.toString('base64') }
+        });
+        expect(h.out()).toContain('Ícone trocado.');
+
+        expect(await run(h.context, ['apps', 'update', 'vendas', '--icon', ''])).toBe(0);
+        expect(h.calls[3]?.body).toEqual({ iconPng: null });
+        expect(h.out()).toContain('Ícone tirado.');
+    });
+
+    it('refuses a file it cannot read, an empty one or one over 512 KB without calling the Nexo', async () => {
+        const h: Harness = harness({});
+
+        expect(await run(h.context, ['apps', 'update', 'vendas', '--icon', join(tmpdir(), 'nao-existe-nexo.png')])).toBe(2);
+        expect(await run(h.context, ['apps', 'update', 'vendas', '--icon', iconFile(Buffer.alloc(0))])).toBe(2);
+        expect(await run(h.context, ['apps', 'update', 'vendas', '--icon', iconFile(Buffer.alloc(512 * 1024 + 1))])).toBe(2);
+
+        expect(h.calls).toEqual([]);
+        expect(h.err()).toContain('o Nexo aceita um ícone PNG de até 512 KB');
+    });
+
+    it('shows the refusal of the Nexo when the file is not an icon it takes', async () => {
+        const refusal: unknown = {
+            type: 'connect.app_invalid_icon',
+            title: 'Não foi possível concluir',
+            status: 422,
+            detail: 'O ícone precisa ter pelo menos 128 px de lado.',
+            meta: { reason: 'too_small' }
+        };
+        const h: Harness = harness({ [LIST]: { body: [OFF_AIR] }, [PATCH]: { status: 422, body: refusal } });
+
+        expect(await run(h.context, ['apps', 'update', 'vendas', '--icon', iconFile()])).toBe(1);
+        expect(h.err()).toContain('O ícone precisa ter pelo menos 128 px de lado.');
+    });
+
+    it('says plainly that the API does not take the icon yet when it refuses the field it does not know', async () => {
+        const unknown: unknown = {
+            type: 'validation_failed',
+            title: 'BadRequestException',
+            status: 400,
+            detail: 'Dados inválidos.',
+            meta: {
+                statusCode: 400,
+                message: 'Validation failed',
+                errors: [{ code: 'unrecognized_keys', keys: ['iconPng'], path: [], message: "Unrecognized key(s) in object: 'iconPng'" }]
+            }
+        };
+        const h: Harness = harness({ [LIST]: { body: [OFF_AIR] }, [PATCH]: { status: 400, body: unknown } });
+
+        expect(await run(h.context, ['apps', 'update', 'vendas', '--icon', iconFile()])).toBe(1);
+        expect(h.err()).toContain('A API do Nexo ainda não aceita o ícone pela CLI. Nada foi mudado.');
+
+        const other: Harness = harness({ [LIST]: { body: [OFF_AIR] }, [PATCH]: { status: 400, body: unknown } });
+        expect(await run(other.context, ['apps', 'update', 'vendas', '--name', 'Vendas'])).toBe(1);
+        expect(other.err()).not.toContain('ícone');
+    });
+
+    it('creates the app and then puts the icon on it, off the air, in one command', async () => {
+        const created: unknown = { ...DETAIL, headSeq: 1, publishedSeq: null, versionSeq: 1, previewLink: `${LINK}/editar?previa=1` };
+        const h: Harness = harness({
+            'POST /v1/connect/apps': { status: 201, body: created },
+            [PATCH]: { body: { ...OFF_AIR, iconUrl: 'https://cdn/icon-1.png' } }
+        });
+
+        expect(
+            await run(h.context, [
+                'apps',
+                'create',
+                'vendas',
+                '--name',
+                'Painel de vendas',
+                '--file',
+                htmlFile('<p>1</p>'),
+                '--icon',
+                iconFile()
+            ])
+        ).toBe(0);
+
+        expect(routesOf(h.calls)).toEqual(['POST /v1/connect/apps', PATCH]);
+        expect(h.calls[0]?.body).not.toHaveProperty('iconPng');
+        expect(h.calls[1]?.body).toEqual({ iconPng: PNG_BYTES.toString('base64') });
+        expect(h.out()).toContain('Ícone posto.');
+    });
+
+    it('on create, refuses --icon "" and says the app exists without the icon when the icon is refused', async () => {
+        const nothing: Harness = harness({});
+        expect(await run(nothing.context, ['apps', 'create', 'vendas', '--name', 'Painel de vendas', '--icon', ''])).toBe(2);
+        expect(nothing.calls).toEqual([]);
+
+        const created: unknown = { ...DETAIL, headSeq: 0, publishedSeq: null, versionSeq: null, html: null };
+        const refusal: unknown = {
+            type: 'connect.app_invalid_icon',
+            title: 'Não foi possível concluir',
+            status: 422,
+            detail: 'Não é um PNG.'
+        };
+        const h: Harness = harness({ 'POST /v1/connect/apps': { status: 201, body: created }, [PATCH]: { status: 422, body: refusal } });
+
+        expect(await run(h.context, ['apps', 'create', 'vendas', '--name', 'Painel de vendas', '--icon', iconFile()])).toBe(1);
+        expect(h.err()).toContain('criado em');
+        expect(h.err()).toContain('nexo apps update vendas --icon <arquivo.png>');
+        expect(h.err()).toContain('Não é um PNG.');
     });
 });

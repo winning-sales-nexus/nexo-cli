@@ -46,6 +46,7 @@ function addWriteCommands(apps: Command, context: CliContext): void {
             .argument('<endereço>', 'o endereço do app em /apps/<endereço>: letras minúsculas, números e hífens')
             .option('--name <nome>', 'o nome do app')
             .option('--description <texto>', 'a descrição do app')
+            .option('--icon <arquivo.png>', 'o ícone: um PNG de 128 px de lado ou mais, até 512 KB (512 px fica nítido no atalho)')
             .option('--file <arquivo>', 'o HTML da primeira versão (- para o stdin)')
             .option('-m, --summary <texto>', 'o que esta versão traz')
     ).action(async (slug: string, _options: AppOptions, command: Command) => {
@@ -55,12 +56,13 @@ function addWriteCommands(apps: Command, context: CliContext): void {
         apps
             .command('update')
             .description(
-                'Muda o nome, a descrição, o endereço ou quem abre o app (perfis, equipes, usuários); a lista que vier troca a atual. Com o app no ar, uma pessoa confirma'
+                'Muda o nome, a descrição, o endereço, o ícone ou quem abre o app (perfis, equipes, usuários); a lista que vier troca a atual. Com o app no ar, uma pessoa confirma'
             )
             .argument(...APP_ARGUMENT)
             .option('--name <nome>', 'o nome novo')
             .option('--description <texto>', 'a descrição nova ("" tira)')
             .option('--slug <endereço>', 'o endereço novo em /apps/<endereço>; o link antigo para de abrir')
+            .option('--icon <arquivo.png>', 'o ícone novo: um PNG de 128 px de lado ou mais, até 512 KB ("" tira)')
     ).action(async (ref: string, _options: AppOptions, command: Command) => {
         await appsUpdate(context, ref, command.optsWithGlobals());
     });

@@ -1,4 +1,5 @@
 import { createReadStream, writeFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { appUrlOf } from '../config/environments.js';
 import type { Session } from '../config/session.js';
 import { changeByPerson, reportLines } from '../connect/change-requests.js';
@@ -27,6 +28,7 @@ export interface AppOptions extends GlobalOptions {
     readonly profiles?: string;
     readonly teams?: string;
     readonly users?: string;
+    readonly icon?: string;
     readonly confirm?: string | boolean;
     readonly yes?: boolean;
     readonly browser?: boolean;
@@ -64,6 +66,7 @@ interface AppDetail extends AppSummary {
 
 const APPS: string = '/v1/connect/apps';
 const HTML_MAX_BYTES: number = 512 * 1024;
+const ICON_MAX_BYTES: number = 512 * 1024;
 const UUID: RegExp = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function call(context: CliContext, session: Session, method: HttpMethod, path: string, body?: unknown): Promise<unknown> {
@@ -320,6 +323,54 @@ function textFieldsOf(options: AppOptions): Record<string, string | null> {
     return fields;
 }
 
+/** O ícone como o Nexo recebe: o PNG do arquivo em base64, ou null com `--icon ""`, que tira. Quem confere se é um PNG é o Nexo. */
+async function iconFieldOf(options: AppOptions): Promise<{ readonly iconPng?: string | null }> {
+    if (options.icon === undefined) {
+        return {};
+    }
+    const file: string = options.icon.trim();
+    if (file === '') {
+        return { iconPng: null };
+    }
+    let bytes: Buffer;
+    try {
+        bytes = await readFile(file);
+    } catch {
+        throw usageError(`Não consegui ler ${file}.`);
+    }
+    if (bytes.length === 0) {
+        throw usageError(`${file} está vazio.`);
+    }
+    if (bytes.length > ICON_MAX_BYTES) {
+        throw usageError(`${file} tem ${String(Math.ceil(bytes.length / 1024))} KB; o Nexo aceita um ícone PNG de até 512 KB.`);
+    }
+    return { iconPng: bytes.toString('base64') };
+}
+
+/** Uma API anterior ao ícone pela CLI recusa o campo que não conhece (400, `unrecognized_keys` com `iconPng`). */
+function iconUnknownTo(error: unknown): boolean {
+    if (!(error instanceof NexoApiError) || error.problem.status !== 400) {
+        return false;
+    }
+    const meta: string = JSON.stringify(error.problem.meta ?? {});
+    return meta.includes('unrecognized_keys') && meta.includes('iconPng');
+}
+
+async function withIcon<T>(sent: boolean, act: () => Promise<T>): Promise<T> {
+    try {
+        return await act();
+    } catch (error: unknown) {
+        if (sent && iconUnknownTo(error)) {
+            throw new CliError(
+                'A API do Nexo ainda não aceita o ícone pela CLI. Nada foi mudado.',
+                EXIT_CODES.failure,
+                'Troque o ícone na tela do app, ou peça ao assistente do Nexo Connect (app_update), até a API ser atualizada.'
+            );
+        }
+        throw error;
+    }
+}
+
 function summaryOf(options: AppOptions): Record<string, string> {
     const summary: string = (options.summary ?? '').trim();
     return summary === '' ? {} : { summary };
@@ -339,6 +390,7 @@ export async function appsCreate(context: CliContext, slug: string, options: App
         throw usageError('Diga o nome do app com --name.');
     }
     const html: Record<string, string> = options.file === undefined ? {} : { html: await htmlOf(context, options.file) };
+    const icon: { readonly iconPng?: string } = await newIconOf(options);
     const session: Session = sessionOf(context, options);
     const created: AppDetail = (await call(context, session, 'POST', APPS, {
         ...textFieldsOf(options),
@@ -348,17 +400,46 @@ export async function appsCreate(context: CliContext, slug: string, options: App
         ...html,
         ...summaryOf(options)
     })) as AppDetail;
+    const app: AppDetail = icon.iconPng === undefined ? created : await iconOnCreated(context, session, created, icon);
     if (options.json === true) {
-        printJson(context, created);
+        printJson(context, app);
         return;
     }
     printLine(context, `App ${created.name} criado em ${linkOf(session, created)}.`);
+    if (app.iconUrl !== null) {
+        printLine(context, 'Ícone posto.');
+    }
     printLine(context, accessOf(created));
     if (created.versionSeq === null) {
         printLine(context, `Grave o HTML com: nexo apps push ${created.slug} <arquivo>`);
         return;
     }
     printNextStep(context, created, created.slug);
+}
+
+async function newIconOf(options: AppOptions): Promise<{ readonly iconPng?: string }> {
+    const { iconPng }: { readonly iconPng?: string | null } = await iconFieldOf(options);
+    if (iconPng === null) {
+        throw usageError('Um app novo não tem ícone para tirar: passe o arquivo PNG em --icon.');
+    }
+    return iconPng === undefined ? {} : { iconPng };
+}
+
+/** O app acabou de nascer, fora do ar: o ícone entra direto. Se não entrar, o app fica criado e a mensagem diz como pôr o ícone depois. */
+async function iconOnCreated(
+    context: CliContext,
+    session: Session,
+    created: AppDetail,
+    icon: { readonly iconPng?: string | null }
+): Promise<AppDetail> {
+    try {
+        const updated: AppSummary = (await withIcon(true, () => call(context, session, 'PATCH', appPath(created.id), icon))) as AppSummary;
+        return { ...created, iconUrl: updated.iconUrl, updatedAt: updated.updatedAt };
+    } catch (error: unknown) {
+        printNotice(context, `App ${created.name} criado em ${linkOf(session, created)}, mas sem o ícone.`);
+        printNotice(context, `Para pôr o ícone depois: nexo apps update ${created.slug} --icon <arquivo.png>`);
+        throw error;
+    }
 }
 
 function baseSeqOf(context: CliContext, options: AppOptions, app: AppSummary): number {
@@ -417,16 +498,20 @@ export async function appsPush(context: CliContext, ref: string, file: string | 
     printNextStep(context, written, ref);
 }
 
-function reportUpdated(context: CliContext, session: Session, updated: AppSummary): void {
+function reportUpdated(context: CliContext, session: Session, updated: AppSummary, icon: { readonly iconPng?: string | null }): void {
     printLine(context, `${updated.name} atualizado.`);
+    if (icon.iconPng !== undefined) {
+        printLine(context, icon.iconPng === null ? 'Ícone tirado.' : 'Ícone trocado.');
+    }
     printLine(context, accessOf(updated));
     printLine(context, `Link: ${linkOf(session, updated)}`);
 }
 
 export async function appsUpdate(context: CliContext, ref: string, options: AppOptions): Promise<void> {
-    const patch: Record<string, unknown> = { ...textFieldsOf(options), ...accessFieldsOf(options) };
+    const icon: { readonly iconPng?: string | null } = await iconFieldOf(options);
+    const patch: Record<string, unknown> = { ...textFieldsOf(options), ...accessFieldsOf(options), ...icon };
     if (Object.keys(patch).length === 0) {
-        throw usageError('Diga o que mudar: --name, --description, --slug, --profiles, --teams ou --users.');
+        throw usageError('Diga o que mudar: --name, --description, --slug, --icon, --profiles, --teams ou --users.');
     }
     const session: Session = sessionOf(context, options);
     const app: AppSummary = await resolveApp(context, session, ref);
@@ -436,19 +521,21 @@ export async function appsUpdate(context: CliContext, ref: string, options: AppO
             printJson(context, updated);
             return;
         }
-        reportUpdated(context, session, updated);
+        reportUpdated(context, session, updated, icon);
     };
-    if (app.publishedSeq === null) {
-        await updateNow();
-        return;
-    }
-    await changeByPerson(context, session, {
-        ask: { change: REQUESTED_CHANGES.updateApp, appId: app.id, app: patch },
-        options,
-        report: (result: unknown) => {
-            reportUpdated(context, session, result as AppSummary);
-        },
-        legacy: updateNow
+    await withIcon(icon.iconPng !== undefined, async () => {
+        if (app.publishedSeq === null) {
+            await updateNow();
+            return;
+        }
+        await changeByPerson(context, session, {
+            ask: { change: REQUESTED_CHANGES.updateApp, appId: app.id, app: patch },
+            options,
+            report: (result: unknown) => {
+                reportUpdated(context, session, result as AppSummary, icon);
+            },
+            legacy: updateNow
+        });
     });
 }
 
