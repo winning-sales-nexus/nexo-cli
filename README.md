@@ -248,13 +248,16 @@ nexo apps open vendas --preview --seq 2 --json                    # devolve o pr
 nexo apps push vendas --restore-seq 2 --base-seq 4              # retoma o HTML e o backend da 2 em um novo rascunho
 nexo apps publish vendas                                   # mostra o que muda e espera o sim de uma pessoa
 nexo apps update vendas --profiles <id>,<id> --users ""    # nome, descrição, endereço ou quem abre (a lista troca a atual)
+nexo apps update vendas --icon logo.png                    # troca o ícone (--icon "" tira); no ar, uma pessoa confirma
 nexo apps open vendas                                      # abre /apps/vendas no navegador (--no-browser só mostra o link)
 nexo apps unpublish vendas                                 # espera o sim de uma pessoa; as versões ficam
 ```
 
 `create` com HTML, `get`, `push` e `push --restore-seq` mostram a prévia da versão lida ou gravada. O link continua abrindo essa versão depois de outras edições. Só quem edita consegue abrir. Use `nexo apps open <app> --preview --no-browser` para copiar a URL. Retomar uma versão preserva o histórico e deixa a versão publicada como está.
 
-`<app>` é o endereço ou o id. `push` grava o arquivo (até 512 KB) como versão nova e o que está no ar não muda até `publish`. Com `--base-seq`, a versão que você leu (o `get --out` mostra o comando certo), o Nexo recusa a gravação se outra pessoa ou IA gravou uma versão depois, e a CLI diz qual é a mais nova e como juntar as mudanças; sem ele, grava sobre a mais nova do momento e avisa. `publish`, `unpublish` e o `update` de um app que está no ar mostram o que muda e esperam o sim de uma pessoa. Digite o nome do app no terminal ou use o comando `confirmar` mostrado na prévia. Com o app fora do ar, `update` muda na hora. `publish --seq` publica uma versão específica. Ler pede `context:read`; criar, gravar, mudar e publicar pedem `connectors:write`. Todos aceitam `--json`. O ícone do app se sobe na tela do app no Nexo.
+`<app>` é o endereço ou o id. `push` grava o arquivo (até 512 KB) como versão nova e o que está no ar não muda até `publish`. Com `--base-seq`, a versão que você leu (o `get --out` mostra o comando certo), o Nexo recusa a gravação se outra pessoa ou IA gravou uma versão depois, e a CLI diz qual é a mais nova e como juntar as mudanças; sem ele, grava sobre a mais nova do momento e avisa. `publish`, `unpublish` e o `update` de um app que está no ar mostram o que muda e esperam o sim de uma pessoa. Digite o nome do app no terminal ou use o comando `confirmar` mostrado na prévia. Com o app fora do ar, `update` muda na hora. `publish --seq` publica uma versão específica. Ler pede `context:read`; criar, gravar, mudar e publicar pedem `connectors:write`. Todos aceitam `--json`.
+
+`--icon <arquivo.png>` manda o ícone do app, em `update` e em `create`: um PNG de 128 px de lado ou mais, até 512 KB, com ou sem transparência. Para ficar nítido no atalho da área de trabalho, use 512 px. Quem confere a imagem é o Nexo, que recusa um arquivo que não é PNG (SVG e JPG também) e diz o motivo. Com o app no ar, o ícone novo entra só depois do sim de uma pessoa, como o nome. `--icon ""` tira o ícone. Em `create`, o ícone entra logo depois de o app ser criado; se o Nexo recusar, o app fica criado sem ícone e a CLI mostra o comando para pôr depois. Uma API do Nexo anterior ao ícone pela CLI responde que ainda não aceita o campo, e nada muda.
 
 ## As automações
 

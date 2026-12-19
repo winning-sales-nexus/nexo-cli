@@ -164,6 +164,10 @@ const APP_VIEW: unknown = {
     versionSeq: 3
 };
 
+const ICON: Buffer = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const ICON_FILE: string = join(mkdtempSync(join(tmpdir(), 'nexo-confirm-icon-')), 'logo.png');
+writeFileSync(ICON_FILE, ICON);
+
 describe('nexo connect: a person confirms each change (CU12)', () => {
     const asks: readonly (readonly [string[], Record<string, unknown>])[] = [
         [connect('publish'), { change: 'publicar', connectorId: CONNECTOR }],
@@ -215,7 +219,8 @@ describe('nexo connect: a person confirms each change (CU12)', () => {
         ],
         [['apps', 'publish', APP, '--seq', '3'], { change: 'publicar_app', appId: APP, seq: 3 }],
         [['apps', 'unpublish', APP], { change: 'tirar_app_do_ar', appId: APP }],
-        [['apps', 'update', APP, '--slug', 'vendas-novo'], { change: 'mudar_app', appId: APP, app: { slug: 'vendas-novo' } }]
+        [['apps', 'update', APP, '--slug', 'vendas-novo'], { change: 'mudar_app', appId: APP, app: { slug: 'vendas-novo' } }],
+        [['apps', 'update', APP, '--icon', ICON_FILE], { change: 'mudar_app', appId: APP, app: { iconPng: ICON.toString('base64') } }]
     ];
     const reads: Record<string, Route> = {
         [`GET /v1/connect/agents/${AGENT}`]: () => AGENT_VIEW,
@@ -254,6 +259,25 @@ describe('nexo connect: a person confirms each change (CU12)', () => {
         const local: Harness = harness(asking());
         expect(await run(local.context, connect('run-now', '--confirm'))).toBe(2);
         expect(local.posts()).toEqual([]);
+    });
+
+    it('with the app on the air, an API before the icon refuses the field and the CLI says so, with nothing asked', async () => {
+        const h: Harness = harness({
+            [`GET /v1/connect/apps/${APP}`]: () => APP_VIEW,
+            [`GET ${ASK}/${REQUEST}`]: () => requestOf(),
+            [`POST ${ASK}`]: () =>
+                json(400, {
+                    type: 'validation_failed',
+                    title: 'BadRequestException',
+                    status: 400,
+                    detail: 'Dados inválidos.',
+                    meta: { errors: [{ code: 'unrecognized_keys', keys: ['iconPng'], path: ['app'], message: 'Unrecognized key(s)' }] }
+                })
+        });
+
+        expect(await run(h.context, ['apps', 'update', APP, '--icon', ICON_FILE])).toBe(1);
+
+        expect(h.err()).toContain('A API do Nexo ainda não aceita o ícone pela CLI. Nada foi mudado.');
     });
 
     it('in a terminal, the name typed confirms and the change is reported', async () => {
