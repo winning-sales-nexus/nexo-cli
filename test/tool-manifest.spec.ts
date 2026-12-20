@@ -80,8 +80,13 @@ describe('COMMAND_TOOLS', () => {
         expect(COMMAND_TOOLS['nexo apps push']).toEqual({ key: 'app_version_write' });
     });
 
-    it('covers the 153 commands and only uses known keys or a non-empty reason', () => {
-        expect(Object.keys(COMMAND_TOOLS)).toHaveLength(153);
+    it('maps deleting an app to app_update, which deletes with apagar, as unpublishing does with despublicar', () => {
+        expect(COMMAND_TOOLS['nexo apps delete']).toEqual({ key: 'app_update' });
+        expect(COMMAND_TOOLS['nexo apps unpublish']).toEqual({ key: 'app_update' });
+    });
+
+    it('covers the 154 commands and only uses known keys or a non-empty reason', () => {
+        expect(Object.keys(COMMAND_TOOLS)).toHaveLength(154);
         const known: ReadonlySet<string> = new Set(TOOL_KEYS);
         for (const [path, declaration] of Object.entries(COMMAND_TOOLS)) {
             if ('none' in declaration) {

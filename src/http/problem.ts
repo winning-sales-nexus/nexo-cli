@@ -83,6 +83,7 @@ const HINT_BY_TYPE: Readonly<Record<string, string | null>> = {
     'connect.change_request_closed': 'Consulte o pedido antes de solicitar uma nova prévia.',
     'connect.confirmation_stale': 'Mudou algo depois do pedido: rode o comando de novo e confira o que muda.',
     'connect.pause_before_delete': 'Só se apaga um conector pausado ou em rascunho: pause antes com `nexo connect pause`.',
+    'connect.app_on_air': 'Tire o app do ar antes com `nexo apps unpublish <app>` e peça para apagar de novo.',
     'connect.run_in_progress': 'Há uma execução em andamento: espere terminar (veja `nexo connect runs`) e tente de novo.',
     'agents.template_required': 'Diga o modelo da versão nova com --template <id>.',
     'skills.not_found': 'Veja as skills no seu alcance com `nexo skills list`.'

@@ -1,5 +1,5 @@
 import type { Command } from 'commander';
-import { appsCreate, appsGet, appsList, appsOpen, appsPublish, appsPush, appsUnpublish, appsUpdate } from './commands/apps.js';
+import { appsCreate, appsDelete, appsGet, appsList, appsOpen, appsPublish, appsPush, appsUnpublish, appsUpdate } from './commands/apps.js';
 import type { AppOptions } from './commands/apps.js';
 import { legacyApproval } from './connect/legacy-approval.js';
 import type { CliContext } from './context.js';
@@ -98,6 +98,15 @@ function addPublishCommands(apps: Command, context: CliContext): void {
         });
 }
 
+function addDeleteCommand(apps: Command, context: CliContext): void {
+    apps.command('delete')
+        .description('Apaga para sempre um app fora do ar, com as versões e o ícone; mostra o que muda e apaga depois do sim de uma pessoa')
+        .argument(...APP_ARGUMENT)
+        .action(async (ref: string, _options: AppOptions, command: Command) => {
+            await appsDelete(context, ref, command.optsWithGlobals());
+        });
+}
+
 export function addAppCommands(program: Command, context: CliContext): void {
     const apps: Command = program
         .command('apps')
@@ -105,4 +114,5 @@ export function addAppCommands(program: Command, context: CliContext): void {
     addReadCommands(apps, context);
     addWriteCommands(apps, context);
     addPublishCommands(apps, context);
+    addDeleteCommand(apps, context);
 }
