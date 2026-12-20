@@ -219,6 +219,7 @@ describe('nexo connect: a person confirms each change (CU12)', () => {
         ],
         [['apps', 'publish', APP, '--seq', '3'], { change: 'publicar_app', appId: APP, seq: 3 }],
         [['apps', 'unpublish', APP], { change: 'tirar_app_do_ar', appId: APP }],
+        [['apps', 'delete', APP], { change: 'apagar_app', appId: APP }],
         [['apps', 'update', APP, '--slug', 'vendas-novo'], { change: 'mudar_app', appId: APP, app: { slug: 'vendas-novo' } }],
         [['apps', 'update', APP, '--icon', ICON_FILE], { change: 'mudar_app', appId: APP, app: { iconPng: ICON.toString('base64') } }]
     ];
@@ -776,5 +777,119 @@ describe('nexo apps update: off the air nobody is asked (CU12)', () => {
 
         expect(h.err()).toContain('digite o nome do app (Painel de vendas)');
         expect(h.out()).toContain('No ar: versão 2');
+    });
+});
+
+describe('nexo apps delete: a person confirms, and only an app off the air goes', () => {
+    const OFF_AIR: Record<string, unknown> = { ...(APP_VIEW as Record<string, unknown>), publishedSeq: null };
+    const DELETION: Record<string, unknown> = {
+        change: 'apagar_app',
+        connectorId: null,
+        appId: APP,
+        subjectName: 'Painel de vendas',
+        title: 'Apagar Painel de vendas',
+        changes: [
+            'Para sempre: o Nexo apaga o app, todas as versões e o ícone, e não há como desfazer.',
+            'Depois, ninguém poderá exportar os dados do app pelo inventário.'
+        ],
+        link: `https://app.nexo.winningsales.com.br/apps/vendas?foco=pedido:${REQUEST}`
+    };
+    const listed: Record<string, Route> = { ['GET /v1/connect/apps']: () => [OFF_AIR] };
+
+    it('by its address, asks for apagar_app and deletes once after the name of the app is typed', async () => {
+        const h: Harness = harness({ ...asking({ appId: APP, deleted: true }, DELETION), ...listed }, { typed: 'Painel de vendas\n' });
+
+        expect(await run(h.context, ['apps', 'delete', 'vendas'])).toBe(0);
+
+        expect(h.posts()).toEqual([
+            { method: 'POST', path: ASK, body: { change: 'apagar_app', appId: APP } },
+            { method: 'POST', path: `${ASK}/${REQUEST}/confirm`, body: { name: 'Painel de vendas' } }
+        ]);
+        expect(h.err()).toContain('digite o nome do app (Painel de vendas)');
+        expect(h.out()).toContain('Apagar Painel de vendas');
+        expect(h.out()).toContain('não há como desfazer');
+        expect(h.out()).toContain('Painel de vendas foi apagado, com as versões e o ícone.');
+    });
+
+    it('a name that does not match deletes nothing and leaves the confirm command', async () => {
+        const h: Harness = harness({ ...asking(null, DELETION), ...listed }, { typed: 'vendas\n' });
+
+        expect(await run(h.context, ['apps', 'delete', 'vendas'])).toBe(0);
+
+        expect(h.posts().map((call: Call) => call.path)).toEqual([ASK]);
+        expect(h.err()).toContain('O nome não confere, e nada foi confirmado');
+        expect(h.err()).toContain(`nexo connect confirmar ${REQUEST}`);
+    });
+
+    it('--json returns the preview that says it is permanent, and confirmar deletes it', async () => {
+        const h: Harness = harness({ ...asking(null, DELETION), ...listed }, { token: KEY });
+
+        expect(await run(h.context, ['apps', 'delete', 'vendas', '--json'])).toBe(0);
+
+        const preview: { title: string; changes: string[]; confirmCommand: string } = JSON.parse(h.out()) as {
+            title: string;
+            changes: string[];
+            confirmCommand: string;
+        };
+        expect(preview.title).toBe('Apagar Painel de vendas');
+        expect(preview.changes[0]).toContain('Para sempre');
+        expect(preview.confirmCommand).toBe(`nexo connect confirmar ${REQUEST} --json`);
+        expect(h.posts()).toEqual([{ method: 'POST', path: ASK, body: { change: 'apagar_app', appId: APP } }]);
+
+        const second: Harness = harness(asking({ appId: APP, deleted: true }, DELETION), { token: KEY });
+        expect(await run(second.context, preview.confirmCommand.split(' ').slice(1))).toBe(0);
+        expect(second.posts()).toEqual([{ method: 'POST', path: `${ASK}/${REQUEST}/confirm`, body: { name: 'Painel de vendas' } }]);
+        expect(JSON.parse(second.out())).toMatchObject({ status: 'done', result: { appId: APP, deleted: true } });
+    });
+
+    it('an app on the air is refused at the request, nothing is pending, and the CLI points to unpublish', async () => {
+        const h: Harness = harness(
+            {
+                ['GET /v1/connect/apps']: () => [APP_VIEW],
+                [`POST ${ASK}`]: () =>
+                    problem(409, 'connect.app_on_air', 'Este app está no ar: tire-o do ar antes de apagar. Nada foi apagado.')
+            },
+            { typed: 'Painel de vendas\n' }
+        );
+
+        expect(await run(h.context, ['apps', 'delete', 'vendas'])).toBe(1);
+
+        expect(h.posts()).toEqual([{ method: 'POST', path: ASK, body: { change: 'apagar_app', appId: APP } }]);
+        expect(h.err()).toContain('tire-o do ar antes de apagar');
+        expect(h.err()).toContain('nexo apps unpublish vendas');
+    });
+
+    it('the same refusal, seen from the id, names the id in the unpublish command', async () => {
+        const h: Harness = harness({
+            [`GET /v1/connect/apps/${APP}`]: () => APP_VIEW,
+            [`POST ${ASK}`]: () => problem(409, 'connect.app_on_air', 'Este app está no ar.')
+        });
+
+        expect(await run(h.context, ['apps', 'delete', APP])).toBe(1);
+
+        expect(h.err()).toContain(`nexo apps unpublish ${APP}`);
+    });
+
+    it('an app not found by slug or by id (unseen, or of another company, which the API answers 404) is asked nothing', async () => {
+        const unseen: Harness = harness({ ...asking(null, DELETION), ...listed });
+        expect(await run(unseen.context, ['apps', 'delete', 'outro-app'])).toBe(5);
+        expect(unseen.err()).toContain('Não achei o app outro-app');
+        expect(unseen.posts()).toEqual([]);
+
+        const elsewhere: Harness = harness(asking(null, DELETION));
+        expect(await run(elsewhere.context, ['apps', 'delete', APP])).toBe(5);
+        expect(elsewhere.posts()).toEqual([]);
+    });
+
+    it('an app the person sees but does not edit is refused as not found at the request', async () => {
+        const h: Harness = harness(
+            { ...listed, [`POST ${ASK}`]: () => problem(404, 'connect.app_not_found', 'App não encontrado.') },
+            { typed: 'Painel de vendas\n' }
+        );
+
+        expect(await run(h.context, ['apps', 'delete', 'vendas'])).toBe(5);
+
+        expect(h.posts().map((call: Call) => call.path)).toEqual([ASK]);
+        expect(h.err()).toContain('App não encontrado.');
     });
 });

@@ -614,6 +614,28 @@ async function unpublishLocally(
     });
 }
 
+/** Um app no ar não se apaga: a recusa do Nexo ganha o comando que tira este app do ar. */
+function onAirOf(error: unknown, ref: string): unknown {
+    if (!(error instanceof NexoApiError) || error.problem.type !== 'connect.app_on_air') {
+        return error;
+    }
+    return new NexoApiError(error.problem, `Tire o app do ar antes com \`nexo apps unpublish ${ref}\` e peça para apagar de novo.`);
+}
+
+export async function appsDelete(context: CliContext, ref: string, options: AppOptions): Promise<void> {
+    const session: Session = sessionOf(context, options);
+    const app: AppSummary = await resolveApp(context, session, ref);
+    await changeByPerson(context, session, {
+        ask: { change: REQUESTED_CHANGES.deleteApp, appId: app.id },
+        options,
+        report: () => {
+            printLine(context, `${app.name} foi apagado, com as versões e o ícone.`);
+        }
+    }).catch((error: unknown) => {
+        throw onAirOf(error, ref);
+    });
+}
+
 export async function appsOpen(context: CliContext, ref: string, options: AppOptions): Promise<void> {
     if (options.preview || options.seq !== undefined) {
         return appsPreview(context, ref, options);

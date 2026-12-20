@@ -25,7 +25,8 @@ export const REQUESTED_CHANGES = {
     delete: 'apagar',
     publishApp: 'publicar_app',
     unpublishApp: 'tirar_app_do_ar',
-    updateApp: 'mudar_app'
+    updateApp: 'mudar_app',
+    deleteApp: 'apagar_app'
 } as const;
 
 export type RequestedChange = (typeof REQUESTED_CHANGES)[keyof typeof REQUESTED_CHANGES];

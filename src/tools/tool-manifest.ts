@@ -260,6 +260,7 @@ export const COMMAND_TOOLS: Readonly<Record<string, ToolDeclaration>> = {
     'nexo apps update': { key: 'app_update' },
     'nexo apps publish': { key: ['app_publish_preview', 'app_publish'] },
     'nexo apps unpublish': { key: 'app_update' },
+    'nexo apps delete': { key: 'app_update' },
     'nexo erp list': { key: 'erp_consultas' },
     'nexo erp query': { key: 'erp_consultar' },
     'nexo erp action': { key: ['erp_acao_previa', 'erp_acao_aplicar'] },

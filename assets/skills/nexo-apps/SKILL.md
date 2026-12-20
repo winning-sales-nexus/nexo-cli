@@ -38,6 +38,7 @@ Um **Nexo App** é um HTML só (HTML, CSS e JS no mesmo arquivo, até 512 KB) qu
 - `ai: ["ask"]` deixa o código pedir ao Nexo com `ctx.ai.ask`: decidir entre opções, ler campos de um texto ou escrever um texto, com o que a empresa ensinou a ele. Uma visualização que chamava uma IA por fora passa a pedir por aqui, sem chave. Gasta a franquia de IA da empresa.
 - Publicar nunca apaga um campo nem troca o tipo dele: para mudar o tipo, crie outro campo.
 - `app_update` com `pausado: true` para as operações do app, sem despublicar; no ar, depois do sim da pessoa na conversa.
+- `app_update` com `apagar: true` apaga o app para sempre, com as versões e o ícone, só fora do ar e sempre depois do sim da pessoa na conversa. No ar, tire-o do ar antes (`app_update` com `despublicar`).
 
 ### As chamadas de outro sistema viram operações de um conector
 
@@ -176,6 +177,7 @@ Pela `nexo` CLI:
 4. `nexo apps update <app> --teams <id> --users <id>` muda título, slug ou quem abre.
 5. `nexo apps publish <app> --seq <n>` pede a publicação e mostra o que muda. Quem confirma é a pessoa: num terminal interativo, digitando o nome do app. Fora dele, rode com `--json`, mostre `title` e as `changes` e, só com o sim explícito dela nesta conversa depois da prévia, execute o `confirmCommand` (`nexo connect confirmar <id>`); se ela disser não, o `refuseCommand`. `nexo apps unpublish <app>` tira do ar, com o mesmo sim, e `nexo apps update` também o pede quando o app já está no ar.
 6. `nexo apps open <app>` abre o app publicado.
+7. `nexo apps delete <app>` apaga para sempre um app fora do ar, com todas as versões e o ícone. Pede o mesmo sim da pessoa, e a prévia diz que não há como desfazer. Com o app no ar, o Nexo recusa: rode antes `nexo apps unpublish <app>`.
 
 Quando a pessoa pedir a publicação pelo MCP do Nexo Connect, siga `app_create` → `app_version_write` (com `baseSeq`) → `app_update` (`allowedProfileIds`, `allowedTeamIds`, `allowedUserIds`) → `app_publish_preview`, que pede a publicação. Mostre o que muda e siga o próximo passo que o pedido traz: só a pessoa confirma, e `app_publish` com o `confirmation.token` diz em que pé está. Com o app no ar, `app_update` espera o mesmo sim.
 
