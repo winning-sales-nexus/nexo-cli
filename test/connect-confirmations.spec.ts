@@ -870,7 +870,7 @@ describe('nexo apps delete: a person confirms, and only an app off the air goes'
         expect(h.err()).toContain(`nexo apps unpublish ${APP}`);
     });
 
-    it('an app the person does not see, or one of another company, is not found and nothing is asked', async () => {
+    it('an app not found by slug or by id (unseen, or of another company, which the API answers 404) is asked nothing', async () => {
         const unseen: Harness = harness({ ...asking(null, DELETION), ...listed });
         expect(await run(unseen.context, ['apps', 'delete', 'outro-app'])).toBe(5);
         expect(unseen.err()).toContain('Não achei o app outro-app');
