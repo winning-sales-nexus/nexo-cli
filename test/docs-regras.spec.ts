@@ -1,5 +1,4 @@
-import { mkdtempSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
@@ -12,6 +11,7 @@ import type { SearchHit } from '../src/docs/search.js';
 import { sectionNamed, sectionsOf, shownText } from '../src/docs/sections.js';
 import type { DocSection, ShownText } from '../src/docs/sections.js';
 import { run } from '../src/run.js';
+import { temporaryDirectory } from './support/temporary-directory.js';
 
 const FULL: string = readFileSync(join(import.meta.dirname, 'fixtures/llms-full-regras.txt'), 'utf8');
 
@@ -31,7 +31,7 @@ function harness(): Harness {
     stderr.on('data', (chunk: Buffer) => (err += chunk.toString()));
     const urls: string[] = [];
     const context: CliContext = {
-        store: new CredentialsStore(mkdtempSync(join(tmpdir(), 'nexo-config-'))),
+        store: new CredentialsStore(temporaryDirectory('nexo-config-')),
         env: {},
         stdin: Readable.from(['']),
         stdout,

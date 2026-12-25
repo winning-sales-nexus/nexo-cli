@@ -1,5 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
@@ -7,6 +6,7 @@ import { CredentialsStore } from '../src/config/credentials-store.js';
 import type { CliContext } from '../src/context.js';
 import type { FetchFunction } from '../src/http/nexo-client.js';
 import { run } from '../src/run.js';
+import { temporaryDirectory } from './support/temporary-directory.js';
 
 const API: string = 'https://mcp-nexo.winningsales.com.br';
 
@@ -44,7 +44,7 @@ function harness(routes: Readonly<Record<string, { status?: number; body: unknow
         );
     };
     const context: CliContext = {
-        store: new CredentialsStore(mkdtempSync(join(tmpdir(), 'nexo-templates-'))),
+        store: new CredentialsStore(temporaryDirectory('nexo-templates-')),
         env: { NEXO_TOKEN: `nexo_pat_${'d'.repeat(38)}` },
         stdin: Readable.from([stdinText]),
         stdout,
@@ -125,7 +125,7 @@ const CHANGES_PREVIEW: string = 'POST /v1/message-template-changes/preview';
 const CHANGES_APPLY: string = 'POST /v1/message-template-changes/apply';
 
 function directory(): string {
-    return mkdtempSync(join(tmpdir(), 'nexo-templates-files-'));
+    return temporaryDirectory('nexo-templates-files-');
 }
 
 describe('nexo templates list and get', () => {

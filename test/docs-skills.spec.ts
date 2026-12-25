@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
@@ -11,6 +10,7 @@ import { pageNamed, searchPages } from '../src/docs/search.js';
 import { run } from '../src/run.js';
 import { BLOCK_END, BLOCK_START, withAgentsBlock } from '../src/skills/targets.js';
 import { bundledSkills } from '../src/skills/skill-files.js';
+import { temporaryDirectory } from './support/temporary-directory.js';
 
 const FULL: string = [
     '<SYSTEM>docs</SYSTEM>',
@@ -42,12 +42,12 @@ interface Harness {
 }
 
 function harness(): Harness {
-    const directory: string = mkdtempSync(join(tmpdir(), 'nexo-project-'));
+    const directory: string = temporaryDirectory('nexo-project-');
     const stdout: PassThrough = new PassThrough();
     let out: string = '';
     stdout.on('data', (chunk: Buffer) => (out += chunk.toString()));
     const context: CliContext = {
-        store: new CredentialsStore(mkdtempSync(join(tmpdir(), 'nexo-config-'))),
+        store: new CredentialsStore(temporaryDirectory('nexo-config-')),
         env: {},
         stdin: Readable.from(['']),
         stdout,

@@ -1,7 +1,4 @@
 import { createHash } from 'node:crypto';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
 import type { UrlOpener } from '../src/auth/open-browser.js';
@@ -10,6 +7,7 @@ import type { OAuthProfile } from '../src/config/credentials-store.js';
 import type { CliContext } from '../src/context.js';
 import type { FetchFunction } from '../src/http/nexo-client.js';
 import { run } from '../src/run.js';
+import { temporaryDirectory } from './support/temporary-directory.js';
 
 const API: string = 'https://mcp-nexo.winningsales.com.br';
 
@@ -73,7 +71,7 @@ function harness(answer: Answer, opener?: (opened: string[]) => UrlOpener): Harn
         return Promise.resolve(answer(call));
     };
     const context: CliContext = {
-        store: new CredentialsStore(mkdtempSync(join(tmpdir(), 'nexo-oauth-'))),
+        store: new CredentialsStore(temporaryDirectory('nexo-oauth-')),
         env: {},
         stdin: Readable.from(['']),
         stdout: new PassThrough(),

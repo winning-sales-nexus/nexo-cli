@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -7,6 +6,7 @@ import { CredentialsStore } from '../src/config/credentials-store.js';
 import type { CliContext } from '../src/context.js';
 import type { FetchFunction } from '../src/http/nexo-client.js';
 import { run } from '../src/run.js';
+import { temporaryDirectory } from './support/temporary-directory.js';
 
 const API: string = 'https://mcp-nexo.winningsales.com.br';
 const AREA: string = '0192b2f0-0000-7000-8000-0000000000a1';
@@ -72,7 +72,7 @@ function harness(routes: Routes): Harness {
         );
     };
     const context: CliContext = {
-        store: new CredentialsStore(mkdtempSync(join(tmpdir(), 'nexo-import-'))),
+        store: new CredentialsStore(temporaryDirectory('nexo-import-')),
         env: { NEXO_TOKEN: `nexo_pat_${'d'.repeat(38)}` },
         stdin: Readable.from(['']),
         stdout,
@@ -126,7 +126,7 @@ function sequence(h: Harness): readonly string[] {
 let folder: string;
 
 beforeEach(() => {
-    folder = mkdtempSync(join(tmpdir(), 'nexo-project-'));
+    folder = temporaryDirectory('nexo-project-');
     mkdirSync(join(folder, 'notas'));
     mkdirSync(join(folder, '.git'));
     writeFileSync(join(folder, 'SKILL.md'), '---\nname: follow-up\ndescription: quando escrever\n---\ncorpo');
@@ -188,7 +188,7 @@ describe('nexo brain import', () => {
     });
 
     it('refuses a folder containing only SKILL.md and points to nexo skills create --file', async () => {
-        const only: string = mkdtempSync(join(tmpdir(), 'nexo-only-skills-'));
+        const only: string = temporaryDirectory('nexo-only-skills-');
         writeFileSync(join(only, 'SKILL.md'), '---\nname: "follow-up"\ndescription: "Após demo"\n---\n\nEnvie resumo em 24h.');
         const h: Harness = harness({});
 
@@ -385,7 +385,7 @@ describe('nexo brain import', () => {
     });
 
     it('sends the base name as the file and the relative path as the name, so two objecoes.md in different folders stay apart', async () => {
-        const project: string = mkdtempSync(join(tmpdir(), 'nexo-names-'));
+        const project: string = temporaryDirectory('nexo-names-');
         mkdirSync(join(project, 'vendas'));
         mkdirSync(join(project, 'suporte'));
         writeFileSync(join(project, 'vendas', 'objecoes.md'), 'vendas');
@@ -402,7 +402,7 @@ describe('nexo brain import', () => {
     });
 
     it('does not break on a path longer than 255 characters: the file name is the base one and the name keeps the last 200', async () => {
-        const project: string = mkdtempSync(join(tmpdir(), 'nexo-long-'));
+        const project: string = temporaryDirectory('nexo-long-');
         const deep: string = join(project, 'a'.repeat(100), 'b'.repeat(100), 'c'.repeat(100));
         mkdirSync(deep, { recursive: true });
         writeFileSync(join(deep, 'objecoes.md'), 'texto');
@@ -436,7 +436,7 @@ describe('nexo brain import', () => {
         expect(h.err()).toContain('2 documento(s)');
         expect(h.err()).toContain('Ignorado: SKILL.md');
 
-        const empty: string = mkdtempSync(join(tmpdir(), 'nexo-empty-'));
+        const empty: string = temporaryDirectory('nexo-empty-');
         writeFileSync(join(empty, 'foto.png'), 'png');
         expect(await run(h.context, ['brain', 'import', empty, '--scope', 'company', '--yes'])).toBe(2);
         expect(h.err()).toContain('Não há documentos para importar nesta pasta.');

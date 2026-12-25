@@ -1,12 +1,10 @@
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
 import { CredentialsStore } from '../src/config/credentials-store.js';
 import type { CliContext } from '../src/context.js';
 import type { FetchFunction } from '../src/http/nexo-client.js';
 import { run } from '../src/run.js';
+import { temporaryDirectory } from './support/temporary-directory.js';
 
 const API: string = 'https://mcp-nexo.winningsales.com.br';
 const ACOPLAST: string = '0192b2f0-0000-7000-8000-00000000a001';
@@ -63,7 +61,7 @@ function harness(answer: (call: Call) => Response, stdin: CliContext['stdin'] = 
         return Promise.resolve(answer(call));
     };
     const context: CliContext = {
-        store: new CredentialsStore(mkdtempSync(join(tmpdir(), 'nexo-platform-'))),
+        store: new CredentialsStore(temporaryDirectory('nexo-platform-')),
         env: { NEXO_TOKEN: `nexo_pat_${'e'.repeat(38)}` },
         stdin,
         stdout,

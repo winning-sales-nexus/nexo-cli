@@ -1,5 +1,4 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
@@ -7,6 +6,7 @@ import { CredentialsStore } from '../src/config/credentials-store.js';
 import type { CliContext } from '../src/context.js';
 import type { FetchFunction } from '../src/http/nexo-client.js';
 import { run } from '../src/run.js';
+import { temporaryDirectory } from './support/temporary-directory.js';
 
 const API: string = 'https://mcp-nexo.winningsales.com.br';
 
@@ -51,7 +51,7 @@ function harness(routes: Readonly<Record<string, { status?: number; body: unknow
         );
     };
     const context: CliContext = {
-        store: new CredentialsStore(mkdtempSync(join(tmpdir(), 'nexo-agents-'))),
+        store: new CredentialsStore(temporaryDirectory('nexo-agents-')),
         env: { NEXO_TOKEN: `nexo_pat_${'d'.repeat(38)}` },
         stdin: stdinOf(answer),
         stdout,
@@ -356,7 +356,7 @@ describe('nexo agents guides', () => {
     });
 
     it('creates a guide with name, description and the text of a file', async () => {
-        const file: string = join(mkdtempSync(join(tmpdir(), 'nexo-guide-')), 'guia.md');
+        const file: string = join(temporaryDirectory('nexo-guide-'), 'guia.md');
         writeFileSync(file, 'Linha 1\nLinha 2');
         const h: Harness = harness({ [`POST ${GUIDES}`]: { status: 201, body: GUIDE } });
 

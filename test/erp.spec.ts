@@ -1,5 +1,4 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
@@ -7,6 +6,7 @@ import { CredentialsStore } from '../src/config/credentials-store.js';
 import type { CliContext } from '../src/context.js';
 import type { FetchFunction } from '../src/http/nexo-client.js';
 import { run } from '../src/run.js';
+import { temporaryDirectory } from './support/temporary-directory.js';
 
 const TOKEN: string = `nexo_pat_${'b'.repeat(38)}`;
 const API: string = 'https://mcp-nexo.winningsales.com.br';
@@ -64,7 +64,7 @@ function harness(routes: Readonly<Record<string, Route>>, options: { readonly tt
     const stdin: Readable = Readable.from([options.stdin ?? '']);
     Object.assign(stdin, { isTTY: options.tty === true });
     const context: CliContext = {
-        store: new CredentialsStore(mkdtempSync(join(tmpdir(), 'nexo-erp-config-'))),
+        store: new CredentialsStore(temporaryDirectory('nexo-erp-config-')),
         env: { NEXO_TOKEN: TOKEN },
         stdin,
         stdout,
@@ -157,7 +157,7 @@ describe('nexo erp list', () => {
 describe('nexo erp query', () => {
     it('sends the args from JSON and from a file, and shows the result', async () => {
         const h: Harness = harness({ [QUERY]: () => ({ id: QUERY_ID, saida: { saldo: 7 }, emCache: false }) });
-        const file: string = join(mkdtempSync(join(tmpdir(), 'nexo-erp-')), 'args.json');
+        const file: string = join(temporaryDirectory('nexo-erp-'), 'args.json');
         writeFileSync(file, '{"sku":"B-2"}');
 
         expect(await run(h.context, ['erp', 'query', QUERY_ID, '--args', '{"sku":"A-1"}'])).toBe(0);
