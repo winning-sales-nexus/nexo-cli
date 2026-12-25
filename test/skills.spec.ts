@@ -1,5 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
@@ -7,6 +6,7 @@ import { CredentialsStore } from '../src/config/credentials-store.js';
 import type { CliContext } from '../src/context.js';
 import type { FetchFunction } from '../src/http/nexo-client.js';
 import { run } from '../src/run.js';
+import { temporaryDirectory } from './support/temporary-directory.js';
 
 const API: string = 'https://mcp-nexo.winningsales.com.br';
 const ID: string = '0192b2f0-0000-7000-8000-000000000201';
@@ -73,7 +73,7 @@ function harness(routes: Readonly<Record<string, RouteDef>>, options: { readonly
         );
     };
     const context: CliContext = {
-        store: new CredentialsStore(mkdtempSync(join(tmpdir(), 'nexo-skills-'))),
+        store: new CredentialsStore(temporaryDirectory('nexo-skills-')),
         env: options.login === false ? {} : { NEXO_TOKEN: `nexo_pat_${'d'.repeat(38)}` },
         stdin: Readable.from([options.stdin ?? '']),
         stdout,
@@ -183,7 +183,7 @@ describe('nexo skills reads (/v1/agent-skills)', () => {
         expect(h.out()).toContain('Histórico (2):');
         expect(h.out()).toContain('v1  [Milo]');
 
-        const zipOut: string = join(mkdtempSync(join(tmpdir(), 'nexo-skill-export-')), 'export.zip');
+        const zipOut: string = join(temporaryDirectory('nexo-skill-export-'), 'export.zip');
         expect(await run(h.context, ['skills', 'show', ID, '--export', zipOut])).toBe(0);
         expect(Array.from(readFileSync(zipOut))).toEqual([0x50, 0x4b, 0x03, 0x04]);
     });
@@ -223,7 +223,7 @@ describe('nexo skills writes (/v1/agent-skills)', () => {
             }
         });
 
-        const pkgFile: string = join(mkdtempSync(join(tmpdir(), 'nexo-skill-pkg-')), 'demo.skill');
+        const pkgFile: string = join(temporaryDirectory('nexo-skill-pkg-'), 'demo.skill');
         writeFileSync(pkgFile, 'zip-bytes');
         const upload: Harness = harness({
             'POST /v1/agent-skills/upload': { status: 201, body: { created: [{ ...DETAIL, currentVersion: 1 }], total: 1 } }

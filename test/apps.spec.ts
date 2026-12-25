@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
@@ -7,6 +7,7 @@ import { CredentialsStore } from '../src/config/credentials-store.js';
 import type { CliContext } from '../src/context.js';
 import type { FetchFunction } from '../src/http/nexo-client.js';
 import { run } from '../src/run.js';
+import { temporaryDirectory } from './support/temporary-directory.js';
 
 const API: string = 'https://mcp-nexo.winningsales.com.br';
 const APP_ID: string = '0192b2f0-0000-7000-8000-0000000000a9';
@@ -95,7 +96,7 @@ function harness(routes: Readonly<Record<string, { status?: number; body: unknow
         );
     };
     const context: CliContext = {
-        store: new CredentialsStore(mkdtempSync(join(tmpdir(), 'nexo-apps-'))),
+        store: new CredentialsStore(temporaryDirectory('nexo-apps-')),
         env: { NEXO_TOKEN: `nexo_pat_${'d'.repeat(38)}` },
         stdin: Readable.from(['']),
         stdout,
@@ -110,7 +111,7 @@ function harness(routes: Readonly<Record<string, { status?: number; body: unknow
 }
 
 function htmlFile(content: string): string {
-    const path: string = join(mkdtempSync(join(tmpdir(), 'nexo-apps-html-')), 'app.html');
+    const path: string = join(temporaryDirectory('nexo-apps-html-'), 'app.html');
     writeFileSync(path, content);
     return path;
 }
@@ -119,7 +120,7 @@ function htmlFile(content: string): string {
 const PNG_BYTES: Buffer = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
 
 function iconFile(bytes: Buffer = PNG_BYTES): string {
-    const path: string = join(mkdtempSync(join(tmpdir(), 'nexo-apps-icon-')), 'logo.png');
+    const path: string = join(temporaryDirectory('nexo-apps-icon-'), 'logo.png');
     writeFileSync(path, bytes);
     return path;
 }
@@ -152,7 +153,7 @@ describe('nexo apps list and get', () => {
 
     it('finds the app by its address, saves the HTML and tells the push command with the version read', async () => {
         const h: Harness = harness({ [LIST]: { body: [SUMMARY] }, [GET]: { body: DETAIL } });
-        const out: string = join(mkdtempSync(join(tmpdir(), 'nexo-apps-out-')), 'vendas.html');
+        const out: string = join(temporaryDirectory('nexo-apps-out-'), 'vendas.html');
 
         expect(await run(h.context, ['apps', 'get', 'vendas', '--out', out])).toBe(0);
 

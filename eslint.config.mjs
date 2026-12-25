@@ -114,5 +114,20 @@ export default tseslint.config(
             'local/max-logic-lines': 'off'
         }
     },
+    {
+        files: ['test/**/*.spec.ts'],
+        rules: {
+            'no-restricted-imports': [
+                'error',
+                {
+                    paths: ['fs', 'node:fs', 'fs/promises', 'node:fs/promises'].map((name) => ({
+                        name,
+                        importNames: ['mkdtemp', 'mkdtempSync'],
+                        message: 'Use temporaryDirectory (test/support/temporary-directory.ts): a pasta some quando o spec termina.'
+                    }))
+                }
+            ]
+        }
+    },
     prettier
 );

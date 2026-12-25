@@ -1,5 +1,4 @@
-import { mkdtempSync, readFileSync, statSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
@@ -7,6 +6,7 @@ import { CredentialsStore } from '../src/config/credentials-store.js';
 import type { CliContext } from '../src/context.js';
 import type { FetchFunction } from '../src/http/nexo-client.js';
 import { run } from '../src/run.js';
+import { temporaryDirectory } from './support/temporary-directory.js';
 
 const TOKEN: string = `nexo_pat_${'a'.repeat(38)}`;
 
@@ -43,7 +43,7 @@ function json(status: number, body: unknown, type: string = 'application/json'):
 }
 
 function harness(answer: (call: Call) => Response, options: { stdin?: string; env?: NodeJS.ProcessEnv } = {}): Harness {
-    const directory: string = mkdtempSync(join(tmpdir(), 'nexo-cli-'));
+    const directory: string = temporaryDirectory('nexo-cli-');
     const calls: Call[] = [];
     const stdout: PassThrough = new PassThrough();
     const stderr: PassThrough = new PassThrough();

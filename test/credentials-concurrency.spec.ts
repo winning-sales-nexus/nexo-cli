@@ -1,11 +1,9 @@
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { OAuthTokenSource } from '../src/auth/token-source.js';
 import { CredentialsStore } from '../src/config/credentials-store.js';
 import type { OAuthProfile } from '../src/config/credentials-store.js';
 import type { FetchFunction } from '../src/http/nexo-client.js';
+import { temporaryDirectory } from './support/temporary-directory.js';
 
 const API: string = 'https://mcp-nexo.winningsales.com.br';
 
@@ -22,12 +20,12 @@ function expired(): OAuthProfile {
 }
 
 function temporaryStore(): CredentialsStore {
-    return new CredentialsStore(mkdtempSync(join(tmpdir(), 'nexo-store-')));
+    return new CredentialsStore(temporaryDirectory('nexo-store-'));
 }
 
 describe('concurrent credential access', () => {
     it('renews once when many processes hold an expired token and never loses the profile', async () => {
-        const directory: string = mkdtempSync(join(tmpdir(), 'nexo-store-'));
+        const directory: string = temporaryDirectory('nexo-store-');
         new CredentialsStore(directory).save('nexu', expired());
         let renewals: number = 0;
         const fetchFn: FetchFunction = async (_url, init) => {
@@ -58,7 +56,7 @@ describe('concurrent credential access', () => {
     });
 
     it('keeps both profiles when two saves of different profiles run in parallel', async () => {
-        const directory: string = mkdtempSync(join(tmpdir(), 'nexo-store-'));
+        const directory: string = temporaryDirectory('nexo-store-');
         await Promise.all(
             ['a', 'b', 'c', 'd'].map((name) =>
                 Promise.resolve().then(() => {

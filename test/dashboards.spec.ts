@@ -1,5 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
@@ -10,6 +9,7 @@ import type { Operation } from '../src/dashboards/operations.js';
 import type { PanelFile, ReportFile, TabFile } from '../src/dashboards/panel-file.js';
 import type { FetchFunction } from '../src/http/nexo-client.js';
 import { run } from '../src/run.js';
+import { temporaryDirectory } from './support/temporary-directory.js';
 
 const API: string = 'https://mcp-nexo.winningsales.com.br';
 const PANEL: string = '019fe2b3-0000-7000-8000-000000000001';
@@ -124,7 +124,7 @@ function harness(routes: Readonly<Record<string, (call: Call) => unknown>>): Har
         return Promise.resolve(response);
     };
     const context: CliContext = {
-        store: new CredentialsStore(mkdtempSync(join(tmpdir(), 'nexo-dash-config-'))),
+        store: new CredentialsStore(temporaryDirectory('nexo-dash-config-')),
         env: { NEXO_TOKEN: `nexo_pat_${'d'.repeat(38)}` },
         stdin: Readable.from(['']),
         stdout,
@@ -132,7 +132,7 @@ function harness(routes: Readonly<Record<string, (call: Call) => unknown>>): Har
         fetchFn,
         openUrl: () => Promise.resolve(false)
     };
-    return { context, calls, out: () => out, err: () => err, root: mkdtempSync(join(tmpdir(), 'nexo-dash-')) };
+    return { context, calls, out: () => out, err: () => err, root: temporaryDirectory('nexo-dash-') };
 }
 
 const SAVED: unknown = {

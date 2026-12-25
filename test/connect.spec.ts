@@ -1,5 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
@@ -10,6 +9,7 @@ import { CredentialsStore } from '../src/config/credentials-store.js';
 import type { CliContext } from '../src/context.js';
 import type { FetchFunction } from '../src/http/nexo-client.js';
 import { run } from '../src/run.js';
+import { temporaryDirectory } from './support/temporary-directory.js';
 
 const TOKEN: string = `nexo_pat_${'b'.repeat(38)}`;
 const API: string = 'https://mcp-nexo.winningsales.com.br';
@@ -75,7 +75,7 @@ function harness(routes: Readonly<Record<string, Route>>, stdin: string = ''): H
         return Promise.resolve(answer instanceof Response ? answer : json(200, answer));
     };
     const context: CliContext = {
-        store: new CredentialsStore(mkdtempSync(join(tmpdir(), 'nexo-connect-config-'))),
+        store: new CredentialsStore(temporaryDirectory('nexo-connect-config-')),
         env: { NEXO_TOKEN: TOKEN },
         stdin: Readable.from([stdin]),
         stdout,
@@ -83,7 +83,7 @@ function harness(routes: Readonly<Record<string, Route>>, stdin: string = ''): H
         fetchFn,
         openUrl: () => Promise.resolve(false)
     };
-    return { context, calls, out: () => out, err: () => err, root: mkdtempSync(join(tmpdir(), 'nexo-connect-')) };
+    return { context, calls, out: () => out, err: () => err, root: temporaryDirectory('nexo-connect-') };
 }
 
 function saved(seq: number): unknown {

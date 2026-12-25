@@ -1,5 +1,4 @@
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
@@ -15,6 +14,7 @@ import type { CatalogState } from '../src/tools/catalog-state.js';
 import { currentSession } from '../src/config/session.js';
 import type { CatalogTool, ToolCommand, ToolManifest } from '../src/tools/catalog.types.js';
 import { commandNames } from '../src/tools/command-names.js';
+import { temporaryDirectory } from './support/temporary-directory.js';
 
 /** Um manifesto real do `GET /v1/tools` (admin de uma empresa de teste, API local, 12/12/2026). */
 const MANIFEST: ToolManifest = JSON.parse(
@@ -56,7 +56,7 @@ function catalogAnswer(manifest: ToolManifest, other: Answer): Answer {
 
 const ENV: NodeJS.ProcessEnv = { NEXO_TOKEN: `nexo_pat_${'c'.repeat(38)}` };
 
-function harness(answer: Answer, directory: string = mkdtempSync(join(tmpdir(), 'nexo-catalog-')), env: NodeJS.ProcessEnv = ENV): Harness {
+function harness(answer: Answer, directory: string = temporaryDirectory('nexo-catalog-'), env: NodeJS.ProcessEnv = ENV): Harness {
     const calls: Call[] = [];
     const stdout: PassThrough = new PassThrough();
     const stderr: PassThrough = new PassThrough();
@@ -228,7 +228,7 @@ describe('chamada pelo POST /v1/tools/{name}', () => {
 
 describe('cache do manifesto', () => {
     it('guarda pela version e, na segunda execução, pergunta com If-None-Match e usa o do disco no 304', async () => {
-        const directory: string = mkdtempSync(join(tmpdir(), 'nexo-catalog-cache-'));
+        const directory: string = temporaryDirectory('nexo-catalog-cache-');
         const first: Harness = harness(
             catalogAnswer(MANIFEST, () => ({ body: {} })),
             directory
@@ -278,7 +278,7 @@ describe('uma ferramenta nova no nexu-api', () => {
 
 describe('comando à mão que repete uma ferramenta', () => {
     it('ainda roda, com o aviso do comando gerado que faz o mesmo', async () => {
-        const directory: string = mkdtempSync(join(tmpdir(), 'nexo-catalog-legacy-'));
+        const directory: string = temporaryDirectory('nexo-catalog-legacy-');
         await run(
             harness(
                 catalogAnswer(MANIFEST, () => ({ body: {} })),
@@ -312,7 +312,7 @@ function toolNamed(name: string, extra: Partial<CatalogTool> = {}): CatalogTool 
 }
 
 function inputJson(content: unknown): string {
-    const file: string = join(mkdtempSync(join(tmpdir(), 'nexo-input-')), 'in.json');
+    const file: string = join(temporaryDirectory('nexo-input-'), 'in.json');
     writeFileSync(file, JSON.stringify(content));
     return file;
 }
@@ -384,7 +384,7 @@ describe('revisão independente do #170', () => {
                 toolNamed('my_day', { inputSchema: { properties: 'x' } as never })
             ]
         };
-        const directory: string = mkdtempSync(join(tmpdir(), 'nexo-catalog-broken-'));
+        const directory: string = temporaryDirectory('nexo-catalog-broken-');
         const h: Harness = harness(
             (call: Call) => (call.url === `${API}/v1/tools` ? { body: broken } : { body: toolResult({ ok: true }) }),
             directory
@@ -431,7 +431,7 @@ describe('revisão independente do #170', () => {
 
     it('lê o perfil colado (-pvendedor) e o --profile=vendedor', async () => {
         for (const flag of [['-pvendedor'], ['--profile=vendedor']]) {
-            const directory: string = mkdtempSync(join(tmpdir(), 'nexo-catalog-profile-'));
+            const directory: string = temporaryDirectory('nexo-catalog-profile-');
             const store: CredentialsStore = new CredentialsStore(directory);
             store.save('vendedor', { kind: 'pat', apiUrl: API, token: `nexo_pat_${'v'.repeat(38)}`, savedAt: '2026-12-12T00:00:00.000Z' });
             const h: Harness = harness(
@@ -447,7 +447,7 @@ describe('revisão independente do #170', () => {
     });
 
     it('o arquivo de cache que já existia fica só legível pelo dono', async () => {
-        const directory: string = mkdtempSync(join(tmpdir(), 'nexo-catalog-mode-'));
+        const directory: string = temporaryDirectory('nexo-catalog-mode-');
         const h: Harness = harness(
             catalogAnswer(MANIFEST, () => ({ body: {} })),
             directory
@@ -494,7 +494,7 @@ describe('campo de arquivo (contentEncoding base64)', () => {
     const manifest: ToolManifest = { version: 'f'.repeat(32), tools: [icon] };
 
     it('lê o arquivo do caminho (com ou sem @) e manda o conteúdo em base64', async () => {
-        const directory: string = mkdtempSync(join(tmpdir(), 'nexo-file-'));
+        const directory: string = temporaryDirectory('nexo-file-');
         const png: Buffer = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01, 0x02]);
         const path: string = join(directory, 'logo.png');
         writeFileSync(path, png);

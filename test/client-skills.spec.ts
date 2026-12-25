@@ -1,11 +1,11 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
 import { CredentialsStore } from '../src/config/credentials-store.js';
 import type { CliContext } from '../src/context.js';
 import { run } from '../src/run.js';
+import { temporaryDirectory } from './support/temporary-directory.js';
 
 interface ServedSkill {
     readonly id: string;
@@ -85,15 +85,15 @@ function detailViewOf(skill: ServedSkill): Record<string, unknown> {
 }
 
 function harness(options: { readonly login?: boolean; readonly offline?: boolean } = {}): Harness {
-    const project: string = mkdtempSync(join(tmpdir(), 'nexo-project-'));
-    const home: string = mkdtempSync(join(tmpdir(), 'nexo-home-'));
+    const project: string = temporaryDirectory('nexo-project-');
+    const home: string = temporaryDirectory('nexo-home-');
     const stdout: PassThrough = new PassThrough();
     const stderr: PassThrough = new PassThrough();
     let out: string = '';
     let err: string = '';
     stdout.on('data', (chunk: Buffer) => (out += chunk.toString()));
     stderr.on('data', (chunk: Buffer) => (err += chunk.toString()));
-    const store: CredentialsStore = new CredentialsStore(mkdtempSync(join(tmpdir(), 'nexo-config-')));
+    const store: CredentialsStore = new CredentialsStore(temporaryDirectory('nexo-config-'));
     if (options.login !== false) {
         store.save('default', { kind: 'pat', apiUrl: 'https://api.test', token: 'token', savedAt: '2026-11-19T00:00:00Z' });
         store.save('outra', { kind: 'pat', apiUrl: 'https://api.test', token: 'token-outra', savedAt: '2026-11-19T00:00:00Z' });

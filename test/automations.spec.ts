@@ -1,5 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
@@ -7,6 +6,7 @@ import { CredentialsStore } from '../src/config/credentials-store.js';
 import type { CliContext } from '../src/context.js';
 import type { FetchFunction } from '../src/http/nexo-client.js';
 import { run } from '../src/run.js';
+import { temporaryDirectory } from './support/temporary-directory.js';
 
 const API: string = 'https://mcp-nexo.winningsales.com.br';
 const FLOW: string = '019fe1a2-0000-7000-8000-000000000001';
@@ -75,7 +75,7 @@ function harness(routes: Readonly<Record<string, (call: Call) => unknown>>): Har
     };
     return {
         context: {
-            store: new CredentialsStore(mkdtempSync(join(tmpdir(), 'nexo-auto-config-'))),
+            store: new CredentialsStore(temporaryDirectory('nexo-auto-config-')),
             env: { NEXO_TOKEN: `nexo_pat_${'c'.repeat(38)}` },
             stdin: Readable.from(['']),
             stdout,
@@ -86,7 +86,7 @@ function harness(routes: Readonly<Record<string, (call: Call) => unknown>>): Har
         calls,
         out: () => out,
         err: () => err,
-        root: mkdtempSync(join(tmpdir(), 'nexo-auto-'))
+        root: temporaryDirectory('nexo-auto-')
     };
 }
 

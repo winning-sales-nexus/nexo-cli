@@ -1,9 +1,9 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { skillEntriesOf, syncSkills } from '../src/skills/sync-skills.js';
 import type { Download, SkillsSyncResult } from '../src/skills/sync-skills.js';
+import { temporaryDirectory } from './support/temporary-directory.js';
 
 const BASE: string = 'https://nexo.test/docs/skills';
 
@@ -24,7 +24,7 @@ function index(names: readonly string[]): string {
 
 describe('skills sync from the Nexo', () => {
     it('writes every skill of the index as it is served and removes the one that left it', async () => {
-        const directory: string = mkdtempSync(join(tmpdir(), 'nexo-skills-'));
+        const directory: string = temporaryDirectory('nexo-skills-');
         mkdirSync(join(directory, 'nexo-velha'));
         writeFileSync(join(directory, 'nexo-velha', 'SKILL.md'), skillFile('nexo-velha'));
 
@@ -44,7 +44,7 @@ describe('skills sync from the Nexo', () => {
     });
 
     it('changes nothing when a served file is not the skill the index names', async () => {
-        const directory: string = mkdtempSync(join(tmpdir(), 'nexo-skills-'));
+        const directory: string = temporaryDirectory('nexo-skills-');
         mkdirSync(join(directory, 'nexo-api'));
         writeFileSync(join(directory, 'nexo-api', 'SKILL.md'), skillFile('nexo-api'));
 

@@ -1,5 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
@@ -9,6 +8,7 @@ import { CredentialsStore } from '../src/config/credentials-store.js';
 import type { CliContext } from '../src/context.js';
 import type { FetchFunction } from '../src/http/nexo-client.js';
 import { run } from '../src/run.js';
+import { temporaryDirectory } from './support/temporary-directory.js';
 
 const API: string = 'https://mcp-nexo.winningsales.com.br';
 const KEY: string = `nexo_pat_${'b'.repeat(38)}`;
@@ -116,7 +116,7 @@ function harness(
         return Promise.resolve(answer instanceof Response ? answer : json(200, answer));
     };
     const context: CliContext = {
-        store: new CredentialsStore(mkdtempSync(join(tmpdir(), 'nexo-confirm-config-'))),
+        store: new CredentialsStore(temporaryDirectory('nexo-confirm-config-')),
         env: { NEXO_TOKEN: options.token ?? LOGIN },
         stdin: options.typed === undefined ? Readable.from(['']) : typing(options.typed),
         stdout,
@@ -130,7 +130,7 @@ function harness(
         posts: () => calls.filter((call: Call) => call.method !== 'GET'),
         out: () => out,
         err: () => err,
-        root: mkdtempSync(join(tmpdir(), 'nexo-confirm-'))
+        root: temporaryDirectory('nexo-confirm-')
     };
 }
 
@@ -165,7 +165,7 @@ const APP_VIEW: unknown = {
 };
 
 const ICON: Buffer = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-const ICON_FILE: string = join(mkdtempSync(join(tmpdir(), 'nexo-confirm-icon-')), 'logo.png');
+const ICON_FILE: string = join(temporaryDirectory('nexo-confirm-icon-'), 'logo.png');
 writeFileSync(ICON_FILE, ICON);
 
 describe('nexo connect: a person confirms each change (CU12)', () => {
