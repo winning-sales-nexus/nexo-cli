@@ -14,7 +14,7 @@ const HAND_COMMANDS = {
         'src/connect/decision-options.ts': 2
     },
     legacy: {
-        'src/program-agents.ts': 10,
+        'src/program-agents.ts': 2,
         // 10: `nexo apps delete` (nexu-api#7761), decisão do Lucas em 20/12/2026: o mesmo sim de `unpublish` (nome digitado ou `nexo connect confirmar`).
         'src/program-apps.ts': 10,
         'src/program-artifacts.ts': 5,

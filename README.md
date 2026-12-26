@@ -373,7 +373,7 @@ nexo skills install                                                      # grava
 Os comandos consomem exclusivamente `/v1/agent-skills` (mecanismo independente de Skills no padrão `agentskills.io`, desacoplado do Cérebro, com o mesmo contrato e permissões `skills.company` e `skills.personal` da tela `/skills`, do Milo e do MCP). Todos aceitam `--json`.
 
 - **Lista e leitura.** `list` mostra ativas e desligadas por padrão (ou só um estado com `--status active|disabled`), com id, camada, situação, versão, nome, quando usar e aviso de conflito com normas quando houver. `show <skill>` mostra o corpo e o histórico de versões; ids fora do alcance ou inexistentes voltam com o 404 da API (código de saída 5).
-- **Criação, edição, ligar/desligar e remoção.** `create` cria a skill já ativa (versão 1) com vigência imediata (`--text` ou `--text-file`, aceitando `-` para stdin). `edit` envia apenas os campos informados (`--name`, `--description`, `--text`/`--text-file`, `--status active|disabled`) e aceita `--expected-version <n>` para controle de concorrência (409 em conflito). `remove` retira a skill do alcance e das listas. Guias dos agentes SDR e CS vivem em `nexo agents guides`.
+- **Criação, edição, ligar/desligar e remoção.** `create` cria a skill já ativa (versão 1) com vigência imediata (`--text` ou `--text-file`, aceitando `-` para stdin). `edit` envia apenas os campos informados (`--name`, `--description`, `--text`/`--text-file`, `--status active|disabled`) e aceita `--expected-version <n>` para controle de concorrência (409 em conflito). `remove` retira a skill do alcance e das listas.
 
 ## Modelos de mensagem e o e-mail com a marca
 
@@ -411,26 +411,16 @@ nexo context confirm proposta_de_valor        # confirma o rascunho do bloco com
 
 Ler precisa de `context:read`. Escrever é só de administrador e precisa do escopo `context:write`, que nenhum login traz por padrão: peça pelo nome, junto dos que você usa (`nexo login --scopes <os seus>,context:write`, já que `--scopes` troca o padrão). Cada mudança mostra a prévia do que sai e do que entra e só grava depois do sim num terminal; `-y` grava logo depois de mostrar. Fora de um terminal, a CLI mostra a prévia e não grava: mostre à pessoa e rode de novo com `--yes`. Um bloco que a empresa já confirmou volta recusado até o pedido levar `--change-confirmed`, e a prévia avisa disso; `confirm` não pede. Mudar um campo de um bloco em rascunho confirma o bloco inteiro. A versão anterior do bloco fica guardada. O campo é o caminho que `nexo context` mostra (pontos e posições a partir de 0), e `--value-json` manda o valor como JSON (objeto de oferta ou persona, lista, número). Também atende por `nexo contexto`. `--json` imprime a resposta da API.
 
-## Agentes de atendimento
+## Horário de reunião
 
 ```
-nexo agents                       # o Agente SDR e o Agente CS, com o estado
-nexo agents show <sdr|cs>         # a configuração de um agente
-nexo agents set <sdr|cs> --on --cases after_hours,stalled_queue --yes
 nexo agents hours                 # o seu horário de reunião
 nexo agents hours --day seg-sex=09:00-12:00,14:00-18:00
 nexo agents hours --company       # volta ao horário da empresa
 nexo agents hours <vendedor>      # só lê o horário de outro vendedor
-nexo agents guides list <sdr|cs>  # os guias do agente, com o estado e quando ele abre cada um (--status active|disabled)
-nexo agents guides show <sdr|cs> <guia>
-nexo agents guides create <sdr|cs> --name "Objeção de preço" --description "Lead diz que está caro" --text-file guia.md
-nexo agents guides edit <sdr|cs> <guia> --description "..." --expected-version 3   # o que não vier fica como está
-nexo agents guides off <sdr|cs> <guia>                        # o agente deixa de abrir o guia, sem apagar; `on` religa
 ```
 
-`set` pede perfil que edita os agentes (administrador) e `--on`, `--off`, `--cases`, `--book-meeting`, `--no-book-meeting`, `--meeting-minutes`, `--meeting-lead` ou `--name`. Toda mudança mostra o que muda e pede o sim (ou `--yes`). Cada vendedor muda o próprio horário de reunião; o de outra pessoa só se lê. Também atende por `nexo agentes`.
-
-`guides` (ou `guias`) cuida dos guias que o Agente SDR e o Agente CS abrem na conversa, os mesmos da tela, do Copiloto e do MCP: cada guia tem nome, quando usar (`--description`, uma linha), o texto (`--text`, ou `--text-file` de um arquivo ou `-` para o stdin), o estado (`ligado` ou `desligado`) e a versão. Um guia novo nasce ligado e vale no próximo turno do agente; `edit` completa com o guia atual o que você não mandar e manda a versão que leu, então a API recusa (409) se alguém gravou entre a leitura e a gravação; com `--expected-version <n>` (a versão que `list` e `show` mostram), a trava vale desde essa versão. Na recusa, nada é gravado. Ler pede perfil que vê os agentes de atendimento; criar, editar, ligar e desligar, perfil que edita.
+É o horário em que o agente de atendimento pode marcar reunião com o cliente. Toda mudança mostra o que muda e pede o sim (ou `--yes`). Cada vendedor muda o próprio horário; o de outra pessoa só se lê. Também atende por `nexo agentes`.
 
 ## Plano e cobrança
 

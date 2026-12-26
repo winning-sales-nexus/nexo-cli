@@ -8,7 +8,6 @@ import { PassThrough, Readable } from 'node:stream';
 
 /** Grupos que também são comandos (têm ação própria além dos subcomandos). */
 const GROUPS_WITH_ACTION: readonly string[] = [
-    'nexo agents',
     'nexo documents templates',
     'nexo connect',
     'nexo erp',
@@ -85,8 +84,8 @@ describe('COMMAND_TOOLS', () => {
         expect(COMMAND_TOOLS['nexo apps unpublish']).toEqual({ key: 'app_update' });
     });
 
-    it('covers the 154 commands and only uses known keys or a non-empty reason', () => {
-        expect(Object.keys(COMMAND_TOOLS)).toHaveLength(154);
+    it('covers the 145 commands and only uses known keys or a non-empty reason', () => {
+        expect(Object.keys(COMMAND_TOOLS)).toHaveLength(145);
         const known: ReadonlySet<string> = new Set(TOOL_KEYS);
         for (const [path, declaration] of Object.entries(COMMAND_TOOLS)) {
             if ('none' in declaration) {
