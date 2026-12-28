@@ -1,7 +1,9 @@
 import { clientOf, printJson, printLine, sessionOf } from '../context.js';
 import type { CliContext, GlobalOptions } from '../context.js';
 import { CliError, usageError } from '../errors.js';
+import { EXIT_CODES } from '../exit-codes.types.js';
 import type { ApiResponse, HttpMethod } from '../http/nexo-client.js';
+import { NexoApiError } from '../http/problem.js';
 import { readTextOption } from '../input/read-input.js';
 
 export type ClaimKind = 'norm' | 'fact' | 'manner';
@@ -494,17 +496,36 @@ async function setExternal(
     })) as BrainClaimView;
 }
 
-/** Publishes the claim just created. When that is refused the claim stays internal, so the way out says how to publish it, not to create it again. */
+/** The same command line the person can paste: it keeps the profile chosen in this call. */
+function commandLine(options: GlobalOptions, command: string): string {
+    return options.profile === undefined ? `nexo ${command}` : `nexo --profile ${JSON.stringify(options.profile)} ${command}`;
+}
+
+/**
+ * A failed publication does not say what is stored: the API may have published before the connection dropped, or someone
+ * may have edited the claim in between. So the way out is to look before publishing again.
+ */
+function unconfirmed(options: GlobalOptions, claimId: string, error: unknown): CliError {
+    const show: string = commandLine(options, `brain show ${claimId}`);
+    const publish: string = commandLine(options, `brain publish ${claimId} --expected-version <versão atual>`);
+    const wayOut: string = `Não crie de novo. Confira o texto, a versão e se já está publicada com \`${show}\`; se ainda estiver interna, publique com \`${publish}\`.`;
+    if (error instanceof CliError) {
+        return new CliError(error.message, error.exitCode, error.hint === null ? wayOut : `${error.hint}\n${wayOut}`);
+    }
+    return new CliError(error instanceof Error ? error.message : String(error), EXIT_CODES.failure, wayOut);
+}
+
+/** Publishes the claim just created; when that fails, what was created still goes out, with how to go on. */
 async function publishCreated(context: CliContext, options: GlobalOptions, claim: BrainClaimView): Promise<BrainClaimView> {
     try {
         return await setExternal(context, options, claim.id, true, claim.version);
     } catch (error: unknown) {
-        printSaved(context, options, claim, 'Afirmação criada, mas só para uso interno: a publicação para clientes falhou.');
-        if (options.json === true || !(error instanceof CliError)) {
-            throw error;
+        if (options.json !== true) {
+            printLine(context, `Afirmação criada (${claim.id}), mas a publicação para clientes não foi confirmada.`);
+            throw unconfirmed(options, claim.id, error);
         }
-        const retry: string = `Não crie de novo. Para publicar: \`nexo brain publish ${claim.id} --expected-version ${String(claim.version)}\`.`;
-        throw new CliError(error.message, error.exitCode, error.hint === null ? retry : `${error.hint} ${retry}`);
+        printJson(context, claim);
+        throw error instanceof NexoApiError ? error : unconfirmed(options, claim.id, error);
     }
 }
 
