@@ -291,7 +291,7 @@ describe('nexo brain reads', () => {
 });
 
 describe('nexo brain writes', () => {
-    it('creates a claim with immediate effect, no acceptVerdict, internal by default and external only with --external', async () => {
+    it('creates a claim with immediate effect, no acceptVerdict, always internal', async () => {
         const h: Harness = harness({ 'POST /v1/brain/claims': { status: 201, body: CLAIM } });
 
         expect(
@@ -336,29 +336,92 @@ describe('nexo brain writes', () => {
             }
         });
         expect(h.out()).toContain('Afirmação criada; já está em vigor.');
+    });
 
-        const ext: Harness = harness({
-            'POST /v1/brain/claims': { status: 201, body: { ...CLAIM, audience: 'external', externalPublished: true } }
-        });
-        expect(
-            await run(ext.context, [
-                'brain',
-                'create',
-                '--kind',
-                'fact',
-                '--level',
-                'company',
-                '--text',
-                'Garantia de 30 dias.',
-                '--external'
-            ])
-        ).toBe(0);
-        expect(ext.calls[0]?.body).toEqual({
-            kind: 'fact',
-            level: 'company',
-            audience: 'external',
-            text: 'Garantia de 30 dias.'
-        });
+    const CREATE_EXTERNAL: readonly string[] = ['brain', 'create', '--kind', 'fact', '--text', 'Garantia de 30 dias.', '--external'];
+
+    it('creates internal and then publishes as its own step with --external, since the API refuses a claim born external', async () => {
+        const published: Record<string, unknown> = { ...CLAIM, audience: 'external', externalPublished: true, version: 2 };
+        const routes: Parameters<typeof harness>[0] = {
+            'POST /v1/brain/claims': { status: 201, body: { ...CLAIM, version: 1 } },
+            [`POST /v1/brain/claims/${ID}/external`]: { body: published }
+        };
+        const h: Harness = harness(routes);
+
+        expect(await run(h.context, [...CREATE_EXTERNAL, '--level', 'company'])).toBe(0);
+        expect(h.calls).toEqual([
+            { method: 'POST', path: '/v1/brain/claims', body: { kind: 'fact', level: 'company', text: 'Garantia de 30 dias.' } },
+            { method: 'POST', path: `/v1/brain/claims/${ID}/external`, body: { publish: true, expectedVersion: 1 } }
+        ]);
+        expect(h.out()).toContain('Afirmação criada e publicada para clientes; já está em vigor.');
+
+        const json: Harness = harness(routes);
+        expect(await run(json.context, [...CREATE_EXTERNAL, '--level', 'company', '--json'])).toBe(0);
+        expect(JSON.parse(json.out())).toEqual(published);
+    });
+
+    it('keeps the API reason and the created claim when the publication is refused after the creation', async () => {
+        const routes: Parameters<typeof harness>[0] = {
+            'POST /v1/brain/claims': { status: 201, body: { ...CLAIM, version: 1 } },
+            [`POST /v1/brain/claims/${ID}/external`]: {
+                status: 403,
+                body: { type: 'brain.claim_permission_denied', title: 'Sem permissão', status: 403, detail: 'Exige perfil Administrador.' }
+            }
+        };
+        const h: Harness = harness(routes);
+
+        expect(await run(h.context, [...CREATE_EXTERNAL, '--level', 'company'])).toBe(4);
+        expect(h.out()).toContain(`Afirmação criada (${ID}), mas a publicação para clientes não foi confirmada.`);
+        expect(h.err()).toContain('Exige perfil Administrador.');
+        expect(h.err()).toContain('Não crie de novo.');
+
+        const json: Harness = harness(routes);
+        expect(await run(json.context, [...CREATE_EXTERNAL, '--level', 'company', '--json'])).toBe(4);
+        expect(JSON.parse(json.out())).toMatchObject({ id: ID, audience: 'internal', version: 1 });
+        expect(JSON.parse(json.err())).toMatchObject({ type: 'brain.claim_permission_denied', status: 403 });
+    });
+
+    it.each([
+        ['the API answers 504', () => Promise.resolve(new Response('{}', { status: 504 }))],
+        ['someone edited the claim in between', () => Promise.resolve(new Response('{"type":"brain.claim_changed"}', { status: 409 }))],
+        ['the connection drops', () => Promise.reject(new TypeError('fetch failed'))],
+        [
+            'the answer is cut in the middle',
+            () =>
+                Promise.resolve(
+                    new Response(
+                        new ReadableStream({
+                            start: (stream) => {
+                                stream.error(new TypeError('terminated'));
+                            }
+                        }),
+                        { status: 200 }
+                    )
+                )
+        ]
+    ] as const)(
+        'never says the claim is still internal nor guesses its version when %s',
+        async (_name: string, answer: () => Promise<Response>) => {
+            const h: Harness = harness({ 'POST /v1/brain/claims': { status: 201, body: { ...CLAIM, version: 1 } } });
+            const fetchFn: FetchFunction = (url: string, init: RequestInit) =>
+                url.endsWith('/external') ? answer() : h.context.fetchFn(url, init);
+
+            const code: number = await run({ ...h.context, fetchFn }, ['--profile', 'loja', ...CREATE_EXTERNAL, '--level', 'company']);
+
+            expect(code).toBe(1);
+            expect(h.out()).toContain('a publicação para clientes não foi confirmada');
+            expect(h.out()).not.toMatch(/intern/);
+            expect(h.err()).toContain(`nexo --profile "loja" brain show ${ID}`);
+            expect(h.err()).toContain(`nexo --profile "loja" brain publish ${ID} --expected-version <versão atual>`);
+            expect(h.err()).not.toContain('--expected-version 1');
+        }
+    );
+
+    it('refuses --external outside the company layer before creating anything', async () => {
+        const h: Harness = harness({});
+
+        expect(await run(h.context, [...CREATE_EXTERNAL, '--level', 'area', '--scope', AREA])).toBe(2);
+        expect(h.calls).toEqual([]);
     });
 
     it('reads claim text from --text-file and stdin (-) on create and edit', async () => {

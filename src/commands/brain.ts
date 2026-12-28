@@ -1,7 +1,9 @@
 import { clientOf, printJson, printLine, sessionOf } from '../context.js';
 import type { CliContext, GlobalOptions } from '../context.js';
-import { usageError } from '../errors.js';
+import { CliError, usageError } from '../errors.js';
+import { EXIT_CODES } from '../exit-codes.types.js';
 import type { ApiResponse, HttpMethod } from '../http/nexo-client.js';
+import { NexoApiError } from '../http/problem.js';
 import { readTextOption } from '../input/read-input.js';
 
 export type ClaimKind = 'norm' | 'fact' | 'manner';
@@ -479,11 +481,62 @@ export async function brainShow(context: CliContext, claimId: string, options: G
     printRevisions(context, detail.revisions);
 }
 
-/** Creates a claim with immediate effect (`POST /v1/brain/claims`). */
+/** Publishes or revokes one version of a claim (`POST /v1/brain/claims/:id/external`). */
+async function setExternal(
+    context: CliContext,
+    options: GlobalOptions,
+    claimId: string,
+    publish: boolean,
+    expectedVersion: number
+): Promise<BrainClaimView> {
+    return (await call(context, options, {
+        method: 'POST',
+        path: claimPath(claimId, '/external'),
+        body: { publish, expectedVersion }
+    })) as BrainClaimView;
+}
+
+/** The same command line the person can paste: it keeps the profile chosen in this call. */
+function commandLine(options: GlobalOptions, command: string): string {
+    return options.profile === undefined ? `nexo ${command}` : `nexo --profile ${JSON.stringify(options.profile)} ${command}`;
+}
+
+/**
+ * A failed publication does not say what is stored: the API may have published before the connection dropped, or someone
+ * may have edited the claim in between. So the way out is to look before publishing again.
+ */
+function unconfirmed(options: GlobalOptions, claimId: string, error: unknown): CliError {
+    const show: string = commandLine(options, `brain show ${claimId}`);
+    const publish: string = commandLine(options, `brain publish ${claimId} --expected-version <versão atual>`);
+    const wayOut: string = `Não crie de novo. Confira o texto, a versão e se já está publicada com \`${show}\`; se ainda estiver interna, publique com \`${publish}\`.`;
+    if (error instanceof CliError) {
+        return new CliError(error.message, error.exitCode, error.hint === null ? wayOut : `${error.hint}\n${wayOut}`);
+    }
+    return new CliError(error instanceof Error ? error.message : String(error), EXIT_CODES.failure, wayOut);
+}
+
+/** Publishes the claim just created; when that fails, what was created still goes out, with how to go on. */
+async function publishCreated(context: CliContext, options: GlobalOptions, claim: BrainClaimView): Promise<BrainClaimView> {
+    try {
+        return await setExternal(context, options, claim.id, true, claim.version);
+    } catch (error: unknown) {
+        if (options.json !== true) {
+            printLine(context, `Afirmação criada (${claim.id}), mas a publicação para clientes não foi confirmada.`);
+            throw unconfirmed(options, claim.id, error);
+        }
+        printJson(context, claim);
+        throw error instanceof NexoApiError ? error : unconfirmed(options, claim.id, error);
+    }
+}
+
+/** Creates a claim with immediate effect (`POST /v1/brain/claims`), always internal; `--external` publishes it next, as its own step. */
 export async function brainCreate(context: CliContext, options: BrainCreateOptions): Promise<void> {
     const text: string | undefined = await readTextOption(context.stdin, options);
     if (options.kind === undefined || options.level === undefined || text === undefined || text.trim() === '') {
         throw usageError('Diga o tipo (--kind), a camada (--level) e o texto (--text ou --text-file).');
+    }
+    if (options.external === true && options.level !== 'company') {
+        throw usageError('Só afirmação da empresa pode ser publicada para clientes: use --external com --level company.');
     }
     const topics: readonly string[] | undefined = options.topic !== undefined && options.topic.length > 0 ? options.topic : undefined;
     const body: Record<string, unknown> = definedEntries([
@@ -493,7 +546,6 @@ export async function brainCreate(context: CliContext, options: BrainCreateOptio
         ['subjectType', options.subjectType],
         ['subjectId', options.subjectId],
         ['taskScope', options.taskScope],
-        ['audience', options.external === true ? 'external' : undefined],
         ['title', options.title],
         ['text', text],
         ['topics', topics],
@@ -502,7 +554,12 @@ export async function brainCreate(context: CliContext, options: BrainCreateOptio
         ['validUntil', options.validUntil]
     ]);
     const claim: BrainClaimView = (await call(context, options, { method: 'POST', path: CLAIMS_PATH, body })) as BrainClaimView;
-    printSaved(context, options, claim, 'Afirmação criada; já está em vigor.');
+    if (options.external !== true) {
+        printSaved(context, options, claim, 'Afirmação criada; já está em vigor.');
+        return;
+    }
+    const published: BrainClaimView = await publishCreated(context, options, claim);
+    printSaved(context, options, published, 'Afirmação criada e publicada para clientes; já está em vigor.');
 }
 
 function assertNoClearConflicts(options: BrainEditOptions, rule: Record<string, unknown> | undefined): void {
@@ -607,11 +664,7 @@ export async function brainSetExternal(
     options: BrainExternalOptions
 ): Promise<void> {
     const expectedVersion: number = expectedVersionOf(options.expectedVersion);
-    const claim: BrainClaimView = (await call(context, options, {
-        method: 'POST',
-        path: claimPath(claimId, '/external'),
-        body: { publish, expectedVersion }
-    })) as BrainClaimView;
+    const claim: BrainClaimView = await setExternal(context, options, claimId, publish, expectedVersion);
     const done: string = publish
         ? `Afirmação publicada para clientes: versão ${String(claim.version)}.`
         : `Afirmação revogada para uso interno: versão ${String(claim.version)}.`;

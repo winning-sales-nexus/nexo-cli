@@ -75,14 +75,14 @@ function addCreateCommand(brain: Command, context: CliContext): void {
     withRuleOptions(
         brain
             .command('create')
-            .description('Cria uma afirmação com vigência imediata (nasce interna por padrão; use --external só como admin na empresa)')
+            .description('Cria uma afirmação com vigência imediata (nasce interna; com --external, é publicada para clientes em seguida)')
             .addOption(new Option('--kind <tipo>', 'tipo: norm (norma), fact (fato) ou manner (preferência)').choices(KINDS))
             .addOption(new Option('--level <nível>', 'camada: company, area, team ou person').choices(LEVELS))
             .option('--scope <id>', 'id da área ou do time (obrigatório em area e team; veja `nexo brain index`)')
             .addOption(new Option('--subject-type <sujeito>', 'sobre quem é a afirmação').choices(SUBJECT_TYPES))
             .option('--subject-id <id>', 'id da conta, do contato ou do usuário (obrigatório em account e contact)')
             .option('--task-scope <recorte>', 'recorte opcional de tarefa (até 64 caracteres)')
-            .option('--external', 'nasce publicada para clientes (só administrador na camada company)')
+            .option('--external', 'publica para clientes logo depois de criar (só administrador na camada company)')
             .option('--title <título>', 'título curto opcional')
             .option('--text <texto>', 'texto completo da afirmação')
             .option('--text-file <arquivo>', 'texto da afirmação de um arquivo, ou - para o stdin')
