@@ -1,6 +1,6 @@
 import { clientOf, printJson, printLine, sessionOf } from '../context.js';
 import type { CliContext, GlobalOptions } from '../context.js';
-import { usageError } from '../errors.js';
+import { CliError, usageError } from '../errors.js';
 import type { ApiResponse, HttpMethod } from '../http/nexo-client.js';
 import { readTextOption } from '../input/read-input.js';
 
@@ -479,11 +479,43 @@ export async function brainShow(context: CliContext, claimId: string, options: G
     printRevisions(context, detail.revisions);
 }
 
-/** Creates a claim with immediate effect (`POST /v1/brain/claims`). */
+/** Publishes or revokes one version of a claim (`POST /v1/brain/claims/:id/external`). */
+async function setExternal(
+    context: CliContext,
+    options: GlobalOptions,
+    claimId: string,
+    publish: boolean,
+    expectedVersion: number
+): Promise<BrainClaimView> {
+    return (await call(context, options, {
+        method: 'POST',
+        path: claimPath(claimId, '/external'),
+        body: { publish, expectedVersion }
+    })) as BrainClaimView;
+}
+
+/** Publishes the claim just created. When that is refused the claim stays internal, so the way out says how to publish it, not to create it again. */
+async function publishCreated(context: CliContext, options: GlobalOptions, claim: BrainClaimView): Promise<BrainClaimView> {
+    try {
+        return await setExternal(context, options, claim.id, true, claim.version);
+    } catch (error: unknown) {
+        printSaved(context, options, claim, 'Afirmação criada, mas só para uso interno: a publicação para clientes falhou.');
+        if (options.json === true || !(error instanceof CliError)) {
+            throw error;
+        }
+        const retry: string = `Não crie de novo. Para publicar: \`nexo brain publish ${claim.id} --expected-version ${String(claim.version)}\`.`;
+        throw new CliError(error.message, error.exitCode, error.hint === null ? retry : `${error.hint} ${retry}`);
+    }
+}
+
+/** Creates a claim with immediate effect (`POST /v1/brain/claims`), always internal; `--external` publishes it next, as its own step. */
 export async function brainCreate(context: CliContext, options: BrainCreateOptions): Promise<void> {
     const text: string | undefined = await readTextOption(context.stdin, options);
     if (options.kind === undefined || options.level === undefined || text === undefined || text.trim() === '') {
         throw usageError('Diga o tipo (--kind), a camada (--level) e o texto (--text ou --text-file).');
+    }
+    if (options.external === true && options.level !== 'company') {
+        throw usageError('Só afirmação da empresa pode ser publicada para clientes: use --external com --level company.');
     }
     const topics: readonly string[] | undefined = options.topic !== undefined && options.topic.length > 0 ? options.topic : undefined;
     const body: Record<string, unknown> = definedEntries([
@@ -493,7 +525,6 @@ export async function brainCreate(context: CliContext, options: BrainCreateOptio
         ['subjectType', options.subjectType],
         ['subjectId', options.subjectId],
         ['taskScope', options.taskScope],
-        ['audience', options.external === true ? 'external' : undefined],
         ['title', options.title],
         ['text', text],
         ['topics', topics],
@@ -502,7 +533,12 @@ export async function brainCreate(context: CliContext, options: BrainCreateOptio
         ['validUntil', options.validUntil]
     ]);
     const claim: BrainClaimView = (await call(context, options, { method: 'POST', path: CLAIMS_PATH, body })) as BrainClaimView;
-    printSaved(context, options, claim, 'Afirmação criada; já está em vigor.');
+    if (options.external !== true) {
+        printSaved(context, options, claim, 'Afirmação criada; já está em vigor.');
+        return;
+    }
+    const published: BrainClaimView = await publishCreated(context, options, claim);
+    printSaved(context, options, published, 'Afirmação criada e publicada para clientes; já está em vigor.');
 }
 
 function assertNoClearConflicts(options: BrainEditOptions, rule: Record<string, unknown> | undefined): void {
@@ -607,11 +643,7 @@ export async function brainSetExternal(
     options: BrainExternalOptions
 ): Promise<void> {
     const expectedVersion: number = expectedVersionOf(options.expectedVersion);
-    const claim: BrainClaimView = (await call(context, options, {
-        method: 'POST',
-        path: claimPath(claimId, '/external'),
-        body: { publish, expectedVersion }
-    })) as BrainClaimView;
+    const claim: BrainClaimView = await setExternal(context, options, claimId, publish, expectedVersion);
     const done: string = publish
         ? `Afirmação publicada para clientes: versão ${String(claim.version)}.`
         : `Afirmação revogada para uso interno: versão ${String(claim.version)}.`;
