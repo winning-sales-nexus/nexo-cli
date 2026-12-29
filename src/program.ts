@@ -15,7 +15,6 @@ import { addTemplateCommands } from './program-templates.js';
 import { addBrainCommands } from './program-brain.js';
 import { addCrmCommands } from './program-crm.js';
 import { addErpCommands } from './program-erp.js';
-import { addAgentCommands } from './program-agents.js';
 import { addContextCommands } from './program-context.js';
 import { addCatalogCommands } from './program-catalog.js';
 import type { CatalogState } from './tools/catalog-state.js';
@@ -241,7 +240,6 @@ function addHandCommands(program: Command, context: CliContext): void {
     addTemplateCommands(program, context);
     addCompanyBrainCommands(program, context);
     addErpCommands(program, context);
-    addAgentCommands(program, context);
 }
 
 /**
