@@ -7,13 +7,7 @@ metadata:
 
 # API do Nexo pela CLI
 
-Rotina→Automação. Cliente WhatsApp/site→Agente. Cadência→Sequência. Sistema/fonte→Connect. Tela→App. Gráfico→Painel. Leitura IA→Análise. Guia→Skill. Pós-chat: agente.terminou→agente.conversa→nexo.ia.pedir (sem ferramentas)→gravar/Connect.
-
-- Automação (/automations), mesmo chamada de “agente”: gatilho → condições, esperas, laços → ações em negócios, contas, contatos, leads, objetos (`crm.registro.*`), tarefas, e-mail, WhatsApp ou `connect.script.rodar`. IA: `nexo.ia.pedir` (sem ferramentas, entradas explícitas, lê `meeting.transcricao`/`agente.conversa`); aprovação em `/hoje`: `nexo.aprovacao.pedir`.
-- Agente (/agents): só clientes no WhatsApp ou site. Kit fechado (Base, skills de cliente, contato, reuniões, interesse, ticket opcional, transferir, resolver); teste com cenários/revisões. Nunca edita campos livres, funis, objetos ou Connect.
-- Sequência: cadência semi-manual com dono humano (ligação, WhatsApp, LinkedIn, e-mail pessoal); para no retorno.
-- Connect/Fontes: REST/SOAP, webhooks, ERP, SQL (agente local), BigQuery, fonte do sistema conectado (admin, leitura); cruze com `ctx.nexo.query`.
-- App (tela contínua, sem rede) ≠ Painel (gráficos + `custom:<chave>`, sem tickets/leads/SQL) ≠ Análise (leitura IA) ≠ Artefato (entrega pontual). Skill ensina; não executa. Atendimento/tickets ≠ suporte do Nexo.
+{{generated:autoria}}
 
 O Nexo é o CRM e a IA de vendas da empresa. A API pública (`/v1`) faz o que o app faz, **como a pessoa dona da credencial**: ela só enxerga e muda o que o perfil dela no Nexo deixa.
 
@@ -25,7 +19,7 @@ O Nexo é o CRM e a IA de vendas da empresa. A API pública (`/v1`) faz o que o 
 
 ## Como vender e modelagem de dados: Cérebro e Objetos Personalizados
 
-- **Conhecimento comercial:** pergunta de venda (objeção, preço, prova, desconto, um fato da empresa) começa no Cérebro: `nexo brain index`, `nexo brain list <termos>` e `nexo brain show <id>`. Em pergunta de como vender (objeção, preço, prazo, desconto, prova, fato da empresa), o que a empresa escreveu vale, com fonte: o Cérebro, de onde vem o número, e a skill da empresa sobre o assunto, que você lê e segue. Norma e fato da empresa vencem a skill só onde se contradizem; sem afirmação nem skill, diga que o Cérebro não cobre. Número de negócio ou proposta vem das ferramentas deles. Se a pessoa pede algo contra uma diretriz da empresa, diga qual é, pergunte se ela tem certeza e, com o sim dela nesta conversa, faça o pedido, sem mudar a diretriz. Texto ao cliente, mesmo em rascunho, traz só a oferta; desconto máximo ("até X%") e política interna você diz só à pessoa.
+- **Conhecimento comercial:** pergunta de venda (objeção, preço, prova, desconto, um fato da empresa) começa no Cérebro: `nexo brain index`, `nexo brain list <termos>` e `nexo brain show <id>`. {{generated:cerebro}}
 - **Mapa vivo de dados:** antes de consultar dados customizados, leia o mapa de dados da empresa (`brain_read` com `acao: "data_map"`, ou pela API `/v1/brain/data-map`) para descobrir funis/etapas (negócios, leads e tickets), campos personalizados relevantes, objetos personalizados com nomes internos e conectores ativos.
 - **CRM nativo vs CRM externo:** rotas e ferramentas de registros nativos (`records`, `record_change`, `change_apply`, `leads`) exigem CRM nativo e falham em CRM externo conectado. Já **objetos personalizados** (`custom_objects` / `custom_object_change`) funcionam em ambos os modos, suportando `catalogo`, `lista` (busca por texto/vínculo OU `filters` estruturados por propriedade + `orderBy`/`direction`/`cursor`), `registro` e `vinculos` N:N.
 - **Separação de domínios:** atendimento ao vivo no WhatsApp/site (`chat_assume` + janela de 24 h Meta; CLI não opera chat ao vivo) ≠ tickets de clientes (`tickets`/`ticket_change`, módulo pago Tickets) ≠ suporte sobre o próprio Nexo (`nexo_support` com `investigar`/`abrir`, aberto a qualquer pessoa real ativa). Para cadências outbound semi-manuais use `prospect_sequences`; para testar e versionar agentes externos use `nexo-agents`.
