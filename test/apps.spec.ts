@@ -540,3 +540,64 @@ describe('nexo apps update and create --icon', () => {
         expect(h.err()).toContain('Não é um PNG.');
     });
 });
+
+describe('nexo apps backend push and get --out-dir', () => {
+    it('pushes backend manifest + code (alone or alongside HTML) and validates mismatched options', async () => {
+        const dir: string = temporaryDirectory('nexo-apps-backend-');
+        const manifestPath: string = join(dir, 'manifest.json');
+        const codePath: string = join(dir, 'backend.ts');
+        const htmlPath: string = join(dir, 'app.html');
+        writeFileSync(manifestPath, JSON.stringify({ operations: [{ key: 'listar', kind: 'query' }] }));
+        writeFileSync(codePath, 'export default {};\n');
+        writeFileSync(htmlPath, '<main>ok</main>');
+
+        const h: Harness = harness({
+            [LIST]: { body: [SUMMARY] },
+            [VERSIONS]: { status: 201, body: { ...DETAIL, versionSeq: 4, headSeq: 4 } }
+        });
+
+        expect(
+            await run(h.context, ['apps', 'push', 'vendas', htmlPath, '--manifest', manifestPath, '--code', codePath, '--base-seq', '3'])
+        ).toBe(0);
+        expect(h.calls[1]).toEqual({
+            method: 'POST',
+            path: `/v1/connect/apps/${APP_ID}/versions`,
+            body: {
+                baseSeq: 3,
+                html: '<main>ok</main>',
+                backend: { manifest: { operations: [{ key: 'listar', kind: 'query' }] }, code: 'export default {};\n' }
+            }
+        });
+
+        expect(await run(h.context, ['apps', 'push', 'vendas', '--manifest', manifestPath, '--code', codePath, '--base-seq', '3'])).toBe(0);
+        expect(h.calls[3]?.body).toEqual({
+            baseSeq: 3,
+            backend: { manifest: { operations: [{ key: 'listar', kind: 'query' }] }, code: 'export default {};\n' }
+        });
+
+        expect(await run(h.context, ['apps', 'push', 'vendas', '--manifest', manifestPath])).toBe(2);
+        expect(h.err()).toContain('--manifest e --code juntos');
+
+        expect(await run(h.context, ['apps', 'push', 'vendas', '--restore-seq', '1', '--manifest', manifestPath, '--code', codePath])).toBe(
+            2
+        );
+    });
+
+    it('downloads HTML, manifest.json and backend.ts into --out-dir and rejects combining --out with --out-dir', async () => {
+        const outDir: string = join(temporaryDirectory('nexo-apps-dir-'), 'exported');
+        const withBackend: Record<string, unknown> = {
+            ...DETAIL,
+            backend: { manifest: { sources: ['erp'] }, code: 'export default {};\n' }
+        };
+        const h: Harness = harness({ [LIST]: { body: [SUMMARY] }, [GET]: { body: withBackend } });
+
+        expect(await run(h.context, ['apps', 'get', 'vendas', '--out-dir', outDir])).toBe(0);
+        expect(readFileSync(join(outDir, 'app.html'), 'utf8')).toBe('<html><body>v3</body></html>');
+        expect(JSON.parse(readFileSync(join(outDir, 'manifest.json'), 'utf8'))).toEqual({ sources: ['erp'] });
+        expect(readFileSync(join(outDir, 'backend.ts'), 'utf8')).toBe('export default {};\n');
+        expect(h.err()).toContain('--manifest');
+        expect(h.err()).toContain('--code');
+
+        expect(await run(h.context, ['apps', 'get', 'vendas', '--out', 'a.html', '--out-dir', outDir])).toBe(2);
+    });
+});
