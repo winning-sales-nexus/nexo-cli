@@ -525,3 +525,44 @@ describe('campo de arquivo (contentEncoding base64)', () => {
         expect(h.err()).toContain('Não consegui ler o arquivo /nao/existe/logo.png');
     });
 });
+
+describe('agentes e horários gerados pelo catálogo sem comando legado à mão', () => {
+    const manifest: ToolManifest = {
+        version: 'e'.repeat(32),
+        tools: [
+            toolNamed('agent_change'),
+            toolNamed('agent_apply'),
+            toolNamed('agent_tests', {
+                inputSchema: {
+                    type: 'object',
+                    properties: {
+                        agentId: { type: 'string', description: 'Id do agente' },
+                        acao: { type: 'string', enum: ['listar', 'executar', 'historico', 'comparar'], description: 'Ação' }
+                    },
+                    required: ['agentId', 'acao']
+                }
+            }),
+            toolNamed('agent_revision_rollback'),
+            toolNamed('meeting_hours'),
+            toolNamed('meeting_hours_preview'),
+            toolNamed('meeting_hours_save')
+        ]
+    };
+
+    it('gera nexo agent <subcomando> e nexo meeting <subcomando> sem colisão com comando à mão', async () => {
+        const generated: readonly ToolCommand[] = generatedFrom(manifest);
+        expect(generated.map((entry: ToolCommand) => entry.path)).toEqual([
+            ['agent', 'change'],
+            ['agent', 'apply'],
+            ['agent', 'tests'],
+            ['agent', 'revision-rollback'],
+            ['meeting', 'hours'],
+            ['meeting', 'hours-preview'],
+            ['meeting', 'hours-save']
+        ]);
+
+        const h: Harness = harness(catalogAnswer(manifest, () => ({ body: toolResult({ ok: true }) })));
+        expect(await run(h.context, ['agent', 'tests', '--agent-id', DEAL, '--acao', 'listar'])).toBe(0);
+        expect(inputsOf(h)).toEqual([{ agentId: DEAL, acao: 'listar' }]);
+    });
+});

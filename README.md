@@ -411,16 +411,16 @@ nexo context confirm proposta_de_valor        # confirma o rascunho do bloco com
 
 Ler precisa de `context:read`. Escrever é só de administrador e precisa do escopo `context:write`, que nenhum login traz por padrão: peça pelo nome, junto dos que você usa (`nexo login --scopes <os seus>,context:write`, já que `--scopes` troca o padrão). Cada mudança mostra a prévia do que sai e do que entra e só grava depois do sim num terminal; `-y` grava logo depois de mostrar. Fora de um terminal, a CLI mostra a prévia e não grava: mostre à pessoa e rode de novo com `--yes`. Um bloco que a empresa já confirmou volta recusado até o pedido levar `--change-confirmed`, e a prévia avisa disso; `confirm` não pede. Mudar um campo de um bloco em rascunho confirma o bloco inteiro. A versão anterior do bloco fica guardada. O campo é o caminho que `nexo context` mostra (pontos e posições a partir de 0), e `--value-json` manda o valor como JSON (objeto de oferta ou persona, lista, número). Também atende por `nexo contexto`. `--json` imprime a resposta da API.
 
-## Horário de reunião
+## Agentes e horário de reunião
 
-```
-nexo agents hours                 # o seu horário de reunião
-nexo agents hours --day seg-sex=09:00-12:00,14:00-18:00
-nexo agents hours --company       # volta ao horário da empresa
-nexo agents hours <vendedor>      # só lê o horário de outro vendedor
-```
+Os comandos de agentes externos (rascunhos, publicação, revisões, rollback e bateria de testes) e de horário de reunião vêm direto do catálogo dinâmico do `/v1/tools` assim que você faz login (`nexo tools` lista tudo que seu perfil libera):
 
-É o horário em que o agente de atendimento pode marcar reunião com o cliente. Toda mudança mostra o que muda e pede o sim (ou `--yes`). Cada vendedor muda o próprio horário; o de outra pessoa só se lê. Também atende por `nexo agentes`.
+```sh
+nexo tools                          # lista todos os comandos dinâmicos liberados (inclui agent e meeting)
+nexo agent tests --help             # cenários, execução, histórico e comparação entre revisões
+nexo agent revision-rollback --help # volta o agente para uma revisão anterior
+nexo meeting hours --help           # lê e altera o horário de reunião
+```
 
 ## Plano e cobrança
 
