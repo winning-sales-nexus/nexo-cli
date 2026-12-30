@@ -33,7 +33,7 @@ const DETAIL: Record<string, unknown> = {
     ...SUMMARY,
     html: '<html><body>v3</body></html>',
     versionSeq: 3,
-    previewLink: `${LINK}/editar?previa=3`,
+    previewLink: `${LINK}/edit?previa=3`,
     versions: [
         { seq: 3, baseSeq: 2, origin: 'cli', summary: 'gráfico novo', createdAt: '2026-12-11T10:00:00Z' },
         { seq: 2, baseSeq: 1, origin: 'mcp', summary: null, createdAt: '2026-12-10T10:00:00Z' }
@@ -161,7 +161,7 @@ describe('nexo apps list and get', () => {
         expect(readFileSync(out, 'utf8')).toBe('<html><body>v3</body></html>');
         expect(h.err()).toContain(`nexo apps push vendas ${out} --base-seq 3`);
         expect(h.out()).toContain('Acesso além de quem edita: 1 perfis, 0 equipes e 0 usuários.');
-        expect(h.out()).toContain(`${LINK}/editar?previa=3`);
+        expect(h.out()).toContain(`${LINK}/edit?previa=3`);
         expect(h.out()).toContain('3  2026-12-11T10:00:00Z  cli  gráfico novo');
     });
 
@@ -179,12 +179,12 @@ describe('nexo apps preview and restore', () => {
     it('opens the version returned by the API for the editor without publishing', async () => {
         const h: Harness = harness({ [LIST]: { body: [SUMMARY] }, [GET]: { body: DETAIL } });
         expect(await run(h.context, ['apps', 'open', 'vendas', '--preview'])).toBe(0);
-        expect(h.opened).toEqual([`${LINK}/editar?previa=3`]);
+        expect(h.opened).toEqual([`${LINK}/edit?previa=3`]);
         expect(routesOf(h.calls)).toEqual([LIST, GET]);
     });
 
     it('shows how to restore a historical preview against the actual latest version', async () => {
-        const previewLink: string = `${LINK}/editar?previa=1`;
+        const previewLink: string = `${LINK}/edit?previa=1`;
         const h: Harness = harness({ [`${GET}?seq=1`]: { body: { ...DETAIL, versionSeq: 1, previewLink } } });
         expect(await run(h.context, ['apps', 'get', APP_ID, '--seq', '1'])).toBe(0);
         expect(h.out()).toContain(previewLink);
@@ -193,7 +193,7 @@ describe('nexo apps preview and restore', () => {
     });
 
     it('prints the selected version as JSON or a plain URL without opening it', async () => {
-        const previewLink: string = `${LINK}/editar?previa=1`;
+        const previewLink: string = `${LINK}/edit?previa=1`;
         const route: Parameters<typeof harness>[0] = { [`${GET}?seq=1`]: { body: { ...DETAIL, versionSeq: 1, previewLink } } };
         const h: Harness = harness(route);
         expect(await run(h.context, ['apps', 'open', APP_ID, '--preview', '--seq', '1', '--json'])).toBe(0);
@@ -224,7 +224,7 @@ describe('nexo apps preview and restore', () => {
     });
 
     it('restores a whole version in one draft write and reports its own link', async () => {
-        const previewLink: string = `${LINK}/editar?previa=4`;
+        const previewLink: string = `${LINK}/edit?previa=4`;
         const h: Harness = harness({
             [LIST]: { body: [SUMMARY] },
             [VERSIONS]: { status: 201, body: { ...DETAIL, versionSeq: 4, headSeq: 4, previewLink } }
@@ -252,7 +252,7 @@ describe('nexo apps push', () => {
     it('writes the file as a new version on top of the version read', async () => {
         const h: Harness = harness({
             [LIST]: { body: [SUMMARY] },
-            [VERSIONS]: { status: 201, body: { ...DETAIL, headSeq: 4, versionSeq: 4, previewLink: `${LINK}/editar?previa=4` } }
+            [VERSIONS]: { status: 201, body: { ...DETAIL, headSeq: 4, versionSeq: 4, previewLink: `${LINK}/edit?previa=4` } }
         });
         const file: string = htmlFile('<html>v4</html>');
 
@@ -264,7 +264,7 @@ describe('nexo apps push', () => {
             body: { baseSeq: 3, html: '<html>v4</html>', summary: 'tabela nova' }
         });
         expect(h.out()).toContain('Versão 4 de Painel de vendas gravada');
-        expect(h.out()).toContain(`${LINK}/editar?previa=4`);
+        expect(h.out()).toContain(`${LINK}/edit?previa=4`);
         expect(h.out()).toContain('nexo apps publish vendas');
         expect(h.err()).not.toContain('Gravando sobre');
     });
@@ -272,7 +272,7 @@ describe('nexo apps push', () => {
     it('without --base-seq writes on top of the newest version and says how to be protected', async () => {
         const h: Harness = harness({
             [LIST]: { body: [SUMMARY] },
-            [VERSIONS]: { status: 201, body: { ...DETAIL, headSeq: 4, versionSeq: 4, previewLink: `${LINK}/editar?previa=4` } }
+            [VERSIONS]: { status: 201, body: { ...DETAIL, headSeq: 4, versionSeq: 4, previewLink: `${LINK}/edit?previa=4` } }
         });
 
         expect(await run(h.context, ['apps', 'push', 'vendas', htmlFile('<p>x</p>')])).toBe(0);
@@ -391,7 +391,7 @@ describe('nexo apps update, unpublish, create and open', () => {
     });
 
     it('creates the app with the first version and the access lists', async () => {
-        const created: unknown = { ...DETAIL, headSeq: 1, publishedSeq: null, versionSeq: 1, previewLink: `${LINK}/editar?previa=1` };
+        const created: unknown = { ...DETAIL, headSeq: 1, publishedSeq: null, versionSeq: 1, previewLink: `${LINK}/edit?previa=1` };
         const h: Harness = harness({ 'POST /v1/connect/apps': { status: 201, body: created } });
 
         expect(
@@ -410,7 +410,7 @@ describe('nexo apps update, unpublish, create and open', () => {
 
         expect(h.calls[0]?.body).toEqual({ slug: 'vendas', name: 'Painel de vendas', allowedProfileIds: [PROFILE], html: '<p>1</p>' });
         expect(h.out()).toContain(`App Painel de vendas criado em ${LINK}.`);
-        expect(h.out()).toContain(`${LINK}/editar?previa=1`);
+        expect(h.out()).toContain(`${LINK}/edit?previa=1`);
         expect(h.out()).toContain('nexo apps publish vendas');
     });
 
@@ -494,7 +494,7 @@ describe('nexo apps update and create --icon', () => {
     });
 
     it('creates the app and then puts the icon on it, off the air, in one command', async () => {
-        const created: unknown = { ...DETAIL, headSeq: 1, publishedSeq: null, versionSeq: 1, previewLink: `${LINK}/editar?previa=1` };
+        const created: unknown = { ...DETAIL, headSeq: 1, publishedSeq: null, versionSeq: 1, previewLink: `${LINK}/edit?previa=1` };
         const h: Harness = harness({
             'POST /v1/connect/apps': { status: 201, body: created },
             [PATCH]: { body: { ...OFF_AIR, iconUrl: 'https://cdn/icon-1.png' } }

@@ -9,7 +9,7 @@ metadata:
 
 Rotina→Automação. Cliente WhatsApp/site→Agente. Cadência→Sequência. Sistema/fonte→Connect. Tela→App. Gráfico→Painel. Leitura IA→Análise. Guia→Skill. Pós-chat: agente.terminou→agente.conversa→nexo.ia.pedir (sem ferramentas)→gravar/Connect.
 
-- Automação (/automations), mesmo chamada de “agente”: gatilho → condições, esperas, laços → ações em negócios, contas, contatos, leads, objetos (`crm.registro.criar`), tarefas, e-mail, WhatsApp ou `connect.script.rodar`. IA: `nexo.ia.pedir` (sem ferramentas, entradas explícitas, lê `meeting.transcricao`/`agente.conversa`); aprovação em `/hoje`: `nexo.aprovacao.pedir`.
+- Automação (/automations), mesmo chamada de “agente”: gatilho → condições, esperas, laços → ações em negócios, contas, contatos, leads, objetos (`crm.registro.criar`), tarefas, e-mail, WhatsApp ou `connect.script.rodar`. IA: `nexo.ia.pedir` (sem ferramentas, entradas explícitas, lê `meeting.transcricao`/`agente.conversa`); aprovação em `/today`: `nexo.aprovacao.pedir`.
 - Agente (/agents): só clientes no WhatsApp ou site. Kit fechado (Base, skills de cliente, contato, reuniões, interesse, ticket opcional, transferir, resolver); teste com cenários/revisões. Nunca edita campos livres, funis, objetos ou Connect.
 - Sequência: cadência semi-manual com dono humano (ligação, WhatsApp, LinkedIn, e-mail pessoal); para no retorno.
 - Connect/Fontes: REST/SOAP, webhooks, ERP, SQL (agente local), BigQuery, fonte do sistema conectado (admin, leitura); cruze com `ctx.nexo.query`.
@@ -24,6 +24,13 @@ Para parar por reunião marcada ou aceite de proposta, escolha na condição o f
 Ofereça `{{link_agendamento}}` para uma pessoa por vez, respeitando a qualificação combinada. Use no corpo do e-mail ou como destino inteiro do botão de e-mail ou WhatsApp. Sem texto padrão, endereço colado ou valor informado. Em e-mail manual prepare o rascunho com os identificadores do contato e do modelo publicado. Para WhatsApp exija modelo aprovado pela Meta. Na automação Lembrete antes da reunião, mantenha o modelo comum em templateId e proponha o botão Ver reunião em managementTemplateId para reservas gerenciáveis. Mostre a prévia inerte e espere o sim. O acesso sai na entrega. `{{reuniao.meetingUrl}}` serve para entrar na sala.
 
 Uma automação é um **documento** JSON (`automation.json`): `schema` (sempre `1`), `name`, `nodes` (os passos, cada um com uma `key`) e `edges` (as ligações). Confira os escopos `automations:read` e `automations:write` (via `nexo login --scopes`, `nexo login --token` ou `NEXO_TOKEN`) e o acesso a automações no perfil da pessoa. **Separação:** cadências outbound semi-manuais de prospecção (ligação, WhatsApp, LinkedIn, e-mail pessoal) usam Sequências (`prospect_sequences`), não automações.
+
+## Consultar a pausa geral e as regras prontas
+
+As duas consultas exigem `automations:read`, automações no plano e permissão para ver automações no perfil. Nenhuma retoma automações ou instala regras.
+
+- `nexo api automations/company-pause --json` mostra se há uma pausa geral, desde quando e por quê.
+- `nexo api automations/ready-rules -X GET -f domain=crm --json` lista as regras prontas da família escolhida. O padrão é `crm`. É preciso também poder editar automações em qualquer alcance.
 
 ## Antes de montar: a regra do módulo
 

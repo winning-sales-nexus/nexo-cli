@@ -9,7 +9,7 @@ metadata:
 
 Rotina→Automação. Cliente WhatsApp/site→Agente. Cadência→Sequência. Sistema/fonte→Connect. Tela→App. Gráfico→Painel. Leitura IA→Análise. Guia→Skill. Pós-chat: agente.terminou→agente.conversa→nexo.ia.pedir (sem ferramentas)→gravar/Connect.
 
-- Automação (/automations), mesmo chamada de “agente”: gatilho → condições, esperas, laços → ações em negócios, contas, contatos, leads, objetos (`crm.registro.criar`), tarefas, e-mail, WhatsApp ou `connect.script.rodar`. IA: `nexo.ia.pedir` (sem ferramentas, entradas explícitas, lê `meeting.transcricao`/`agente.conversa`); aprovação em `/hoje`: `nexo.aprovacao.pedir`.
+- Automação (/automations), mesmo chamada de “agente”: gatilho → condições, esperas, laços → ações em negócios, contas, contatos, leads, objetos (`crm.registro.criar`), tarefas, e-mail, WhatsApp ou `connect.script.rodar`. IA: `nexo.ia.pedir` (sem ferramentas, entradas explícitas, lê `meeting.transcricao`/`agente.conversa`); aprovação em `/today`: `nexo.aprovacao.pedir`.
 - Agente (/agents): só clientes no WhatsApp ou site. Kit fechado (Base, skills de cliente, contato, reuniões, interesse, ticket opcional, transferir, resolver); teste com cenários/revisões. Nunca edita campos livres, funis, objetos ou Connect.
 - Sequência: cadência semi-manual com dono humano (ligação, WhatsApp, LinkedIn, e-mail pessoal); para no retorno.
 - Connect/Fontes: REST/SOAP, webhooks, ERP, SQL (agente local), BigQuery, fonte do sistema conectado (admin, leitura); cruze com `ctx.nexo.query`.
