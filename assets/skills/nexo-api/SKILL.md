@@ -1,11 +1,19 @@
 ---
 name: nexo-api
-description: Como usar a API pública do Nexo (/v1) e a CLI `nexo` com segurança — autenticação, escopos, erros problem+json, paginação, limites, prévia e confirmação. Use sempre que for ler ou mudar dados do Nexo (negócios, conversas, pessoas, contas, indicadores, metas, relatórios), chamar uma rota /v1, ou escrever um script ou integração com o Nexo.
+description: Use sempre que precisar ler ou mudar dados na API pública /v1 ou na CLI nexo, conferir escopos, paginar resultados, interpretar erros e confirmar mudanças.
 metadata:
   category: developer
 ---
 
 # API do Nexo pela CLI
+
+Rotina→Automação. Cliente WhatsApp/site→Agente. Cadência→Sequência. Sistema/fonte→Connect. Tela→App. Gráfico→Painel. Leitura IA→Análise. Guia→Skill. Pós-chat: agente.terminou→agente.conversa→nexo.ia.pedir (sem ferramentas)→gravar/Connect.
+
+- Automação (/automations), mesmo chamada de “agente”: gatilho → condições, esperas, laços → ações em negócios, contas, contatos, leads, objetos (`crm.registro.criar`), tarefas, e-mail, WhatsApp ou `connect.script.rodar`. IA: `nexo.ia.pedir` (sem ferramentas, entradas explícitas, lê `meeting.transcricao`/`agente.conversa`); aprovação em `/hoje`: `nexo.aprovacao.pedir`.
+- Agente (/agents): só clientes no WhatsApp ou site. Kit fechado (Base, skills de cliente, contato, reuniões, interesse, ticket opcional, transferir, resolver); teste com cenários/revisões. Nunca edita campos livres, funis, objetos ou Connect.
+- Sequência: cadência semi-manual com dono humano (ligação, WhatsApp, LinkedIn, e-mail pessoal); para no retorno.
+- Connect/Fontes: REST/SOAP, webhooks, ERP, SQL (agente local), BigQuery, fonte do sistema conectado (admin, leitura); cruze com `ctx.nexo.query`.
+- App (tela contínua, sem rede) ≠ Painel (gráficos + `custom:<chave>`, sem tickets/leads/SQL) ≠ Análise (leitura IA) ≠ Artefato (entrega pontual). Skill ensina; não executa. Atendimento/tickets ≠ suporte do Nexo.
 
 O Nexo é o CRM e a IA de vendas da empresa. A API pública (`/v1`) faz o que o app faz, **como a pessoa dona da credencial**: ela só enxerga e muda o que o perfil dela no Nexo deixa.
 
@@ -15,9 +23,12 @@ O Nexo é o CRM e a IA de vendas da empresa. A API pública (`/v1`) faz o que o 
 - Em CI, a credencial vem de `NEXO_TOKEN` no ambiente. Não a imprima.
 - Antes de montar um script ou uma integração que muda dados, leia a regra do Nexo do módulo envolvido e monte do jeito que o produto funciona. Com o MCP do Nexo, `skill_load` com o nome `regras` dá o índice (o que cada documento cobre) e `regras/<documento>/<n>` a seção inteira; pela CLI, `nexo docs search "<assunto>" --online` acha a regra e a seção. Os mais pedidos: `negocios`, `pessoas`, `metas`, `indicadores` e `mensagens`.
 
-## Como vender: o Cérebro
+## Como vender e modelagem de dados: Cérebro e Objetos Personalizados
 
-Pergunta de venda (objeção, preço, prova, desconto, um fato da empresa): leia o Cérebro primeiro. `nexo brain index` dá o índice do que a pessoa alcança, `nexo brain list <termos>` busca e `nexo brain show <id>` abre a afirmação com as fontes. Em pergunta de como vender (objeção, preço, prazo, desconto, prova, fato da empresa), o que a empresa escreveu vale, com fonte: o Cérebro, de onde vem o número, e a skill da empresa sobre o assunto, que você lê e segue. Norma e fato da empresa vencem a skill só onde se contradizem; sem afirmação nem skill, diga que o Cérebro não cobre. Número de negócio ou proposta vem das ferramentas deles. Se a pessoa pede algo contra uma diretriz da empresa, diga qual é, pergunte se ela tem certeza e, com o sim dela nesta conversa, faça o pedido, sem mudar a diretriz. Texto ao cliente, mesmo em rascunho, traz só a oferta; desconto máximo ("até X%") e política interna você diz só à pessoa.
+- **Conhecimento comercial:** pergunta de venda (objeção, preço, prova, desconto, um fato da empresa) começa no Cérebro: `nexo brain index`, `nexo brain list <termos>` e `nexo brain show <id>`. Em pergunta de como vender (objeção, preço, prazo, desconto, prova, fato da empresa), o que a empresa escreveu vale, com fonte: o Cérebro, de onde vem o número, e a skill da empresa sobre o assunto, que você lê e segue. Norma e fato da empresa vencem a skill só onde se contradizem; sem afirmação nem skill, diga que o Cérebro não cobre. Número de negócio ou proposta vem das ferramentas deles. Se a pessoa pede algo contra uma diretriz da empresa, diga qual é, pergunte se ela tem certeza e, com o sim dela nesta conversa, faça o pedido, sem mudar a diretriz. Texto ao cliente, mesmo em rascunho, traz só a oferta; desconto máximo ("até X%") e política interna você diz só à pessoa.
+- **Mapa vivo de dados:** antes de consultar dados customizados, leia o mapa de dados da empresa (`brain_read` com `acao: "data_map"`, ou pela API `/v1/brain/data-map`) para descobrir funis/etapas (negócios, leads e tickets), campos personalizados relevantes, objetos personalizados com nomes internos e conectores ativos.
+- **CRM nativo vs CRM externo:** rotas e ferramentas de registros nativos (`records`, `record_change`, `change_apply`, `leads`) exigem CRM nativo e falham em CRM externo conectado. Já **objetos personalizados** (`custom_objects` / `custom_object_change`) funcionam em ambos os modos, suportando `catalogo`, `lista` (busca por texto/vínculo OU `filters` estruturados por propriedade + `orderBy`/`direction`/`cursor`), `registro` e `vinculos` N:N.
+- **Separação de domínios:** atendimento ao vivo no WhatsApp/site (`chat_assume` + janela de 24 h Meta) ≠ tickets de clientes (`tickets`/`ticket_change`, módulo pago Tickets) ≠ suporte sobre o próprio Nexo (`nexo_support` com `investigar`/`abrir`, aberto a qualquer pessoa real ativa). Para cadências outbound semi-manuais use `prospect_sequences`; para testar e versionar agentes externos use `nexo-agents`.
 
 ## Chamar a API
 
@@ -43,7 +54,7 @@ nexo api context-notes --input nota.json --json
 
 ## Skills da empresa e a CLI velha
 
-- As skills desta pasta vêm com a CLI e só mudam quando ela atualiza. Com login (numa CLI mais antiga ele só grava as de produto, e aí o caminho é atualizar a CLI), `nexo skills install` também grava, na pasta da própria pessoa (`~/.claude/skills`, `~/.cursor/skills` ou `~/.codex/skills`), as skills da empresa, da área e do time, e cada arquivo leva a versão e a data de instalação (`nexo-installed-at`).
+- As skills desta pasta vêm com a CLI e só mudam quando ela atualiza. Com login (numa CLI mais antiga ele só grava as de produto, e aí o caminho é atualizar a CLI), `nexo skills install` também grava, na pasta da própria pessoa (`~/.claude/skills`, `~/.cursor/skills` ou `~/.codex/skills`), as skills da empresa, da área e do time, registrando versões e timestamps no manifesto `.nexo-sync.json`.
 - Se uma skill `nexo-<perfil>-...` tiver mais de um dia, ou se uma skill do Nexo sumir ou não bater com o que a pessoa descreve, peça para ela rodar `nexo skills install` de novo (e `npm install -g @winning-sales/nexo@latest` se a CLI avisar que as skills do produto estão velhas). Skill rebaixada ou excluída só sai da máquina nesse `install`, então rode-o na hora quando a pessoa disser que algo mudou.
 - Não copie skill de empresa, área ou time para o projeto: lá ela seria commitada.
 

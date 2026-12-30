@@ -1,5 +1,6 @@
-import { createReadStream, writeFileSync } from 'node:fs';
+import { createReadStream, mkdirSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { appUrlOf } from '../config/environments.js';
 import type { Session } from '../config/session.js';
 import { changeByPerson, reportLines } from '../connect/change-requests.js';
@@ -19,7 +20,10 @@ export interface AppOptions extends GlobalOptions {
     readonly preview?: boolean;
     readonly restoreSeq?: string;
     readonly out?: string;
+    readonly outDir?: string;
     readonly file?: string;
+    readonly manifest?: string;
+    readonly code?: string;
     readonly baseSeq?: string;
     readonly summary?: string;
     readonly name?: string;
@@ -57,8 +61,14 @@ interface AppVersion {
     readonly createdAt: string;
 }
 
+interface AppBackendSource {
+    readonly manifest: Record<string, unknown>;
+    readonly code: string;
+}
+
 interface AppDetail extends AppSummary {
     readonly html: string | null;
+    readonly backend?: AppBackendSource | null;
     readonly versionSeq: number | null;
     readonly previewLink?: string;
     readonly versions?: readonly AppVersion[];
@@ -199,7 +209,45 @@ function saveHtml(context: CliContext, app: AppDetail, out: string, ref: string)
     printNotice(context, `Para gravar a sua mudança: nexo apps push ${ref} ${out} --base-seq ${String(app.headSeq ?? app.versionSeq)}`);
 }
 
+function writeTextFile(path: string, content: string): void {
+    try {
+        writeFileSync(path, content);
+    } catch {
+        throw new CliError(`Não consegui gravar ${path}.`, EXIT_CODES.failure);
+    }
+}
+
+function saveAppDir(context: CliContext, app: AppDetail, dir: string, ref: string): void {
+    const backend: AppBackendSource | null = app.backend ?? null;
+    if (app.versionSeq === null || (app.html === null && backend === null)) {
+        throw new CliError(
+            `${app.name} ainda não tem HTML nem backend.`,
+            EXIT_CODES.failure,
+            `Grave a primeira versão com \`nexo apps push ${ref} <arquivo>\`.`
+        );
+    }
+    mkdirSync(dir, { recursive: true });
+    const parts: string[] = [];
+    if (app.html !== null) {
+        writeTextFile(join(dir, 'app.html'), app.html);
+        parts.push(join(dir, 'app.html'));
+    }
+    if (backend !== null) {
+        writeTextFile(join(dir, 'manifest.json'), `${JSON.stringify(backend.manifest, null, 2)}\n`);
+        writeTextFile(join(dir, 'backend.ts'), backend.code);
+        parts.push(`--manifest ${join(dir, 'manifest.json')} --code ${join(dir, 'backend.ts')}`);
+    }
+    printNotice(context, `Arquivos da versão ${String(app.versionSeq)} gravados em ${dir}.`);
+    printNotice(
+        context,
+        `Para gravar a sua mudança: nexo apps push ${ref} ${parts.join(' ')} --base-seq ${String(app.headSeq ?? app.versionSeq)}`
+    );
+}
+
 export async function appsGet(context: CliContext, ref: string, options: AppOptions): Promise<void> {
+    if (options.out !== undefined && options.outDir !== undefined) {
+        throw usageError('Use --out ou --out-dir, um de cada vez.');
+    }
     if (options.out === '-' && options.json === true) {
         throw usageError('--out - já escreve o HTML no stdout; tire o --json.');
     }
@@ -207,6 +255,9 @@ export async function appsGet(context: CliContext, ref: string, options: AppOpti
     const app: AppDetail = await detailOf(context, session, ref, seqOf(options.seq, '--seq', 1));
     if (options.out !== undefined) {
         saveHtml(context, app, options.out, ref);
+    }
+    if (options.outDir !== undefined) {
+        saveAppDir(context, app, options.outDir, ref);
     }
     if (options.out === '-') {
         return;
@@ -475,12 +526,73 @@ function conflictOf(error: unknown, ref: string, file?: string): unknown {
     );
 }
 
-export async function appsPush(context: CliContext, ref: string, file: string | undefined, options: AppOptions): Promise<void> {
-    const restoreSeq: number | undefined = seqOf(options.restoreSeq, '--restore-seq', 1);
-    if ((file === undefined) === (restoreSeq === undefined)) {
-        throw usageError('Informe um arquivo HTML ou use --restore-seq para retomar uma versão, um de cada vez.');
+async function readTextOption(path: string, label: string): Promise<string> {
+    let text: string;
+    try {
+        text = await readFile(path, 'utf8');
+    } catch {
+        throw usageError(`Não consegui ler ${label} em ${path}.`);
     }
-    const fields: Record<string, unknown> = file === undefined ? { restoreSeq } : { html: await htmlOf(context, file) };
+    if (text.trim() === '') {
+        throw usageError(`${path} está vazio.`);
+    }
+    return text;
+}
+
+function parseManifestJson(raw: string, path: string): Record<string, unknown> {
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(raw) as unknown;
+    } catch {
+        throw usageError(`${path} não é um JSON válido.`);
+    }
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+        throw usageError(`${path} precisa conter um objeto JSON de manifesto.`);
+    }
+    return parsed as Record<string, unknown>;
+}
+
+async function backendOf(options: AppOptions): Promise<AppBackendSource | undefined> {
+    if (options.manifest === undefined && options.code === undefined) {
+        return undefined;
+    }
+    if (options.manifest === undefined || options.code === undefined) {
+        throw usageError('Passe --manifest e --code juntos para gravar o backend do app.');
+    }
+    const rawManifest: string = await readTextOption(options.manifest, 'o manifesto');
+    const code: string = await readTextOption(options.code, 'o código do backend');
+    return { manifest: parseManifestJson(rawManifest, options.manifest), code };
+}
+
+function assertPushMode(restoreSeq: number | undefined, hasFile: boolean, hasBackend: boolean): void {
+    if (restoreSeq !== undefined && (hasFile || hasBackend)) {
+        throw usageError('Use --restore-seq sozinho, sem arquivo HTML, --manifest ou --code.');
+    }
+    if (restoreSeq === undefined && !hasFile && !hasBackend) {
+        throw usageError('Informe um arquivo HTML, --manifest com --code ou --restore-seq.');
+    }
+}
+
+async function pushFieldsOf(context: CliContext, file: string | undefined, options: AppOptions): Promise<Record<string, unknown>> {
+    const restoreSeq: number | undefined = seqOf(options.restoreSeq, '--restore-seq', 1);
+    const hasBackend: boolean = options.manifest !== undefined || options.code !== undefined;
+    assertPushMode(restoreSeq, file !== undefined, hasBackend);
+    if (restoreSeq !== undefined) {
+        return { restoreSeq };
+    }
+    const fields: Record<string, unknown> = {};
+    if (file !== undefined) {
+        fields['html'] = await htmlOf(context, file);
+    }
+    const backend: AppBackendSource | undefined = await backendOf(options);
+    if (backend !== undefined) {
+        fields['backend'] = backend;
+    }
+    return fields;
+}
+
+export async function appsPush(context: CliContext, ref: string, file: string | undefined, options: AppOptions): Promise<void> {
+    const fields: Record<string, unknown> = await pushFieldsOf(context, file, options);
     const session: Session = sessionOf(context, options);
     const app: AppSummary = await resolveApp(context, session, ref);
     const body: Record<string, unknown> = { baseSeq: baseSeqOf(context, options, app), ...fields, ...summaryOf(options) };

@@ -20,10 +20,11 @@ function addReadCommands(apps: Command, context: CliContext): void {
             await appsList(context, command.optsWithGlobals());
         });
     apps.command('get')
-        .description('Um app: estado, acesso e versões; --out grava o HTML num arquivo para editar')
+        .description('Um app: estado, acesso e versões; --out grava o HTML e --out-dir grava HTML, manifesto e backend numa pasta')
         .argument(...APP_ARGUMENT)
         .option('--seq <n>', 'uma versão específica (padrão: a mais nova)')
         .option('--out <arquivo>', 'grava o HTML da versão no arquivo (- para o stdout)')
+        .option('--out-dir <pasta>', 'grava app.html, manifest.json e backend.ts (quando houver) na pasta')
         .action(async (ref: string, _options: AppOptions, command: Command) => {
             await appsGet(context, ref, command.optsWithGlobals());
         });
@@ -70,9 +71,11 @@ function addWriteCommands(apps: Command, context: CliContext): void {
 
 function addPublishCommands(apps: Command, context: CliContext): void {
     apps.command('push')
-        .description('Grava HTML (até 512 KB) ou retoma uma versão com --restore-seq, sem publicar')
+        .description('Grava HTML (até 512 KB), backend (--manifest e --code) ou retoma uma versão com --restore-seq, sem publicar')
         .argument(...APP_ARGUMENT)
         .argument('[arquivo]', 'o arquivo HTML (- para o stdin)')
+        .option('--manifest <arquivo.json>', 'o manifesto JSON do backend do app (use junto com --code)')
+        .option('--code <arquivo.ts>', 'o código TypeScript do backend do app (use junto com --manifest)')
         .option('--restore-seq <n>', 'retoma o HTML e o backend dessa versão como novo rascunho, sem arquivo')
         .option('--base-seq <n>', 'a versão que você leu; se alguém gravou outra depois, o Nexo recusa (padrão: a mais nova agora)')
         .option('-m, --summary <texto>', 'o que esta versão muda')

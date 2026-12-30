@@ -101,6 +101,7 @@ describe('docs pages', () => {
 describe('skills install', () => {
     it('ships the product skills with name and description', () => {
         expect(bundledSkills().map((skill) => skill.name)).toEqual([
+            'nexo-agents',
             'nexo-api',
             'nexo-apps',
             'nexo-automations',
