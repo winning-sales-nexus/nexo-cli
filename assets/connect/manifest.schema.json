@@ -466,37 +466,10 @@
     "reads": {
       "description": "Nexo objects the connector searches",
       "type": "array",
-      "maxItems": 15,
+      "maxItems": 69,
       "items": {
-        "type": "string",
-        "enum": [
-          "company",
-          "contact",
-          "deal",
-          "lead",
-          "ticket",
-          "product",
-          "whatsapp_chat",
-          "meeting",
-          "task",
-          "document",
-          "negotiation",
-          "temperature",
-          "lead_arrival",
-          "meeting_reading",
-          "person"
-        ]
-      }
-    },
-    "writes": {
-      "description": "Nexo objects and fields the connector writes",
-      "type": "array",
-      "maxItems": 9,
-      "items": {
-        "type": "object",
-        "properties": {
-          "object": {
-            "description": "Nexo object the connector writes",
+        "oneOf": [
+          {
             "type": "string",
             "enum": [
               "company",
@@ -505,9 +478,59 @@
               "lead",
               "ticket",
               "product",
-              "externalEvent",
-              "association",
-              "meeting"
+              "subscription",
+              "invoice",
+              "payment",
+              "whatsapp_chat",
+              "meeting",
+              "task",
+              "document",
+              "negotiation",
+              "temperature",
+              "lead_arrival",
+              "purchase_profile",
+              "meeting_reading",
+              "person"
+            ]
+          },
+          {
+            "type": "string",
+            "pattern": "^custom:[a-z][a-z0-9_]{0,39}$"
+          }
+        ]
+      }
+    },
+    "writes": {
+      "description": "Nexo objects and fields the connector writes",
+      "type": "array",
+      "maxItems": 62,
+      "items": {
+        "type": "object",
+        "properties": {
+          "object": {
+            "description": "Nexo object the connector writes",
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "company",
+                  "contact",
+                  "deal",
+                  "lead",
+                  "ticket",
+                  "product",
+                  "subscription",
+                  "invoice",
+                  "payment",
+                  "externalEvent",
+                  "association",
+                  "meeting"
+                ]
+              },
+              {
+                "type": "string",
+                "pattern": "^custom:[a-z][a-z0-9_]{0,39}$"
+              }
             ]
           },
           "fields": {
@@ -515,9 +538,9 @@
             "type": "array",
             "maxItems": 200,
             "items": {
-              "description": "Native field (camelCase) or custom property as property:<key>",
+              "description": "Native field (camelCase), custom object field (snake_case) or custom property as property:<key>",
               "type": "string",
-              "pattern": "^(?:[a-z][a-zA-Z0-9]{0,63}|property:\\w{1,100})$"
+              "pattern": "^(?:[a-z][a-zA-Z0-9_]{0,99}|property:\\w{1,100})$"
             },
             "default": []
           },
@@ -526,9 +549,9 @@
             "type": "array",
             "maxItems": 200,
             "items": {
-              "description": "Native field (camelCase) or custom property as property:<key>",
+              "description": "Native field (camelCase), custom object field (snake_case) or custom property as property:<key>",
               "type": "string",
-              "pattern": "^(?:[a-z][a-zA-Z0-9]{0,63}|property:\\w{1,100})$"
+              "pattern": "^(?:[a-z][a-zA-Z0-9_]{0,99}|property:\\w{1,100})$"
             },
             "default": []
           }
@@ -541,6 +564,44 @@
     "externalWrites": {
       "description": "Whether the connector writes into the other system",
       "type": "boolean"
+    },
+    "postQueries": {
+      "description": "POSTs that only query the other system, sent with ctx.http.request or soap.read: with them listed, an action that also reads by POST can still prove nothing was written (NothingWritten). List only what never writes",
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "properties": {
+          "host": {
+            "description": "Host of the manifest, or of one of its agents, the POST goes to",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 253
+          },
+          "port": {
+            "description": "Port of the API of an agent; without it, 443",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535
+          },
+          "path": {
+            "description": "Exact path of the address, without the query",
+            "type": "string",
+            "maxLength": 500,
+            "pattern": "^\\/[^?#\\s]*$"
+          },
+          "operation": {
+            "description": "SOAP operation (the last part of the SOAPAction): required for a SOAP service, whose operations share one address",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "host",
+          "path"
+        ]
+      }
     },
     "events": {
       "description": "What the connector tells the Nexo happened in the other system, with ctx.emit(key, { recordType, recordId, data }): an automation of the company starts on it (\"Quando chega um pedido novo no Omie\"). The connection brings and keeps; the automation decides what to do",
@@ -591,7 +652,7 @@
       }
     },
     "conversations": {
-      "description": "What the connector does with the conversations of the other system: record writes them (chat, WhatsApp, text only) as the Nexo own, with ctx.nexo.conversations.record",
+      "description": "Allow ctx.nexo.conversations.record to import chats, emails, calls and notes. A note author is never added to the team.",
       "type": "array",
       "maxItems": 1,
       "items": {
@@ -609,6 +670,18 @@
         "type": "string",
         "enum": [
           "ask"
+        ]
+      }
+    },
+    "surfaces": {
+      "description": "Nexo record screens where a published Nexo App can be embedded: company and/or deal. Only in an app: a connector that declares it is refused",
+      "type": "array",
+      "maxItems": 2,
+      "items": {
+        "type": "string",
+        "enum": [
+          "company",
+          "deal"
         ]
       }
     },
@@ -633,6 +706,13 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 60
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "app",
+              "company"
+            ]
           },
           "fields": {
             "type": "array",

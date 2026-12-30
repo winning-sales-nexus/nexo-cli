@@ -27,7 +27,7 @@ export type NexoMeeting = {
     readonly status: 'scheduled' | 'skipped' | 'recording' | 'recorded' | 'no_show' | 'failed' | 'cancelled';
     /** Motivo quando falhou, foi pulada ou ninguém entrou. */
     readonly statusDetail: string | null;
-    /** Não gravada: a empresa grava pela plataforma, que não alcança esta reunião, e o assistente não entra. */
+    /** Não gravada: a empresa grava pela plataforma, que não alcança esta reunião, e o assistente não entra, salvo quando alguém da reunião pede para gravar (recordin… */
     readonly notRecordableReason: 'host_external' | 'platform_unsupported' | 'no_native_connection' | 'recording_off' | null;
     /** Onde o assistente está: não pedido, agendado, entrando, sala de espera, na chamada, gravando, saiu, concluído ou falhou */
     readonly botLifecycle: 'not_requested' | 'scheduled' | 'joining' | 'waiting_room' | 'in_call' | 'recording' | 'call_ended' | 'done' | 'failed';
@@ -97,6 +97,16 @@ export type NexoMeeting = {
     readonly summaryStatus: 'not_drafted' | 'pending' | 'registered' | 'not_registered';
     /** Endereço do Nexo que abre esta reunião já em "Criar negócio", com o contato e a empresa sugeridos pelos participantes de fora (o mesmo de {{meeting.link_criar_… */
     readonly dealCreationUrl: string;
+    /** "Gravar esta reunião" para quem pergunta */
+    readonly recordingRequest: {
+        readonly available: boolean;
+        readonly requested: boolean;
+        readonly means: 'platform' | 'assistant' | null;
+        readonly suggested: boolean;
+        readonly botBlockedBefore: boolean;
+        readonly canUndo: boolean;
+        readonly startOnPlatform: boolean;
+    } | null;
     /** Quando foi registrada */
     readonly createdAt: string;
 };
@@ -119,6 +129,7 @@ export type NexoMeetingReading = {
         readonly participants: readonly ({
             readonly speakerRef: string;
             readonly buyingRole: 'decision_maker' | 'budget_holder' | 'influencer' | 'technical_evaluator' | 'user' | 'unknown';
+            readonly influenceLevel?: 'low' | 'medium' | 'high' | null;
             readonly statedJobTitle: string | null;
             readonly excerptRefs: readonly (string)[];
         })[];
@@ -127,6 +138,7 @@ export type NexoMeetingReading = {
             readonly descriptor: string;
             readonly kind?: 'person' | 'group';
             readonly buyingRole: 'decision_maker' | 'budget_holder' | 'influencer' | 'technical_evaluator' | 'user' | 'unknown';
+            readonly influenceLevel?: 'low' | 'medium' | 'high' | null;
             readonly presentAs: string | null;
             readonly excerptRefs: readonly (string)[];
         })[];
@@ -323,6 +335,12 @@ export type NexoMeetingReading = {
         readonly summaryMeetingType?: string | null;
         readonly tone?: 'positive' | 'neutral' | 'negative' | null;
         readonly toneReason?: string | null;
+        readonly interest?: {
+            readonly level: 'none' | 'low' | 'medium' | 'high';
+            readonly buyerDecided: boolean;
+            readonly reason: string | null;
+            readonly excerptRefs: readonly (string)[];
+        } | null;
         readonly schemaVersion: 'conversation-extraction/1';
         readonly taxonomyVersion: '2026-09.1';
         readonly readBy?: {
@@ -372,6 +390,8 @@ export interface HttpResponse {
     readonly status: number;
     readonly headers: Readonly<Record<string, string>>;
     readonly body: string;
+    /** Of a write a live action sent: hand the whole answer to NothingWritten when it was refused. */
+    readonly attemptId?: string;
     json(): unknown;
 }
 export type JsonValue = string | number | boolean | null | JsonValue[] | {
@@ -419,7 +439,7 @@ export interface ConnectorContext {
      * Spreadsheets in a Google Drive folder of the manifest's drive.folders, read as the manifest's drive.account (a person of the
      * company, in its Google Workspace) through the Nexo's domain-wide delegation. The gateway calls Drive (never the code) and reads a
      * Google Sheets spreadsheet (exported as xlsx) or an uploaded .csv, .tsv, .txt or .xlsx the same way as an SFTP file. Keep the
-     * modifiedAt of the newest file read in ctx.state and list after it, so each new file is read once.
+     * id and modifiedAt of each file read in ctx.state, so each version is read once.
      */
     readonly drive: DriveFiles;
     /**
@@ -436,6 +456,12 @@ export interface ConnectorContext {
      * reaches. tables and schema read the structure of a source, to write the query against what is there.
      */
     readonly db: LocalDatabases;
+    /**
+     * Read-only calls to the company's connected external CRM API, only in the backend of a Nexo App whose manifest declares the
+     * CRM data source in `sources`. Pass a relative path (no host or URL); the gateway checks the read-only allowlist, injects
+     * the connection credential and shares the account rate limit with sync priority. Prefer `ctx.nexo` for mirrored objects.
+     */
+    readonly crm: CrmSourceApi;
     /** The Nexo: batch lookups and writes through the core, bound by the manifest's reads and writes. */
     readonly nexo: NexoApi;
     /** The objects of the app, only in the backend of a Nexo App: what its manifest declares in objects, kept by the Nexo for the app alone. */
@@ -507,8 +533,12 @@ export interface NexoWebhookInput {
     readonly contentType: string | null;
     readonly headers: Readonly<Record<string, string>>;
     readonly query: Readonly<Record<string, string>>;
-    /** When the Nexo accepted the call, as an ISO instant. */
+    /** When the call reached the Nexo, as an ISO instant. */
     readonly receivedAt: string;
+    /** True when the content type says JSON and the body could not be read: `body` is null and the text is in `rawBody`. Absent otherwise. */
+    readonly bodyUnreadable?: true;
+    /** True when a newer call of this connector had already started: the body may be older than what was written. Absent otherwise. */
+    readonly newerCallStarted?: true;
 }
 /** The input of the initial load: started once by an admin, never by the cron; read the whole source and leave the cursor for the cron. */
 export interface NexoInitialLoadInput {
@@ -538,7 +568,7 @@ export interface NexoCallInput<T extends NexoCallSubjectType = NexoCallSubjectTy
     readonly [key: string]: unknown;
 }
 /** The type of the record a rule runs for: a CRM object, an entity read as the public API gives it (the meeting) or the schedule. */
-export type NexoCallSubjectType = Exclude<NexoObject, 'product'> | NexoRecordEntity | 'schedule' | 'schedule_person';
+export type NexoCallSubjectType = Exclude<NexoObject, 'product' | NexoRevenueObject> | NexoRecordEntity | 'schedule' | 'schedule_person';
 /** A CRM record as the call input carries it: its native fields and custom properties, without the ones the profile hides. */
 export interface NexoCallRecord {
     readonly type: string;
@@ -645,6 +675,8 @@ export interface SoapResponse {
     readonly data: JsonValue;
     /** The answer as it came, for what data leaves out (attributes). */
     readonly xml: string;
+    /** Of a write a live action sent: hand the whole answer to NothingWritten when it was refused. */
+    readonly attemptId?: string;
 }
 /** The arguments of an operation: its input fields by name, in any order (the client writes them in the WSDL's order). */
 export interface SoapArguments {
@@ -682,7 +714,7 @@ export interface SftpEntry {
     readonly path: string;
     readonly type: 'file' | 'directory' | 'other';
     readonly size: number;
-    /** ISO time of the last change: keep the newest one read in ctx.state to read only what is new. */
+    /** ISO time of the last change. Keep path, modifiedAt and size of each file read in ctx.state: a new one may have an older date. */
     readonly modifiedAt: string;
 }
 export interface SftpListing {
@@ -750,7 +782,7 @@ export interface DriveFile {
 export interface DriveListing {
     /** Newest first; folders and trashed files never come. */
     readonly files: readonly DriveFile[];
-    /** True when the folder has more files than one listing brings: list again after the oldest modifiedAt of this one. */
+    /** True when the folder has more files than one listing brings: the older ones are left out, and no other call lists them. */
     readonly truncated: boolean;
 }
 export interface DriveSpreadsheet extends DriveFile {
@@ -759,7 +791,7 @@ export interface DriveSpreadsheet extends DriveFile {
 export interface DriveListOptions {
     /** A folder of the manifest's drive.folders: the id in the folder's link, after /folders/. */
     readonly folderId: string;
-    /** An ISO time: only the files changed after it come. Keep the newest modifiedAt already read in ctx.state. */
+    /** An ISO time: only the files changed after it come. Not a cursor: a new file may have an older date. */
     readonly modifiedAfter?: string;
 }
 export interface DriveFiles {
@@ -884,13 +916,54 @@ export interface BigQueryWarehouse {
     /** The columns of a table, by "dataset.table". */
     schema(table: string, source?: string): Promise<readonly BigQueryColumn[]>;
 }
+/** Read-only HTTP methods accepted by the connected CRM data source. */
+export type CrmSourceMethod = 'GET' | 'POST';
+export type CrmSourceQueryValue = string | readonly string[];
+export interface CrmSourceRequest {
+    /** The short name of the connected CRM data source in the manifest's `sources`; optional when there is only one. */
+    readonly source?: string;
+    /** Only GET, or POST on search / batch-read routes allowed by the connected CRM. */
+    readonly method: CrmSourceMethod;
+    /** Relative path starting with `/` (no host, no query string, no traversal). */
+    readonly path: string;
+    /** Query parameters, sent separately from `path`. */
+    readonly query?: Readonly<Record<string, CrmSourceQueryValue>>;
+    /** Safe read headers only (`accept`, `if-none-match`, `if-modified-since`). Auth is injected by the gateway. */
+    readonly headers?: Readonly<Record<string, string>>;
+    /** JSON body for read-only POST calls (search / batch read, up to 64 KB); refused on GET. */
+    readonly body?: unknown;
+}
+export interface CrmSourceResponse {
+    readonly status: number;
+    readonly headers: Readonly<Record<string, string>>;
+    /** Parsed JSON body when the CRM answered valid JSON, or null for empty/non-JSON responses. */
+    readonly data: unknown;
+    /** Raw response text returned by the CRM, with any echoed credential masked. */
+    readonly text: string;
+}
+export interface CrmSourceApi {
+    /**
+     * Sends one read-only call to the company's connected external CRM API through the gateway.
+     * Enforces the server-side read-only allowlist, up to 10 calls per run, 15 s timeout and 2 MB response limit.
+     */
+    request(request: CrmSourceRequest): Promise<CrmSourceResponse>;
+}
 
 
 /**
  * Nexo objects a connector reads and writes; the manifest says which ones and which fields. `product` is the catalog of products
  * and services: its properties are the attributes the admin defined in the Nexo Admin, and a product never gets a twin (see `createMany`).
+ * `subscription`, `invoice` and `payment` are the revenue of the company's customers, as an ERP has it: an invoice carries its
+ * `items`, `payments` (installments, bills) and `adjustments` as lists of lines, each payment and adjustment with its own
+ * `externalId`; a `payment` is also written on its own, with the `invoiceId` it belongs to.
  */
-export type NexoObject = 'company' | 'contact' | 'deal' | 'lead' | 'ticket' | 'product';
+export type NexoObject = 'company' | 'contact' | 'deal' | 'lead' | 'ticket' | 'product' | 'subscription' | 'invoice' | 'payment';
+/** A company custom object in Nexo (`custom:<key>`, e.g. `custom:implantacao`). Never `custom:app:*`. */
+export type NexoCustomObject = `custom:${string}`;
+/** What `associations` may target: core CRM objects (`contact`, `company`, `deal`) or a company custom object (`custom:<key>`). */
+export type NexoAssociationTarget = 'contact' | 'company' | 'deal' | NexoCustomObject;
+/** The objects of the revenue: written by the revenue model, with no custom properties and no rule of their own. */
+export type NexoRevenueObject = 'subscription' | 'invoice' | 'payment';
 /** A record a lookup found. An archived one comes too: restore it in the update instead of creating a twin. */
 export interface NexoMatch {
     readonly id: string;
@@ -923,16 +996,25 @@ export interface NexoPriceTiers {
         readonly amountInCents: number;
     }[];
 }
-/** The value of a field of a record: a scalar, or `priceTiers` of a product. */
-export type NexoRecordValue = NexoFieldValue | NexoPriceTiers;
+/**
+ * One line of a revenue list: an item of a subscription or an invoice, a payment or an adjustment of an invoice. Its fields are
+ * scalars, and an item of a subscription carries its `discounts`, a list of scalar lines itself.
+ */
+export interface NexoRevenueLine {
+    readonly [field: string]: NexoFieldValue | readonly Readonly<Record<string, NexoFieldValue>>[];
+}
+/** The value of a field of a record: a scalar, multi-choice options (`custom:<key>`), `priceTiers` of a product, or a list of lines of a revenue object. */
+export type NexoRecordValue = NexoFieldValue | readonly string[] | NexoPriceTiers | readonly NexoRevenueLine[];
 export type NexoPropertyValue = string | number | boolean | readonly string[] | null;
 /**
  * Where a new lead came from, all optional: it is written as the lead's arrival (campaign, ad, form, UTM, landing page, consent),
  * so a rule can filter by it. The source stays `connect`; the connector (and its system) is recorded by the Nexo, never informed
- * here. Only on a lead that does not exist yet; a field outside this list refuses the record.
+ * here. Only on a lead that does not exist yet; a field outside this list refuses the record. `campaignId` and `adId` are the ids the
+ * ad network gives the campaign and the ad, never their names; without `campaignId`, the `utm_id` of `landingUrl` is kept as it.
  */
 export interface NexoLeadOrigin {
     readonly campaign?: string | null;
+    readonly campaignId?: string | null;
     readonly adId?: string | null;
     readonly formId?: string | null;
     readonly utm?: {
@@ -960,6 +1042,7 @@ interface NexoPlannedUtm {
 export interface NexoPlannedOrigin {
     readonly source: 'connect';
     readonly campaign: string | null;
+    readonly campaignId: string | null;
     readonly adId: string | null;
     readonly formId: string | null;
     readonly utm: NexoPlannedUtm;
@@ -967,6 +1050,14 @@ export interface NexoPlannedOrigin {
     readonly legalBasis: string | null;
     readonly consentText: string | null;
     readonly arrivedAt: string;
+}
+export interface NexoDealHistory {
+    readonly createdAt?: string;
+    readonly closedAt?: string;
+    readonly stages?: readonly {
+        readonly stageId: string;
+        readonly enteredAt: string;
+    }[];
 }
 export interface NexoRecordInput {
     /** Native fields, as the manifest names them. */
@@ -978,6 +1069,7 @@ export interface NexoRecordInput {
      * core refuses keeps it in quarantine, so the reprocess that creates it links it too and the next run finds it by the ref.
      */
     readonly ref?: NexoRecordRef;
+    readonly history?: NexoDealHistory;
     /** Only on a new `lead`: where it came from (campaign, UTM...), written with its arrival. */
     readonly origin?: NexoLeadOrigin;
     /**
@@ -986,11 +1078,10 @@ export interface NexoRecordInput {
      */
     readonly routing?: 'none';
     /**
-     * Only on a new `deal`, `contact` or `company`: the records it is linked to when it is created. In the Nexo CRM, the links
-     * land in the same write so undoing the run takes the record and its links. With `sendToCrm: true` in an external CRM, each
-     * target may be an existing mirror record or the request id of a pending `sendToCrm` creation (e.g. a contact created earlier
-     * in the same run): the queue waits for the pending target to be created before sending the record with its associations,
-     * and refuses the record citing the target if that target is refused or canceled. Needs `association` in the manifest's `writes`.
+     * On a new `deal`, `contact` or `company`, or when creating/updating a company custom object (`custom:<key>`): the records it is
+     * linked to. Core-to-core links land in `CrmAssociations`; links involving `custom:<key>` land in `CrmCustomRecordLinks` (`manual = true`)
+     * in both native and external CRM companies. `sendToCrm: true` cannot target a `custom:<key>` association. Needs `association` in the
+     * manifest's `writes`.
      */
     readonly associations?: readonly NexoAssociationInput[];
     /**
@@ -998,21 +1089,21 @@ export interface NexoRecordInput {
      * the connected CRM asynchronously and returns the creation request id right away (default `false`). Needs `ref` so retries
      * never duplicate the record. For `deal`, requires an active `values.ownerId`; pipeline and stage follow the record or the
      * default analyzed open stage. Can be combined with `associations`, including ids of still-pending creation requests. In a
-     * company with the Nexo CRM, has no effect. Undoing the run cancels pending requests and does not delete records already
-     * created in the external CRM.
+     * company with the Nexo CRM, has no effect. The gateway refuses `sendToCrm: true` with `history` in any company.
+     * Undoing the run cancels pending requests and does not delete records already created in the external CRM.
      */
     readonly sendToCrm?: boolean;
 }
-/** A record a new one is linked to when it is created. */
+/** A record linked to a new core record or to a company custom object record (`custom:<key>`). */
 export interface NexoAssociationInput {
-    readonly object: 'contact' | 'company' | 'deal';
+    readonly object: NexoAssociationTarget;
     readonly id: string;
 }
 export interface NexoRecordRef {
     readonly system: string;
     readonly externalId: string;
 }
-export interface NexoRecordUpdate extends Omit<NexoRecordInput, 'associations' | 'sendToCrm'> {
+export interface NexoRecordUpdate extends Omit<NexoRecordInput, 'sendToCrm'> {
     readonly id: string;
     /** Brings an archived record back in the same write. */
     readonly restore?: boolean;
@@ -1022,7 +1113,10 @@ export interface NexoRef {
     readonly id: string;
     readonly externalId: string;
 }
-/** An order, invoice or receivable of another system, on the timeline of the deal, company or contact it is linked to. */
+/**
+ * An order (or other event) of another system, on the timeline of the deal, company or contact it is linked to. `invoice` and
+ * `receivable` are deprecated: the Nexo writes them as invoices of the revenue model; use `ctx.nexo.create('invoice', …)` instead.
+ */
 export interface NexoTimelineEvent {
     readonly system: string;
     readonly externalId: string;
@@ -1041,10 +1135,11 @@ export interface NexoTimelineEvent {
 }
 /** The value of a field of a record of an object the company created from the connection: text, number, boolean, a list of options or null. */
 export type NexoObjectValue = string | number | boolean | readonly string[] | null;
-/** One record of an object the connection keeps: the id it has in the other system and its fields, by the names the manifest's `objects` declare. */
+/** One record of a company custom object written via `upsert`: its external id, its fields and optional manual N:N `associations`. */
 export interface NexoObjectRecord {
     readonly externalId: string;
     readonly fields: Readonly<Record<string, NexoObjectValue>>;
+    readonly associations?: readonly NexoAssociationInput[];
 }
 /** One record of an object of the app: the id the Nexo gave it and every field the manifest declares, null when empty. */
 export interface AppRecord {
@@ -1169,7 +1264,8 @@ export interface ConnectorsApi {
      * the published version of the connector, for real in a rehearsal too, since it only reads. Who has the app open needs neither
      * Integrações nor the profiles of the operation. It has up to 60 s: an operation of an app that declares connectors has 75 s in all.
      * Refused, late or failed, it throws a ConnectGatewayError whose `message` is ready for the person (`connect.app_connector_paused`,
-     * `connect.app_connector_gone`, `connect.app_connector_timeout`, `connect.app_connector_busy`, `connect.app_connector_failed`).
+     * `connect.app_connector_gone`, `connect.app_connector_timeout`, `connect.app_connector_busy`, `connect.app_connector_failed`). When the
+     * code of the connector failed saying why, the message of `connect.app_connector_failed` carries that reason.
      */
     query(connector: string, operation: string, args?: Readonly<Record<string, JsonValue>>): Promise<Readonly<Record<string, JsonValue>>>;
     /**
@@ -1296,10 +1392,10 @@ export interface NexoRecordRead {
     readonly properties: Readonly<Record<string, NexoPropertyValue>>;
 }
 /** How a filter of `query` compares; the same operators as the condition of an automation. */
-export type NexoOperator = 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'between' | 'in' | 'not_in' | 'contains' | 'is_empty' | 'is_not_empty' | 'older_than' | 'within_last';
+export type NexoOperator = 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'between' | 'in' | 'not_in' | 'contains' | 'is_empty' | 'is_not_empty' | 'older_than' | 'within_last' | 'within_next';
 /**
  * What a filter compares to: one value (`eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `contains`), a list of up to 50 (`in`, `not_in`), the
- * smaller and the larger (`between`), or a number of days (`older_than`, `within_last`). `is_empty` and `is_not_empty` take none.
+ * smaller and the larger (`between`), or a number of days (`older_than`, `within_last`, `within_next`). `is_empty` and `is_not_empty` take none.
  * Dates are YYYY-MM-DD (or an ISO instant) and money is in cents.
  */
 export type NexoFilterValue = string | number | boolean | readonly (string | number | boolean)[];
@@ -1307,7 +1403,7 @@ export type NexoFilterValue = string | number | boolean | readonly (string | num
  * One condition of a query, on a native field (`{ field: 'amountInCents', op: 'gt', value: 1000000 }`) or on a custom property
  * (`{ property: 'segment', op: 'eq', value: 'varejo' }`). A comparison holds only for a filled value: a record with no value never
  * matches `neq` or `not_in`, and only `is_empty` asks for the empty. Text ignores case and edges. A `contains` or a range (`gt`,
- * `gte`, `lt`, `lte`, `between`, `older_than`, `within_last`) on a property comes only together with an `eq` or `in` on another
+ * `gte`, `lt`, `lte`, `between`, `older_than`, `within_last`, `within_next`) on a property comes only together with an `eq` or `in` on another
  * property, or on an indexed field (`email` of a contact, `cnpj` of a company, `ownerId`, `pipelineId`, `stageId`, `personId` of a
  * lead or ticket).
  */
@@ -1377,9 +1473,9 @@ export interface NexoPersonInput {
 }
 /**
  * The channels `conversations.record` takes: chat and WhatsApp go to the chats, `email` and `call` to the company's e-mails and calls
- * (the same ones the CRM's own are); meetings have their own call.
+ * and `note` takes a standalone note with its original text and timestamp. Meetings have their own call.
  */
-export type NexoConversationChannel = 'whatsapp' | 'chat' | 'instagram' | 'sms' | 'email' | 'call';
+export type NexoConversationChannel = 'whatsapp' | 'chat' | 'instagram' | 'sms' | 'email' | 'call' | 'note';
 /** One turn of a call's transcript, with who spoke told by the other system: `internal` is the company's side. */
 export interface NexoCallTurn {
     readonly side: 'internal' | 'external';
@@ -1447,10 +1543,26 @@ export interface NexoConversationContact {
     /** The contact's id in the other system: what identifies a chat that has no phone. */
     readonly externalId?: string;
 }
-export interface NexoConversationInput {
+export interface NexoNoteInput {
+    readonly channel: 'note';
+    readonly system: string;
+    readonly externalId: string;
+    readonly text: string;
+    readonly occurredAt: string;
+    readonly author?: {
+        readonly name: string;
+        readonly email?: string;
+    } | {
+        readonly email: string;
+        readonly name?: string;
+    };
+    readonly links?: NexoThreadInput['links'];
+}
+export type NexoConversationInput = NexoThreadInput | NexoNoteInput;
+export interface NexoThreadInput {
     /** The other system (`konversia`): with the channel and the account it makes one connection in the Nexo. */
     readonly system: string;
-    readonly channel: NexoConversationChannel;
+    readonly channel: Exclude<NexoConversationChannel, 'note'>;
     /** The conversation's id in the other system. */
     readonly externalId: string;
     /** The number or account the conversation runs on (`5511999990000`, the page, the site): each appears apart in the Nexo. */
@@ -1472,15 +1584,16 @@ export interface NexoConversationInput {
 }
 /** What `conversations.record` did, counting messages: new ones written, repeated ones, statuses moved. A refused conversation could not be placed. */
 export interface NexoConversationsResult {
+    readonly droppedLinks?: number;
     readonly planned: boolean;
     readonly recorded: number;
     readonly duplicates: number;
     readonly statusChanged: number;
-    /** Only in a backfill: the chats, e-mails and calls kept without being read by the AI, as the company's daily cap of reads was spent. They are read on the days after, newest first, under the same cap. */
+    /** Only in a backfill: the notes, chats, e-mails and calls kept without being read by the AI, as the company's daily cap of reads was spent. They are read on the days after, newest first, under the same cap. */
     readonly unread: number;
     readonly refused: NexoRefusal[];
 }
-/** `live` (the default) is the flow of today; `backfill` is history sent in bulk: the chat sessions it closes and the e-mails and calls are read newest first, up to a daily cap per company, and the rest are kept unread, then read on the days after under the same cap. */
+/** `live` (the default) is the flow of today; `backfill` is history sent in bulk: the notes, chat sessions it closes, e-mails and calls are read newest first, up to a daily cap per company, and the rest are kept unread, then read on the days after under the same cap. */
 export type NexoConversationsMode = 'live' | 'backfill';
 export interface NexoConversationsOptions {
     readonly mode?: NexoConversationsMode;
@@ -1497,44 +1610,36 @@ export interface NexoApi {
      * (`NexoMeetingReading`). Null when it does not exist or the rule's person does not see it.
      */
     get<E extends NexoRecordEntity>(object: E, id: string): Promise<NexoEntityRecords[E] | null>;
-    /** One record by its id, for an object of the manifest's reads; null when it does not exist. The run of a Nexo event reads its record here. */
-    get(object: NexoObject, id: string): Promise<NexoRecordRead | null>;
+    /** One record by its id, for an object or company custom object (`custom:<key>`) of the manifest's reads; null when it does not exist or is out of reach. */
+    get(object: NexoObject | NexoCustomObject, id: string): Promise<NexoRecordRead | null>;
     find(object: NexoObject, by: NexoLookup, values: readonly string[]): Promise<Record<string, NexoMatch[]>>;
     /**
-     * Lists the records of an entity by filter, in pages of up to 500: `deal`, `lead`, `contact`, `company` and `ticket`, with their
-     * custom properties (a `product`, with its attributes, is read with `get` and `find`), `meeting`, `task`, `document`, `negotiation` and `temperature` (native fields only), `lead_arrival` (the arrivals of a lead: `leadId`, `contactId`, `system`, `source`, `campaign` and the UTM fields filter them; most recent first by `arrivedAt` with `direction: 'desc'`), and `whatsapp_chat`, the WhatsApp chats whose client waits for an answer. The entity must be in the manifest's reads and have a read door:
-     * one without it is refused, never read as the company. The records are the native ones, as `get` brings them, and a script a
-     * rule called gets only the ones the rule's person reaches. Pages by `id` come in the order of the id, and by `createdAt` where
-     * the entity has an index for it. The step keeps the entity, the filtered fields and the count, never the values.
-     * To list everything, ask page after page until `next` is null:
-     * `let cursor; do { const page = await ctx.nexo.query('deal', { where, cursor }); ...; cursor = page.next ?? undefined; } while (cursor)`.
+     * Lists the records of an entity by filter, in pages of up to 500: `deal`, `lead`, `contact`, `company` and `ticket`, company custom
+     * objects (`custom:<key>`, never `custom:app:*`), `meeting`, `task`, `document`, `negotiation`, `temperature`, `lead_arrival`,
+     * `whatsapp_chat`, `purchase_profile`, `invoice` and `subscription`. The entity must be in the manifest's reads and have a read door:
+     * one without it is refused, never read as the company. A script a rule called or an app gets only the records the person reaches.
      */
     query(entity: string, query?: NexoQueryInput): Promise<NexoPage>;
     /** The id, or null when the core refused the record: it is in the run's quarantine and the run ends partial. */
-    create(object: NexoObject, record: NexoRecordInput): Promise<string | null>;
+    create(object: NexoObject | NexoCustomObject, record: NexoRecordInput): Promise<string | null>;
     /**
      * Up to 100 records in one call, created in order; the ids come back in the same order. A record the core refuses (an
      * invalid CNPJ, an option that does not exist) gets null and goes to the run's quarantine; the others are written. A
      * `product` needs its `ref`, and lands on the product its ref already points at, or the one with its `code` (whatever made
      * it), before a new one is born: the id that comes back may be of a product that already existed.
      */
-    createMany(object: NexoObject, records: readonly NexoRecordInput[]): Promise<(string | null)[]>;
+    createMany(object: NexoObject | NexoCustomObject, records: readonly NexoRecordInput[]): Promise<(string | null)[]>;
     /** False when the core refused the record and set it aside in quarantine. */
-    update(object: NexoObject, record: NexoRecordUpdate): Promise<boolean>;
+    update(object: NexoObject | NexoCustomObject, record: NexoRecordUpdate): Promise<boolean>;
     /** The refused ones of the call, by position; the others were written. */
-    updateMany(object: NexoObject, records: readonly NexoRecordUpdate[]): Promise<NexoRefusal[]>;
+    updateMany(object: NexoObject | NexoCustomObject, records: readonly NexoRecordUpdate[]): Promise<NexoRefusal[]>;
     link(object: NexoObject, system: string, refs: readonly NexoRef[]): Promise<void>;
     /**
-     * Writes a record of an object the company keeps from this connection (an object the manifest declares in `objects`, as
-     * "pedidos"), by the id it has in the other system: the same `externalId` again updates the record instead of duplicating it. The
-     * fields are the ones the manifest's `objects[].fields` name; a field left out keeps its value. When the manifest's `linkBy` says
-     * `{ "company": "cnpj" }`, the record is tied to the company whose CNPJ is in its `cnpj` field (`{ "contact": "email" }` ties it
-     * to the contact by e-mail); with no match the record is written all the same, unlinked, and shows in "Registros que não
-     * entraram inteiros" with the reason. Null when the core refused the record (a value of the wrong type, a title left empty): it
-     * waits in the run's quarantine. The object itself is created by the person's yes in "O que falta para ligar", never by the
-     * code; the write is bound by the person's reach as a contact's write is, and undoing the run takes back what it wrote.
+     * Writes a record of a company custom object declared in `objects` or in `writes` (`custom:<key>`), by its `externalId`: the same
+     * `externalId` again updates the record instead of duplicating it. Optional `associations` add manual N:N links (requires `association`
+     * in `writes`). Null when refused.
      */
-    upsert(object: string, externalId: string, fields: Readonly<Record<string, NexoObjectValue>>): Promise<NexoUpsertOutcome | null>;
+    upsert(object: string, externalId: string, fields: Readonly<Record<string, NexoObjectValue>>, associations?: readonly NexoAssociationInput[]): Promise<NexoUpsertOutcome | null>;
     /** Up to 100 records in one call, in order; the outcomes come back in the same order, null for a refused one. */
     upsertMany(object: string, records: readonly NexoObjectRecord[]): Promise<(NexoUpsertOutcome | null)[]>;
     readonly timeline: {
@@ -1562,12 +1667,11 @@ export interface NexoApi {
     };
     readonly conversations: {
         /**
-         * Records a conversation of another system with its messages, text only, as the Nexo's own: sessions, triage and the AI's
-         * reading come with it. Whatsapp, chat, instagram and sms go through the WhatsApp pipeline (one connection per system,
-         * channel and account); a repeated message (same system and `externalId`) is not written twice and only moves its status.
-         * An unknown attendant e-mail is added as a read-only person, with no seat. A conversation without a phone or a contact
-         * `externalId` is refused. Needs `"conversations": ["record"]` in the manifest. A rehearsal records nothing. Undoing the
-         * run deletes the messages it recorded and the files it kept; erasing a contact by the LGPD does too.
+         * Requires `"conversations": ["record"]` in the manifest. A rehearsal records nothing.
+         * For `channel: 'note'`, send `text` (up to 100,000 UTF-16 code units) and the original ISO instant in `occurredAt`.
+         * The author is a label only. Resending the same system and externalId updates the note. Undo removes notes created by the run.
+         * Chats require a phone or contact externalId. An unknown chat attendant is added as a read-only person.
+         * Undo removes chat messages and stored files. E-mails and calls remain.
          */
         record(conversation: NexoConversationInput, options?: NexoConversationsOptions): Promise<NexoConversationsResult>;
         /** Up to 50 conversations in one call, each with up to 500 messages. */
@@ -1607,14 +1711,14 @@ export type NexoCall = {
     readonly values: readonly string[];
 } | {
     readonly op: 'get';
-    readonly object: NexoObject | NexoRecordEntity;
+    readonly object: NexoObject | NexoCustomObject | NexoRecordEntity;
     readonly id: string;
 } | ({
     readonly op: 'query';
     readonly entity: string;
 } & NexoQueryInput) | {
     readonly op: 'write';
-    readonly object: NexoObject;
+    readonly object: NexoObject | NexoCustomObject;
     readonly records: readonly NexoRecordCall[];
 } | {
     readonly op: 'link';
@@ -1766,6 +1870,24 @@ export declare const OPERATION_REFUSED: string;
  */
 export declare class OperationRefused extends Error {
     constructor(message: string);
+}
+/** The name the run records for an action that says nothing was written. */
+export declare const NOTHING_WRITTEN: string;
+/** The answer of a write, from ctx.http.write or soap.write. */
+export type AnsweredWrite = Pick<HttpResponse, 'attemptId'>;
+/**
+ * Thrown by an action when nothing was written in the other system, with the reason for the person:
+ * `throw new NothingWritten('Limite de crédito excedido', { refused: [answer] })`. `refused` has the answer of every write the
+ * action sent, each one read as a refusal that wrote nothing; with no write sent, leave it out. An answer to a batch goes there only
+ * when it refuses the whole batch. The Nexo checks it against the calls of the run: a write left out or with no answer, a POST read
+ * that the manifest does not list in postQueries, or a write in the Nexo, and the result stays uncertain, with the reason. In doubt,
+ * throw a plain Error.
+ */
+export declare class NothingWritten extends Error {
+    readonly refused: readonly string[];
+    constructor(message: string, { refused }?: {
+        readonly refused?: readonly AnsweredWrite[];
+    });
 }
 /**
  * The default export of a connector made of operations, from one function per operation key:

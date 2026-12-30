@@ -184,7 +184,7 @@ Quando a pessoa pedir a publicação pelo MCP do Nexo Connect, siga `app_create`
 
 O ícone (PNG, 128 px de lado ou mais, até 512 KB) muda em `app_update`: `iconPng` com o PNG em base64; `iconFromUrl` com o endereço `https` de um PNG, que o Nexo baixa; `iconPng: null` tira o ícone. SVG e JPG são recusados: converta para PNG antes.
 
-Depois de confirmar que o app está publicado, entregue o `fullScreenLink` (`/apps/<slug>/tela-cheia`): o app em tela cheia, sem o Nexo em volta, como coisa dela. O `link` é a página do app no Nexo, para editar e configurar.
+Depois de confirmar que o app está publicado, entregue o `fullScreenLink` (`/apps/<slug>/full-screen`): o app em tela cheia, sem o Nexo em volta, como coisa dela. O `link` é a página do app no Nexo, para editar e configurar.
 
 ## 5. Conferir no ar
 
