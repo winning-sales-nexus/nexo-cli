@@ -5,6 +5,10 @@ on:
   push:
     branches: [main]
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
@@ -21,7 +25,17 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           cache: npm
-      - run: npm ci
-      - run: npm run check
-      - run: npm run build
+      - run: npm ci --no-audit --no-fund --prefer-offline
+      # Execução paralela nativa (GitHub Actions `parallel:`, GA jun/2026).
+      - parallel:
+          - name: Format check
+            run: npm run format:check
+          - name: Lint
+            run: npm run lint
+          - name: Typecheck
+            run: npm run typecheck
+          - name: Tests
+            run: npm test
+          - name: Build
+            run: npm run build
       - run: node dist/main.js --version
