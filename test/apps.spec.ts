@@ -583,6 +583,35 @@ describe('nexo apps backend push and get --out-dir', () => {
         );
     });
 
+    it.each([true, false])('preserves backend paths on conflict (with HTML: %s)', async (withHtml: boolean) => {
+        const dir: string = temporaryDirectory('nexo-apps-conflict-');
+        const manifest: string = join(dir, 'custom.json');
+        const code: string = join(dir, 'custom.ts');
+        writeFileSync(manifest, '{}');
+        writeFileSync(code, 'export default {};');
+        const html: string[] = withHtml ? [htmlFile('<main>local</main>')] : [];
+        const files: string[] = [...html, '--manifest', manifest, '--code', code];
+        const h: Harness = harness({
+            [LIST]: { body: [SUMMARY] },
+            [VERSIONS]: { status: 409, body: { status: 409, title: 'Conflito', meta: { headSeq: 5 } } }
+        });
+
+        expect(await run(h.context, ['apps', 'push', 'vendas', ...files, '--base-seq', '3'])).toBe(1);
+        expect(h.err()).toContain('nada foi gravado');
+        expect(h.err()).not.toContain('restaurado');
+        expect(h.err()).toContain('nexo apps get vendas --out-dir <outra-pasta>');
+        expect(h.err()).toContain(`nexo apps push vendas ${files.join(' ')} --base-seq 5`);
+    });
+
+    it('reports a friendly error when the output directory is an existing file', async () => {
+        const file: string = htmlFile('<main>local</main>');
+        const h: Harness = harness({ [GET]: { body: DETAIL } });
+
+        expect(await run(h.context, ['apps', 'get', APP_ID, '--out-dir', file])).toBe(1);
+        expect(h.err()).toContain(`Não consegui criar a pasta ${file}.`);
+        expect(readFileSync(file, 'utf8')).toBe('<main>local</main>');
+    });
+
     it('downloads HTML, manifest.json and backend.ts into --out-dir and rejects combining --out with --out-dir', async () => {
         const outDir: string = join(temporaryDirectory('nexo-apps-dir-'), 'exported');
         const withBackend: Record<string, unknown> = {
@@ -597,6 +626,7 @@ describe('nexo apps backend push and get --out-dir', () => {
         expect(readFileSync(join(outDir, 'backend.ts'), 'utf8')).toBe('export default {};\n');
         expect(h.err()).toContain('--manifest');
         expect(h.err()).toContain('--code');
+        expect(h.err()).not.toContain('--out app.html');
 
         expect(await run(h.context, ['apps', 'get', 'vendas', '--out', 'a.html', '--out-dir', outDir])).toBe(2);
     });
