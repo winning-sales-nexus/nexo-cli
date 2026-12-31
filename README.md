@@ -419,7 +419,9 @@ Os comandos de agentes externos (rascunhos, publicação, revisões, rollback e 
 nexo tools                          # lista todos os comandos dinâmicos liberados (inclui agent e meeting)
 nexo agent tests --help             # cenários, execução, histórico e comparação entre revisões
 nexo agent revision-rollback --help # volta o agente para uma revisão anterior
-nexo meeting hours --help           # lê e altera o horário de reunião
+nexo meeting hours                  # consulta seu próprio horário de reunião
+nexo meeting hours-preview --help   # primeiro, confira a prévia da alteração
+nexo meeting hours-save --help      # depois, salve a alteração
 ```
 
 ## Plano e cobrança

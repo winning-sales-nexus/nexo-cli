@@ -74,6 +74,10 @@ describe('COMMAND_TOOLS', () => {
         expect(TOOL_KEYS).toContain('brain_claim_change');
     });
 
+    it('maps template previews to automations', () => {
+        expect(COMMAND_TOOLS['nexo templates preview']).toEqual({ key: 'automations' });
+    });
+
     it('maps previews and restored drafts to the app tools', () => {
         expect(COMMAND_TOOLS['nexo apps open']).toEqual({ key: ['app_list', 'app_get'] });
         expect(COMMAND_TOOLS['nexo apps push']).toEqual({ key: 'app_version_write' });

@@ -346,7 +346,7 @@ export const COMMAND_TOOLS: Readonly<Record<string, ToolDeclaration>> = {
     'nexo whatsapp numbers': { key: 'integration_health' },
     'nexo templates list': { key: 'automations' },
     'nexo templates get': { key: 'automations' },
-    'nexo templates preview': { key: 'automation_change' },
+    'nexo templates preview': { key: 'automations' },
     'nexo templates structure': { key: 'automations' },
     'nexo templates create': { key: ['automation_change', 'automation_apply'] },
     'nexo templates change': { key: ['automation_change', 'automation_apply'] },

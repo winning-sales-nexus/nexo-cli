@@ -217,6 +217,14 @@ function writeTextFile(path: string, content: string): void {
     }
 }
 
+function createAppDir(dir: string): void {
+    try {
+        mkdirSync(dir, { recursive: true });
+    } catch {
+        throw new CliError(`Não consegui criar a pasta ${dir}.`, EXIT_CODES.failure);
+    }
+}
+
 function saveAppDir(context: CliContext, app: AppDetail, dir: string, ref: string): void {
     const backend: AppBackendSource | null = app.backend ?? null;
     if (app.versionSeq === null || (app.html === null && backend === null)) {
@@ -226,7 +234,7 @@ function saveAppDir(context: CliContext, app: AppDetail, dir: string, ref: strin
             `Grave a primeira versão com \`nexo apps push ${ref} <arquivo>\`.`
         );
     }
-    mkdirSync(dir, { recursive: true });
+    createAppDir(dir);
     const parts: string[] = [];
     if (app.html !== null) {
         writeTextFile(join(dir, 'app.html'), app.html);
@@ -277,7 +285,7 @@ function printEditCommands(context: CliContext, ref: string, app: AppDetail, opt
             `Para retomar a versão inteira como rascunho: nexo apps push ${ref} --restore-seq ${String(app.versionSeq)} --base-seq ${String(app.headSeq)}`
         );
     }
-    if (options.out === undefined && app.html !== null) {
+    if (options.out === undefined && options.outDir === undefined && app.html !== null) {
         printNotice(context, `Para editar o HTML: nexo apps get ${ref} --seq ${String(app.versionSeq)} --out app.html`);
     }
 }
@@ -508,12 +516,20 @@ function baseSeqOf(context: CliContext, options: AppOptions, app: AppSummary): n
     return app.headSeq;
 }
 
-function conflictOf(error: unknown, ref: string, file?: string): unknown {
+function conflictOf(error: unknown, ref: string, file: string | undefined, options: AppOptions): unknown {
     if (!(error instanceof NexoApiError) || error.problem.status !== 409) {
         return error;
     }
     const head: unknown = error.problem.meta?.headSeq;
     const newest: string = typeof head === 'number' ? String(head) : '<a mais nova>';
+    if (options.manifest !== undefined && options.code !== undefined) {
+        const html: string = file === undefined ? '' : `${file} `;
+        const files: string = `${html}--manifest ${options.manifest} --code ${options.code}`;
+        return new NexoApiError(
+            error.problem,
+            `Outra pessoa ou IA gravou a versão ${newest} depois da que você leu, e nada foi gravado. Baixe a mais nova em outra pasta com \`nexo apps get ${ref} --out-dir <outra-pasta>\`, junte as mudanças nos seus arquivos e rode \`nexo apps push ${ref} ${files} --base-seq ${newest}\`.`
+        );
+    }
     if (file === undefined) {
         return new NexoApiError(
             error.problem,
@@ -597,7 +613,7 @@ export async function appsPush(context: CliContext, ref: string, file: string | 
     const app: AppSummary = await resolveApp(context, session, ref);
     const body: Record<string, unknown> = { baseSeq: baseSeqOf(context, options, app), ...fields, ...summaryOf(options) };
     const written: AppDetail = (await call(context, session, 'POST', `${appPath(app.id)}/versions`, body).catch((error: unknown) => {
-        throw conflictOf(error, ref, file);
+        throw conflictOf(error, ref, file, options);
     })) as AppDetail;
     if (options.json === true) {
         printJson(context, written);
