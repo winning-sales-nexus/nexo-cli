@@ -1,6 +1,6 @@
 import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { PassThrough, Readable } from 'node:stream';
+import { PassThrough } from 'node:stream';
 import { describe, expect, it } from 'vitest';
 import { CredentialsStore } from '../src/config/credentials-store.js';
 import type { CliContext } from '../src/context.js';
@@ -59,15 +59,8 @@ function catalogAnswer(manifest: ToolManifest, other: Answer): Answer {
 const ENV: NodeJS.ProcessEnv = { NEXO_TOKEN: `nexo_pat_${'c'.repeat(38)}` };
 
 interface HarnessTty {
-    readonly stdin?: string;
+    readonly answers?: readonly string[];
     readonly stdout?: boolean;
-}
-
-function ttyStdin(text: string): Readable & { readonly isTTY?: boolean } {
-    const stream: PassThrough & { isTTY?: boolean } = new PassThrough();
-    stream.isTTY = true;
-    stream.end(text);
-    return stream;
 }
 
 function harness(
@@ -82,11 +75,27 @@ function harness(
         stdout.isTTY = true;
     }
     const stderr: PassThrough = new PassThrough();
-    const stdin: Readable & { readonly isTTY?: boolean } = tty.stdin === undefined ? Readable.from(['']) : ttyStdin(tty.stdin);
+    const answers: string[] = [...(tty.answers ?? [])];
+    const stdin: PassThrough & { isTTY?: boolean } = new PassThrough();
+    if (tty.answers !== undefined) {
+        stdin.isTTY = true;
+    }
+    if (answers.length === 0) {
+        stdin.end('');
+    }
     let out: string = '';
     let err: string = '';
     stdout.on('data', (chunk: Buffer) => (out += chunk.toString()));
-    stderr.on('data', (chunk: Buffer) => (err += chunk.toString()));
+    stderr.on('data', (chunk: Buffer) => {
+        const text: string = chunk.toString();
+        err += text;
+        if (text.includes('(s/N) ') && answers.length > 0) {
+            const next: string = answers.shift() ?? '';
+            queueMicrotask(() => {
+                stdin.write(`${next}\n`);
+            });
+        }
+    });
     const fetchFn: FetchFunction = (url: string, init: RequestInit) => {
         const call: Call = {
             method: init.method ?? 'GET',
@@ -279,19 +288,21 @@ describe('chamada pelo POST /v1/tools/{name}', () => {
         expect(h.err()).toBe('');
     });
 
-    it('prévia que vem só em structuredContent aparece em texto sem o token e avisa como confirmar', async () => {
-        const preview: unknown = {
-            content: [],
-            structuredContent: { aviso: 'afirmação sem fonte', confirmation: { token: 'tok-struct' } }
-        };
-        const h: Harness = harness(catalogAnswer(MANIFEST, () => ({ body: preview })));
+    it('prévia só em structuredContent (ou com content em branco) aparece em texto e avisa como confirmar', async () => {
+        for (const content of [[], [{ type: 'text', text: '   ' }]]) {
+            const preview: unknown = {
+                content,
+                structuredContent: { aviso: 'afirmação sem fonte', confirmation: { token: 'tok-struct' } }
+            };
+            const h: Harness = harness(catalogAnswer(MANIFEST, () => ({ body: preview })));
 
-        expect(await run(h.context, [...noteArgs, '--yes'])).toBe(0);
+            expect(await run(h.context, [...noteArgs, '--yes'])).toBe(0);
 
-        expect(toolCalls(h)).toHaveLength(1);
-        expect(h.out()).toContain('"aviso": "afirmação sem fonte"');
-        expect(h.out()).not.toContain('tok-struct');
-        expect(h.err()).toContain('--confirmation-token tok-struct (campo confirmationToken)');
+            expect(toolCalls(h)).toHaveLength(1);
+            expect(h.out()).toContain('"aviso": "afirmação sem fonte"');
+            expect(h.out()).not.toContain('tok-struct');
+            expect(h.err()).toContain('--confirmation-token tok-struct (campo confirmationToken)');
+        }
     });
 
     it('em nexo tool, o aviso da prévia orienta colocar o campo no JSON do --input', async () => {
@@ -307,7 +318,7 @@ describe('chamada pelo POST /v1/tools/{name}', () => {
         expect(await run(h.context, ['tool', 'context_note_create', '--input', input, '--yes'])).toBe(0);
 
         expect(toolCalls(h)).toHaveLength(1);
-        expect(h.err()).toContain('confirmationToken: "tok-1" no JSON do --input');
+        expect(h.err()).toContain('"confirmationToken": "tok-1" no JSON do --input');
         expect(h.err()).not.toContain('--confirmation-token');
     });
 
@@ -323,26 +334,33 @@ describe('chamada pelo POST /v1/tools/{name}', () => {
         expect(confirmationTokenOf(toolResult({ confirmation: { token: 'tok-1' } }))).toBe('tok-1');
     });
 
-    it('par real configuration_change e configuration_apply: prévia sem aplicar fora de terminal e aplicação com token', async () => {
+    it('par real configuration_change/configuration_apply: token em texto, recusa sem token e aplicação com token', async () => {
         const preview: unknown = toolResult({ antes: 'A', depois: 'B', confirmation: { token: 'tok-cfg' } });
         const args: readonly string[] = ['--mudanca', 'empresa', '--dados', '{"nome":"B"}'];
 
         const change: Harness = harness(catalogAnswer(MANIFEST, () => ({ body: preview })));
-        expect(await run(change.context, ['configuration', 'change', ...args, '--json'])).toBe(0);
+        expect(await run(change.context, ['configuration', 'change', ...args])).toBe(0);
+        expect(toolCalls(change)).toHaveLength(1);
         expect(toolCalls(change)[0]?.url).toBe(`${API}/v1/tools/configuration_change?server=admin`);
-        expect(JSON.parse(change.out())).toEqual(preview);
+        expect(change.out()).toContain('"depois": "B"');
+        expect(change.out()).not.toContain('tok-cfg');
+        expect(change.err()).toContain('Token da prévia para confirmar depois do sim da pessoa: tok-cfg.');
 
-        const noYes: Harness = harness(catalogAnswer(MANIFEST, () => ({ body: preview })));
-        expect(await run(noYes.context, ['configuration', 'apply', ...args])).toBe(0);
-        expect(toolCalls(noYes)).toHaveLength(1);
-        expect(noYes.out()).toContain('"depois": "B"');
-        expect(noYes.err()).toContain('--confirmation-token tok-cfg (campo confirmationToken)');
-
-        const withYes: Harness = harness(catalogAnswer(MANIFEST, () => ({ body: preview })));
-        expect(await run(withYes.context, ['configuration', 'apply', ...args, '--yes', '--json'])).toBe(0);
-        expect(toolCalls(withYes)).toHaveLength(1);
-        expect(JSON.parse(withYes.out())).toEqual(preview);
-        expect(withYes.err()).toContain('--confirmation-token tok-cfg (campo confirmationToken)');
+        const missingToken: unknown = toolResult(
+            {
+                type: 'validation_failed',
+                title: 'Argumentos inválidos',
+                status: 400,
+                detail: 'Campo "confirmationToken". Informe um valor do tipo texto.',
+                comoCorrigir: 'Passe o confirmation.token devolvido por configuration_change.'
+            },
+            true
+        );
+        const refused: Harness = harness(catalogAnswer(MANIFEST, () => ({ body: missingToken })));
+        expect(await run(refused.context, ['configuration', 'apply', ...args, '--yes'])).toBe(1);
+        expect(toolCalls(refused)).toHaveLength(1);
+        expect(refused.err()).toContain('Argumentos inválidos: Campo "confirmationToken". Informe um valor do tipo texto.');
+        expect(refused.err()).toContain('Como corrigir: Passe o confirmation.token devolvido por configuration_change.');
 
         const applied: Harness = harness(catalogAnswer(MANIFEST, () => ({ body: toolResult({ applied: true }) })));
         expect(await run(applied.context, ['configuration', 'apply', ...args, '--confirmation-token', 'tok-cfg', '--yes'])).toBe(0);
@@ -358,7 +376,7 @@ describe('chamada pelo POST /v1/tools/{name}', () => {
             catalogAnswer(MANIFEST, () => ({ body: answers.shift() })),
             temporaryDirectory('nexo-catalog-redirect-'),
             ENV,
-            { stdin: '' }
+            { answers: [] }
         );
 
         expect(await run(h.context, [...noteArgs, '--yes', '--json'])).toBe(0);
@@ -368,13 +386,13 @@ describe('chamada pelo POST /v1/tools/{name}', () => {
         expect(h.err()).toContain('--confirmation-token tok-1 (campo confirmationToken)');
     });
 
-    it('num terminal interativo (entrada e saída) nada muda: --yes, --yes --json e prompt seguem aplicando', async () => {
+    it('num terminal interativo (entrada e saída): --yes, --yes --json (prévia no stderr) e prompt seguem aplicando', async () => {
         const textAnswers: unknown[] = [toolResult({ body: 'prévia', confirmation: { token: 'tok-1' } }), toolResult({ id: 'nota-1' })];
         const withYes: Harness = harness(
             catalogAnswer(MANIFEST, () => ({ body: textAnswers.shift() })),
             temporaryDirectory('nexo-catalog-tty-'),
             ENV,
-            { stdin: '', stdout: true }
+            { answers: [], stdout: true }
         );
 
         expect(await run(withYes.context, [...noteArgs, '--yes'])).toBe(0);
@@ -389,27 +407,27 @@ describe('chamada pelo POST /v1/tools/{name}', () => {
             catalogAnswer(MANIFEST, () => ({ body: jsonAnswers.shift() })),
             temporaryDirectory('nexo-catalog-tty-json-'),
             ENV,
-            { stdin: '', stdout: true }
+            { answers: [], stdout: true }
         );
 
         expect(await run(withYesJson.context, [...noteArgs, '--yes', '--json'])).toBe(0);
         expect(confirmationTokensOf(withYesJson)).toEqual([undefined, 'tok-json']);
         expect(JSON.parse(withYesJson.out())).toEqual(appliedJson);
+        expect(withYesJson.err()).toContain('"body": "prévia"');
+        expect(withYesJson.err()).not.toContain('tok-json');
 
-        const promptAnswers: unknown[] = [
-            toolResult({ antes: 'A', depois: 'B', confirmation: { token: 'tok-tty' } }),
-            toolResult({ applied: true })
-        ];
+        const promptAnswers: unknown[] = [toolResult({ body: 'prévia', confirmation: { token: 'tok-2' } }), toolResult({ id: 'nota-2' })];
         const prompted: Harness = harness(
             catalogAnswer(MANIFEST, () => ({ body: promptAnswers.shift() })),
             temporaryDirectory('nexo-catalog-tty-prompt-'),
             ENV,
-            { stdin: 's\n', stdout: true }
+            { answers: ['s', 's'], stdout: true }
         );
 
-        expect(await run(prompted.context, ['configuration', 'apply', '--mudanca', 'empresa'])).toBe(0);
-        expect(inputsOf(prompted)).toEqual([{ mudanca: 'empresa' }, { mudanca: 'empresa', confirmationToken: 'tok-tty' }]);
-        expect(prompted.out()).toContain('"applied": true');
+        expect(await run(prompted.context, [...noteArgs])).toBe(0);
+        expect(confirmationTokensOf(prompted)).toEqual([undefined, 'tok-2']);
+        expect(prompted.out()).toContain('"body": "prévia"');
+        expect(prompted.out()).toContain('"id": "nota-2"');
     });
 
     it('escrita sem o sim (fora de um terminal e sem --yes) não grava', async () => {
