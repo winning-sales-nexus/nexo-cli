@@ -121,10 +121,19 @@ function firstText(...values: readonly unknown[]): string | null {
     return values.find(nonEmptyText) ?? null;
 }
 
-function failureHintOf(problem: Readonly<Record<string, unknown>>): string | null {
-    const meta: Readonly<Record<string, unknown>> | null = recordOf(problem.meta);
-    const field: string | null = firstText(problem.campo, problem.field, meta?.campo, meta?.field);
-    const fix: string | null = firstText(problem.comoCorrigir, meta?.comoCorrigir);
+function fieldOf(record: JsonRecord | null): string | null {
+    const meta: JsonRecord | null = recordOf(record?.meta);
+    return firstText(record?.campo, record?.field, meta?.campo, meta?.field);
+}
+
+function fixOf(record: JsonRecord | null): string | null {
+    const meta: JsonRecord | null = recordOf(record?.meta);
+    return firstText(record?.comoCorrigir, meta?.comoCorrigir);
+}
+
+function failureHintOf(content: JsonRecord | null, structured: JsonRecord | null): string | null {
+    const field: string | null = firstText(fieldOf(content), fieldOf(structured));
+    const fix: string | null = firstText(fixOf(content), fixOf(structured));
     const lines: string[] = [];
     if (field !== null) {
         lines.push(`Campo: ${field}`);
@@ -135,17 +144,25 @@ function failureHintOf(problem: Readonly<Record<string, unknown>>): string | nul
     return lines.length === 0 ? null : terminalSafe(lines.join('\n'));
 }
 
+function failureMessageOf(content: JsonRecord | null, structured: JsonRecord | null, plainText: string): string {
+    const title: string | null = firstText(content?.title, structured?.title);
+    const detail: string | null = firstText(content?.detail, structured?.detail);
+    if (title !== null) {
+        return terminalSafe(detail === null ? title : `${title}: ${detail}`);
+    }
+    if (detail !== null) {
+        return terminalSafe(`A ferramenta recusou o pedido: ${detail}`);
+    }
+    return content === null && nonEmptyText(plainText) ? terminalSafe(plainText) : 'A ferramenta recusou o pedido.';
+}
+
 function failureOf(result: ToolResult): CliError {
     const text: string = textsOf(result).join('\n');
-    const problem: Readonly<Record<string, unknown>> | null = recordOf(parsed(text)) ?? recordOf(result.structuredContent);
-    const status: unknown = problem?.status;
+    const content: JsonRecord | null = recordOf(parsed(text));
+    const structured: JsonRecord | null = recordOf(result.structuredContent);
+    const status: unknown = typeof content?.status === 'number' ? content.status : structured?.status;
     const exitCode: ExitCode = typeof status === 'number' ? (EXIT_BY_STATUS[status] ?? EXIT_CODES.failure) : EXIT_CODES.failure;
-    if (problem === null) {
-        return new CliError(text === '' ? 'A ferramenta recusou o pedido.' : terminalSafe(text), exitCode);
-    }
-    const title: string = typeof problem.title === 'string' ? problem.title : 'A ferramenta recusou o pedido';
-    const detail: string = typeof problem.detail === 'string' ? `: ${problem.detail}` : '';
-    return new CliError(terminalSafe(`${title}${detail}`), exitCode, failureHintOf(problem));
+    return new CliError(failureMessageOf(content, structured, text), exitCode, failureHintOf(content, structured));
 }
 
 async function send(context: CliContext, tool: CatalogTool, input: JsonRecord, options: CallOptions): Promise<ToolResult> {
