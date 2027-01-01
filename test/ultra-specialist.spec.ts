@@ -203,9 +203,8 @@ describe('ultra-specialist CLI fixes and discovery commands', () => {
         const first: Harness = harness(() => jsonResponse(SAMPLE_MANIFEST), { configDir });
         expect(await run(first.context, ['tools'])).toBe(0);
 
-        const revoked: Harness = harness(() => jsonResponse({ type: 'identity.unauthenticated', title: 'Token revogado', status: 401 }, 401), {
-            configDir
-        });
+        const revokedBody: Record<string, unknown> = { type: 'identity.unauthenticated', title: 'Token revogado', status: 401 };
+        const revoked: Harness = harness(() => jsonResponse(revokedBody, 401), { configDir });
         expect(await run(revoked.context, ['tools'])).toBe(2);
         expect(revoked.err()).toContain('Token revogado');
     });
@@ -213,8 +212,12 @@ describe('ultra-specialist CLI fixes and discovery commands', () => {
     it('loads docs-index.json with ETag caching, filters by --kind, and resolves canonical and basename slugs', async () => {
         const configDir: string = temporaryDirectory('nexo-docs-etag-');
         const first: Harness = harness(
-            (call: Call) =>
-                call.url.endsWith('/docs-index.json') ? jsonResponse(SAMPLE_DOCS_INDEX, 200, { etag: '"idx-v1"' }) : jsonResponse({}, 404),
+            (call: Call) => {
+                if (call.url.endsWith('/docs-index.json')) {
+                    return jsonResponse(SAMPLE_DOCS_INDEX, 200, { etag: '"idx-v1"' });
+                }
+                return jsonResponse({}, 404);
+            },
             { configDir }
         );
         expect(await run(first.context, ['docs', 'search', 'como ver eventos automacoes', '--online', '--kind', 'api', '--json'])).toBe(0);
@@ -223,7 +226,12 @@ describe('ultra-specialist CLI fixes and discovery commands', () => {
         expect(hits[0]?.kind).toBe('api');
 
         const second: Harness = harness(
-            (call: Call) => (call.headers['if-none-match'] === '"idx-v1"' ? jsonResponse(null, 304) : jsonResponse(SAMPLE_DOCS_INDEX)),
+            (call: Call) => {
+                if (call.headers['if-none-match'] === '"idx-v1"') {
+                    return jsonResponse(null, 304);
+                }
+                return jsonResponse(SAMPLE_DOCS_INDEX);
+            },
             { configDir }
         );
         expect(await run(second.context, ['docs', 'show', 'tarefas', '--online', '--json'])).toBe(0);
