@@ -12,7 +12,7 @@ import type { CatalogTool, ToolCommand } from './tools/catalog.types.js';
 import { commandNames } from './tools/command-names.js';
 import type { CommandName } from './tools/command-names.js';
 import { terminalSafe } from './tools/terminal-text.js';
-import { addSchemaOptions, inputOf } from './tools/tool-options.js';
+import { addSchemaOptions, flagOf, inputOf } from './tools/tool-options.js';
 import type { GeneratedInput } from './tools/tool-options.js';
 
 /** Nomes do próprio commander e da CLI: uma ferramenta com um deles fica em `nexo tool`. */
@@ -47,7 +47,9 @@ function footerOf(tool: CatalogTool): string {
         return `\n${origin} Lê; não grava nada.`;
     }
     if (tool.confirmation !== null) {
-        return `\n${origin} Grava como no MCP: mostra a prévia, pede o sim (ou --yes) e chama de novo com o ${tool.confirmation.field}.`;
+        const flag: string | null = flagOf(tool.confirmation.field);
+        const field: string = flag === null ? tool.confirmation.field : `${flag} (${tool.confirmation.field})`;
+        return `\n${origin} Grava como no MCP: num terminal, mostra a prévia e pede o sim; fora dele, mostra a prévia sem gravar (mesmo com --yes) e só aplica com ${field}.`;
     }
     return `\n${origin} Grava: mostra a entrada e pede o sim antes (ou --yes).`;
 }
@@ -68,7 +70,11 @@ function defineTool(context: CliContext, command: Command, tool: CatalogTool, de
         new Option('--input <arquivo>', 'a entrada inteira em JSON (arquivo, ou - para o stdin); as opções vão por cima')
     );
     if (tool.kind === 'write') {
-        addOwnOption(command, new Option('-y, --yes', 'confirma sem perguntar, depois do sim da pessoa (para script)'));
+        const yesHelp: string =
+            tool.confirmation === null
+                ? 'confirma sem perguntar, depois do sim da pessoa (para script)'
+                : 'confirma a primeira chamada sem perguntar; fora de um terminal não aplica prévia (use o token)';
+        addOwnOption(command, new Option('-y, --yes', yesHelp));
     }
     command.addHelpText('after', footerOf(tool));
     command.action(async (...args: unknown[]) => {
@@ -185,7 +191,7 @@ function addToolCommand(context: CliContext, program: Command, state: CatalogSta
         .argument('<nome>', 'o nome da ferramenta, como `nexo tools` lista')
         .option('--input <arquivo>', 'a entrada em JSON (arquivo, ou - para o stdin)')
         .option('--server <servidor>', 'nexo, admin ou connect, quando o nome existe em mais de um')
-        .option('-y, --yes', 'confirma sem perguntar, depois do sim da pessoa (para script)')
+        .option('-y, --yes', 'confirma a primeira chamada sem perguntar; fora de um terminal não aplica prévia (use o token)')
         .action(async (name: string, _options: ToolCommandOptions, command: Command) => {
             const options: ToolCommandOptions = command.optsWithGlobals();
             await callTool(context, toolNamed(context, state, name, options.server), await inputFile(context, options.input), options);
