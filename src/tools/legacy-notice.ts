@@ -10,11 +10,7 @@ import type { ToolDeclaration } from './tool-manifest.js';
 const LOCAL_WORKFLOWS: ReadonlySet<string> = new Set(['pull', 'push', 'status', 'init', 'import', 'add', 'download', 'open', 'install']);
 
 /** Operações REST sem parte equivalente direta no comando gerado do catálogo: não emitem aviso enganoso. */
-const REST_ONLY_PATHS: ReadonlySet<string> = new Set([
-    'nexo automations versions',
-    'nexo automations run',
-    'nexo dashboards run'
-]);
+const REST_ONLY_PATHS: ReadonlySet<string> = new Set(['nexo automations versions', 'nexo automations run', 'nexo dashboards run']);
 
 function pathOf(command: Command): string {
     const names: string[] = [];

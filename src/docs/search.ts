@@ -142,13 +142,7 @@ function minimumMatchesFor(termCount: number): number {
     return termCount <= 2 ? termCount : Math.ceil(termCount * 0.6);
 }
 
-function scorePage(
-    page: DocPage,
-    index: number,
-    headField: IndexedField,
-    bodyField: IndexedField,
-    terms: readonly string[]
-): number {
+function scorePage(page: DocPage, index: number, headField: IndexedField, bodyField: IndexedField, terms: readonly string[]): number {
     let score: number = 0;
     let matched: number = 0;
     for (const term of terms) {
@@ -198,20 +192,13 @@ function snippetOf(page: DocPage, section: DocSection | null, terms: readonly st
     return clean.length > SNIPPET_LENGTH ? `${clean.slice(0, SNIPPET_LENGTH - 1)}…` : clean;
 }
 
-export function searchPages(
-    pages: readonly DocPage[],
-    query: string,
-    limit: number,
-    kind?: DocKind
-): readonly SearchHit[] {
+export function searchPages(pages: readonly DocPage[], query: string, limit: number, kind?: DocKind): readonly SearchHit[] {
     const pool: readonly DocPage[] = kind === undefined ? pages : pages.filter((page: DocPage) => page.kind === kind);
     const terms: readonly string[] = queryTermsOf(query);
     if (terms.length === 0 || pool.length === 0) {
         return [];
     }
-    const headField: IndexedField = buildField(
-        pool.map((page: DocPage) => `${page.title} ${page.description} ${symbolTextOf(page)}`)
-    );
+    const headField: IndexedField = buildField(pool.map((page: DocPage) => `${page.title} ${page.description} ${symbolTextOf(page)}`));
     const bodyField: IndexedField = buildField(pool.map((page: DocPage) => page.body));
     return pool
         .map((page: DocPage, index: number) => ({ page, score: scorePage(page, index, headField, bodyField, terms) }))

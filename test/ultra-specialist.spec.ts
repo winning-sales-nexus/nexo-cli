@@ -4,6 +4,7 @@ import { PassThrough, Readable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
 import { CredentialsStore } from '../src/config/credentials-store.js';
 import type { CliContext } from '../src/context.js';
+import { parseDocsIndex } from '../src/docs/docs-index.js';
 import { splitPages } from '../src/docs/pages.js';
 import type { DocPage } from '../src/docs/pages.js';
 import { pageNamed, searchPages } from '../src/docs/search.js';
@@ -202,10 +203,9 @@ describe('ultra-specialist CLI fixes and discovery commands', () => {
         const first: Harness = harness(() => jsonResponse(SAMPLE_MANIFEST), { configDir });
         expect(await run(first.context, ['tools'])).toBe(0);
 
-        const revoked: Harness = harness(
-            () => jsonResponse({ type: 'identity.unauthenticated', title: 'Token revogado', status: 401 }, 401),
-            { configDir }
-        );
+        const revoked: Harness = harness(() => jsonResponse({ type: 'identity.unauthenticated', title: 'Token revogado', status: 401 }, 401), {
+            configDir
+        });
         expect(await run(revoked.context, ['tools'])).toBe(2);
         expect(revoked.err()).toContain('Token revogado');
     });
@@ -214,9 +214,7 @@ describe('ultra-specialist CLI fixes and discovery commands', () => {
         const configDir: string = temporaryDirectory('nexo-docs-etag-');
         const first: Harness = harness(
             (call: Call) =>
-                call.url.endsWith('/docs-index.json')
-                    ? jsonResponse(SAMPLE_DOCS_INDEX, 200, { etag: '"idx-v1"' })
-                    : jsonResponse({}, 404),
+                call.url.endsWith('/docs-index.json') ? jsonResponse(SAMPLE_DOCS_INDEX, 200, { etag: '"idx-v1"' }) : jsonResponse({}, 404),
             { configDir }
         );
         expect(await run(first.context, ['docs', 'search', 'como ver eventos automacoes', '--online', '--kind', 'api', '--json'])).toBe(0);
@@ -225,16 +223,14 @@ describe('ultra-specialist CLI fixes and discovery commands', () => {
         expect(hits[0]?.kind).toBe('api');
 
         const second: Harness = harness(
-            (call: Call) =>
-                call.headers['if-none-match'] === '"idx-v1"' ? jsonResponse(null, 304) : jsonResponse(SAMPLE_DOCS_INDEX),
+            (call: Call) => (call.headers['if-none-match'] === '"idx-v1"' ? jsonResponse(null, 304) : jsonResponse(SAMPLE_DOCS_INDEX)),
             { configDir }
         );
         expect(await run(second.context, ['docs', 'show', 'tarefas', '--online', '--json'])).toBe(0);
         expect(JSON.parse(second.out())).toMatchObject({ slug: 'regras/tarefas' });
-        expect(pageNamed(SAMPLE_DOCS_INDEX.pages as unknown as DocPage[], 'regras/tarefas')?.slug).toBe('regras/tarefas');
-        expect(searchPages(SAMPLE_DOCS_INDEX.pages as unknown as DocPage[], 'tarefas do dia', 5, 'regra')[0]?.page.slug).toBe(
-            'regras/tarefas'
-        );
+        const indexedPages: readonly DocPage[] = parseDocsIndex(SAMPLE_DOCS_INDEX)?.pages ?? [];
+        expect(pageNamed(indexedPages, 'regras/tarefas')?.slug).toBe('regras/tarefas');
+        expect(searchPages(indexedPages, 'tarefas do dia', 5, 'regra')[0]?.page.slug).toBe('regras/tarefas');
     });
 
     it('supports tools --search/--server and --data unwrapped JSON output', async () => {
@@ -307,15 +303,18 @@ describe('ultra-specialist CLI fixes and discovery commands', () => {
 
     it('installs live product skills when --online is requested', async () => {
         const liveMd: string = '---\nname: nexo-live\ndescription: Skill ao vivo baixada diretamente da API.\n---\n\n# Live\n\nConteúdo.\n';
-        const h: Harness = harness((call: Call) => {
-            if (call.url.endsWith('/docs/skills/index.json')) {
-                return jsonResponse({ skills: [{ name: 'nexo-live', file: 'nexo-live.md', sha256: 'abc' }] });
-            }
-            if (call.url.endsWith('/docs/skills/nexo-live.md')) {
-                return new Response(liveMd, { status: 200, headers: { 'content-type': 'text/markdown' } });
-            }
-            return jsonResponse({}, 404);
-        }, { env: {} });
+        const h: Harness = harness(
+            (call: Call) => {
+                if (call.url.endsWith('/docs/skills/index.json')) {
+                    return jsonResponse({ skills: [{ name: 'nexo-live', file: 'nexo-live.md', sha256: 'abc' }] });
+                }
+                if (call.url.endsWith('/docs/skills/nexo-live.md')) {
+                    return new Response(liveMd, { status: 200, headers: { 'content-type': 'text/markdown' } });
+                }
+                return jsonResponse({}, 404);
+            },
+            { env: {} }
+        );
         mkdirSync(join(h.directory, '.claude'));
 
         expect(await run(h.context, ['skills', 'install', '--online', '--dir', h.directory])).toBe(0);

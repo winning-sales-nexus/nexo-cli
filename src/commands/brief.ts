@@ -45,7 +45,7 @@ async function safeGetDataMap(context: CliContext, session: Session): Promise<un
             query: { server: 'nexo' },
             body: { input: { acao: 'data_map' } }
         });
-        const result: ToolResult = typeof response.body === 'object' && response.body !== null ? (response.body as ToolResult) : {};
+        const result: ToolResult = typeof response.body === 'object' && response.body !== null ? response.body : {};
         return result.isError === true ? null : unwrappedDataOf(result);
     } catch {
         return null;
@@ -136,12 +136,7 @@ function printSummary(context: CliContext, payload: BriefPayload): void {
 }
 
 /** Reúne sessão, mapa vivo de dados da empresa, regras/docs, ferramentas do acesso e skills em uma única chamada. */
-export async function briefContext(
-    context: CliContext,
-    catalog: CatalogState,
-    topic: string | null,
-    options: BriefOptions
-): Promise<void> {
+export async function briefContext(context: CliContext, catalog: CatalogState, topic: string | null, options: BriefOptions): Promise<void> {
     const session: Session | null = currentSession(context.store, profileName(options.profile, context.env), context.env);
     const [me, dataMap, bundle]: [unknown, unknown, DocBundle] = await Promise.all([
         session === null ? Promise.resolve(null) : safeGetMe(context, session),

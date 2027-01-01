@@ -1,7 +1,7 @@
 import { createReadStream } from 'node:fs';
 import { Command, Option } from 'commander';
 import { printLine, printNotice } from './context.js';
-import type { CliContext } from './context.js';
+import type { CliContext, GlobalOptions } from './context.js';
 import { usageError } from './errors.js';
 import { readAll } from './input/read-input.js';
 import { callTool } from './tools/call-tool.js';

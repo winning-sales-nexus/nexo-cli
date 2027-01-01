@@ -168,6 +168,10 @@ async function confirmFirstCall(
     return confirmed(context, options.yes, 'Seguir?');
 }
 
+function shouldShowPreview(options: CallOptions): boolean {
+    return options.yes !== true || (options.json !== true && options.data !== true);
+}
+
 /**
  * Chama a ferramenta pelo `POST /v1/tools/{name}`, com a mecânica do MCP: escrita que grava direto pede o sim antes;
  * escrita que devolve uma prévia com `confirmation.token` mostra a prévia, pede o sim e chama de novo com o token.
@@ -187,7 +191,7 @@ export async function callTool(
         printResult(context, first, options);
         return;
     }
-    if ((options.json !== true && options.data !== true) || options.yes !== true) {
+    if (shouldShowPreview(options)) {
         printResult(context, first, options);
     }
     if (!(await confirmed(context, options.yes, 'Aplicar esta prévia?'))) {

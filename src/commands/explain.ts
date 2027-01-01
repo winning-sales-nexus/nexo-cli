@@ -167,12 +167,7 @@ function printDocs(context: CliContext, docs: readonly ExplainedDoc[]): void {
 }
 
 /** Explica um recurso, ferramenta, rota ou regra do Nexo cruzando catálogo do acesso + documentação/regras. */
-export async function explainTarget(
-    context: CliContext,
-    catalog: CatalogState,
-    target: string,
-    options: ExplainOptions
-): Promise<void> {
+export async function explainTarget(context: CliContext, catalog: CatalogState, target: string, options: ExplainOptions): Promise<void> {
     const bundle: DocBundle = await loadDocsBundle(context, options.online === true);
     const tools: readonly ExplainedTool[] = matchingTools(catalog, target);
     const docs: readonly ExplainedDoc[] = searchPages(bundle.pages, target, 5).map(explainHit);

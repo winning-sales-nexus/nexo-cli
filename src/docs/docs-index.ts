@@ -131,7 +131,7 @@ function writeCachedIndex(file: string, entry: CachedDocsIndex): void {
 
 async function parseJsonResponse(response: Response): Promise<unknown> {
     try {
-        return (await response.json()) as unknown;
+        return await response.json();
     } catch {
         return null;
     }

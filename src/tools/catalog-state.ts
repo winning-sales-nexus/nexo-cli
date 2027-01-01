@@ -78,20 +78,25 @@ export function hasAction(command: Command): boolean {
     return Reflect.get(command, '_actionHandler') !== null;
 }
 
+const LIVE_CATALOG_COMMANDS: ReadonlySet<string> = new Set(['tool', 'tools', 'help', 'explain', 'brief']);
+
 /**
  * Se o pedido cai num comando escrito à mão: aí o catálogo vem só do disco, sem chamada a mais. Ajuda, nenhum comando,
- * `nexo tool(s)` ou um nome que a mão não tem vão à API (com If-None-Match).
+ * `nexo tool(s)`, `explain`, `brief` ou um nome que a mão não tem vão à API (com If-None-Match).
  */
 export function handlesByHand(program: Command, words: readonly string[]): boolean {
     let current: Command = program;
     for (const word of words) {
         const child: Command | undefined = childNamed(current, word);
         if (child === undefined) {
+            if (LIVE_CATALOG_COMMANDS.has(current.name())) {
+                return false;
+            }
             return current !== program && (current.commands.length === 0 || (hasAction(current) && current.registeredArguments.length > 0));
         }
         current = child;
     }
-    return current !== program && !['tool', 'tools', 'help', 'explain', 'brief'].includes(current.name());
+    return current !== program && !LIVE_CATALOG_COMMANDS.has(current.name());
 }
 
 function cachedOnly(context: CliContext, session: Session): CatalogState {
