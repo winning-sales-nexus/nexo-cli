@@ -41,17 +41,34 @@ async function inputFile(context: CliContext, input: string | undefined): Promis
     throw usageError('A entrada (--input) é um objeto JSON, como { "dealId": "..." }.');
 }
 
-function footerOf(tool: CatalogTool): string {
+function footerTextOf(tool: CatalogTool): string {
     const origin: string = `Ferramenta do catálogo: ${tool.name} (servidor ${tool.server}).`;
     if (tool.kind === 'read') {
         return `\n${origin} Lê; não grava nada.`;
     }
-    if (tool.confirmation !== null) {
-        const flag: string | null = flagOf(tool.confirmation.field);
-        const field: string = flag === null ? tool.confirmation.field : `${flag} (${tool.confirmation.field})`;
-        return `\n${origin} Grava como no MCP: num terminal, mostra a prévia e pede o sim; fora dele, mostra a prévia sem gravar (mesmo com --yes) e só aplica com ${field}.`;
+    if (tool.confirmation === null) {
+        return `\n${origin} Grava: mostra a entrada e pede o sim antes (ou --yes).`;
     }
-    return `\n${origin} Grava: mostra a entrada e pede o sim antes (ou --yes).`;
+    const flag: string | null = flagOf(tool.confirmation.field);
+    const field: string = flag === null ? tool.confirmation.field : `${flag} (${tool.confirmation.field})`;
+    if (tool.confirmation.required) {
+        return `\n${origin} Grava como no MCP: exige o token de uma prévia em ${field}; fora do terminal, --yes não aplica prévia.`;
+    }
+    return `\n${origin} Grava como no MCP: fora do terminal, --yes pode gravar direto; se devolver prévia, só mostra e aplica com ${field}.`;
+}
+
+function footerOf(tool: CatalogTool): string {
+    return terminalSafe(footerTextOf(tool));
+}
+
+function yesHelpOf(tool: CatalogTool): string {
+    if (tool.confirmation === null) {
+        return 'confirma sem perguntar, depois do sim da pessoa (para script)';
+    }
+    if (tool.confirmation.required) {
+        return 'no terminal, aplica a prévia sem perguntar; fora dele, use o token da prévia';
+    }
+    return 'confirma a primeira chamada sem perguntar (pode gravar direto); fora do terminal, não aplica prévia';
 }
 
 function addOwnOption(command: Command, option: Option): void {
@@ -70,11 +87,7 @@ function defineTool(context: CliContext, command: Command, tool: CatalogTool, de
         new Option('--input <arquivo>', 'a entrada inteira em JSON (arquivo, ou - para o stdin); as opções vão por cima')
     );
     if (tool.kind === 'write') {
-        const yesHelp: string =
-            tool.confirmation === null
-                ? 'confirma sem perguntar, depois do sim da pessoa (para script)'
-                : 'confirma a primeira chamada sem perguntar; fora de um terminal não aplica prévia (use o token)';
-        addOwnOption(command, new Option('-y, --yes', yesHelp));
+        addOwnOption(command, new Option('-y, --yes', yesHelpOf(tool)));
     }
     command.addHelpText('after', footerOf(tool));
     command.action(async (...args: unknown[]) => {
@@ -191,10 +204,11 @@ function addToolCommand(context: CliContext, program: Command, state: CatalogSta
         .argument('<nome>', 'o nome da ferramenta, como `nexo tools` lista')
         .option('--input <arquivo>', 'a entrada em JSON (arquivo, ou - para o stdin)')
         .option('--server <servidor>', 'nexo, admin ou connect, quando o nome existe em mais de um')
-        .option('-y, --yes', 'confirma a primeira chamada sem perguntar; fora de um terminal não aplica prévia (use o token)')
+        .option('-y, --yes', 'confirma a primeira chamada sem perguntar (pode gravar direto); fora do terminal, não aplica prévia')
         .action(async (name: string, _options: ToolCommandOptions, command: Command) => {
             const options: ToolCommandOptions = command.optsWithGlobals();
-            await callTool(context, toolNamed(context, state, name, options.server), await inputFile(context, options.input), options);
+            const input: Readonly<Record<string, unknown>> = await inputFile(context, options.input);
+            await callTool(context, toolNamed(context, state, name, options.server), input, { ...options, inputOnly: true });
         });
 }
 
