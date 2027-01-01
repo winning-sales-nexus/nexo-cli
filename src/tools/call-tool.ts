@@ -7,6 +7,7 @@ import type { ApiResponse } from '../http/nexo-client.js';
 import { confirmed } from '../input/confirm.js';
 import type { CatalogTool } from './catalog.types.js';
 import { terminalSafe } from './terminal-text.js';
+import { flagOf } from './tool-options.js';
 
 /** O resultado de uma ferramenta, o mesmo do `tools/call` do MCP. */
 export interface ToolResult {
@@ -25,6 +26,12 @@ interface ContentItem {
 
 export interface CallOptions extends GlobalOptions {
     readonly yes?: boolean;
+}
+
+interface PendingPreview {
+    readonly result: ToolResult;
+    readonly field: string;
+    readonly token: string;
 }
 
 const EXIT_BY_STATUS: Readonly<Record<number, ExitCode>> = {
@@ -127,7 +134,11 @@ async function send(
 }
 
 function hasToken(tool: CatalogTool, input: Readonly<Record<string, unknown>>): boolean {
-    return tool.confirmation !== null && input[tool.confirmation.field] !== undefined;
+    if (tool.confirmation === null) {
+        return false;
+    }
+    const value: unknown = input[tool.confirmation.field];
+    return typeof value === 'string' ? value.trim() !== '' : value !== undefined && value !== null;
 }
 
 /** Escrita que pode gravar já na primeira chamada: sem token de prévia, ou com token opcional. */
@@ -149,6 +160,34 @@ async function confirmFirstCall(
     return confirmed(context, options.yes, 'Seguir?');
 }
 
+function previewConfirmNotice(field: string, token: string): string {
+    const flag: string | null = flagOf(field);
+    const how: string = flag === null ? `o campo ${field} = ${token}` : `${flag} ${token} (campo ${field})`;
+    return terminalSafe(`Mostre a prévia à pessoa e, depois do sim dela, rode de novo com ${how}.`);
+}
+
+async function applyPreview(
+    context: CliContext,
+    tool: CatalogTool,
+    input: Readonly<Record<string, unknown>>,
+    preview: PendingPreview,
+    options: CallOptions
+): Promise<void> {
+    if (context.stdin.isTTY !== true) {
+        printResult(context, preview.result, options.json === true);
+        printNotice(context, previewConfirmNotice(preview.field, preview.token));
+        return;
+    }
+    if (options.json !== true || options.yes !== true) {
+        printResult(context, preview.result, options.json === true);
+    }
+    if (!(await confirmed(context, options.yes, 'Aplicar esta prévia?'))) {
+        return;
+    }
+    const applied: ToolResult = await send(context, tool, { ...input, [preview.field]: preview.token }, options);
+    printResult(context, applied, options.json === true);
+}
+
 /**
  * Chama a ferramenta pelo `POST /v1/tools/{name}`, com a mecânica do MCP: escrita que grava direto pede o sim antes;
  * escrita que devolve uma prévia com `confirmation.token` mostra a prévia, pede o sim e chama de novo com o token.
@@ -168,12 +207,5 @@ export async function callTool(
         printResult(context, first, options.json === true);
         return;
     }
-    if (options.json !== true || options.yes !== true) {
-        printResult(context, first, options.json === true);
-    }
-    if (!(await confirmed(context, options.yes, 'Aplicar esta prévia?'))) {
-        return;
-    }
-    const applied: ToolResult = await send(context, tool, { ...input, [tool.confirmation.field]: token }, options);
-    printResult(context, applied, options.json === true);
+    await applyPreview(context, tool, input, { result: first, field: tool.confirmation.field, token }, options);
 }
