@@ -56,7 +56,19 @@ function catalogAnswer(manifest: ToolManifest, other: Answer): Answer {
 
 const ENV: NodeJS.ProcessEnv = { NEXO_TOKEN: `nexo_pat_${'c'.repeat(38)}` };
 
-function harness(answer: Answer, directory: string = temporaryDirectory('nexo-catalog-'), env: NodeJS.ProcessEnv = ENV): Harness {
+function ttyStdin(text: string): Readable & { readonly isTTY?: boolean } {
+    const stream: PassThrough & { isTTY?: boolean } = new PassThrough();
+    stream.isTTY = true;
+    stream.end(text);
+    return stream;
+}
+
+function harness(
+    answer: Answer,
+    directory: string = temporaryDirectory('nexo-catalog-'),
+    env: NodeJS.ProcessEnv = ENV,
+    stdin: Readable & { readonly isTTY?: boolean } = Readable.from([''])
+): Harness {
     const calls: Call[] = [];
     const stdout: PassThrough = new PassThrough();
     const stderr: PassThrough = new PassThrough();
@@ -83,7 +95,7 @@ function harness(answer: Answer, directory: string = temporaryDirectory('nexo-ca
     const context: CliContext = {
         store: new CredentialsStore(directory),
         env,
-        stdin: Readable.from(['']),
+        stdin,
         stdout,
         stderr,
         fetchFn,
@@ -150,6 +162,8 @@ describe('comandos gerados do manifesto', () => {
         expect(write.out()).toMatch(/choices:\s+"note",\s+"whatsapp_paste"/);
         expect(write.out()).toContain('-y, --yes');
         expect(write.out()).toContain('Grava como no MCP');
+        expect(write.out()).toContain('fora dele, mostra a prévia sem gravar (mesmo com --yes)');
+        expect(write.out()).toContain('--confirmation-token (confirmationToken)');
     });
 });
 
@@ -176,32 +190,122 @@ describe('chamada pelo POST /v1/tools/{name}', () => {
         expect(toolCalls(h)[0]?.url).toBe(`${API}/v1/tools/deals_find?server=nexo`);
     });
 
-    it('escrita com prévia: mostra a prévia, e com --yes chama de novo com o confirmationToken', async () => {
+    const noteArgs: readonly string[] = [
+        'context-note-create',
+        '--anchor',
+        JSON.stringify({ type: 'deal', id: DEAL }),
+        '--kind',
+        'note',
+        '--body',
+        'Ligação com o cliente sobre a proposta.',
+        '--occurred-at',
+        '2026-12-11T15:00:00-03:00'
+    ];
+
+    it('escrita com token opcional fora de terminal: --yes mostra a prévia sem aplicar e diz como confirmar', async () => {
         const answers: unknown[] = [toolResult({ body: 'prévia', confirmation: { token: 'tok-1' } }), toolResult({ id: 'nota-1' })];
         const h: Harness = harness(catalogAnswer(MANIFEST, () => ({ body: answers.shift() })));
-        const anchor: string = JSON.stringify({ type: 'deal', id: DEAL });
 
-        const code: number = await run(h.context, [
-            'context-note-create',
-            '--anchor',
-            anchor,
-            '--kind',
-            'note',
-            '--body',
-            'Ligação com o cliente sobre a proposta.',
-            '--occurred-at',
-            '2026-12-11T15:00:00-03:00',
-            '--yes'
-        ]);
+        const code: number = await run(h.context, [...noteArgs, '--yes']);
 
         expect(code).toBe(0);
-        expect(toolCalls(h).map((call: Call) => (call.body as { input: Record<string, unknown> }).input.confirmationToken)).toEqual([
+        expect(toolCalls(h)).toHaveLength(1);
+        expect((toolCalls(h)[0]?.body as { input: Record<string, unknown> }).input.confirmationToken).toBeUndefined();
+        expect(h.out()).toContain('"body": "prévia"');
+        expect(h.out()).not.toContain('tok-1');
+        expect(h.err()).toContain(
+            'Mostre a prévia à pessoa e, depois do sim dela, rode de novo com --confirmation-token tok-1 (campo confirmationToken).'
+        );
+    });
+
+    it('escrita com token opcional fora de terminal e --json: --yes devolve a prévia em JSON sem aplicar', async () => {
+        const preview: unknown = toolResult({ body: 'prévia', confirmation: { token: 'tok-1' } });
+        const answers: unknown[] = [preview, toolResult({ id: 'nota-1' })];
+        const h: Harness = harness(catalogAnswer(MANIFEST, () => ({ body: answers.shift() })));
+
+        expect(await run(h.context, [...noteArgs, '--yes', '--json'])).toBe(0);
+
+        expect(toolCalls(h)).toHaveLength(1);
+        expect(JSON.parse(h.out())).toEqual(preview);
+        expect(h.err()).toContain('--confirmation-token tok-1 (campo confirmationToken)');
+    });
+
+    it('escrita com token na entrada e --yes fora de terminal aplica direto', async () => {
+        const h: Harness = harness(catalogAnswer(MANIFEST, () => ({ body: toolResult({ id: 'nota-1' }) })));
+
+        expect(await run(h.context, [...noteArgs, '--confirmation-token', 'tok-1', '--yes'])).toBe(0);
+
+        expect(toolCalls(h)).toHaveLength(1);
+        expect((toolCalls(h)[0]?.body as { input: Record<string, unknown> }).input.confirmationToken).toBe('tok-1');
+        expect(h.out()).toContain('"id": "nota-1"');
+        expect(h.err()).toBe('');
+    });
+
+    it('escrita com token opcional que grava direto (sem prévia) segue aplicando com --yes', async () => {
+        const h: Harness = harness(catalogAnswer(MANIFEST, () => ({ body: toolResult({ id: 'nota-direta' }) })));
+
+        expect(await run(h.context, [...noteArgs, '--yes'])).toBe(0);
+
+        expect(toolCalls(h)).toHaveLength(1);
+        expect(h.out()).toContain('"id": "nota-direta"');
+        expect(h.err()).toBe('');
+    });
+
+    it('escrita com token obrigatório fora de terminal mostra a prévia sem aplicar, mesmo com --yes e --json', async () => {
+        const manifest: ToolManifest = { version: 'c'.repeat(32), tools: [requiredTokenTool()] };
+        const preview: unknown = toolResult({ aviso: 'afirmação sem fonte', confirmation: { token: 'tok-req' } });
+
+        const noYes: Harness = harness(catalogAnswer(manifest, () => ({ body: preview })));
+        expect(await run(noYes.context, ['page-publish', '--page-id', 'p1'])).toBe(0);
+        expect(toolCalls(noYes)).toHaveLength(1);
+        expect(noYes.out()).toContain('"aviso": "afirmação sem fonte"');
+        expect(noYes.err()).toContain('--confirmation-token tok-req (campo confirmationToken)');
+
+        const withYes: Harness = harness(catalogAnswer(manifest, () => ({ body: preview })));
+        expect(await run(withYes.context, ['page-publish', '--page-id', 'p1', '--yes', '--json'])).toBe(0);
+        expect(toolCalls(withYes)).toHaveLength(1);
+        expect(JSON.parse(withYes.out())).toEqual(preview);
+        expect(withYes.err()).toContain('--confirmation-token tok-req (campo confirmationToken)');
+
+        const applied: Harness = harness(catalogAnswer(manifest, () => ({ body: toolResult({ published: true }) })));
+        expect(await run(applied.context, ['page-publish', '--page-id', 'p1', '--confirmation-token', 'tok-req', '--yes'])).toBe(0);
+        expect(inputsOf(applied)).toEqual([{ pageId: 'p1', confirmationToken: 'tok-req' }]);
+        expect(applied.out()).toContain('"published": true');
+    });
+
+    it('num terminal interativo nada muda: prévia com --yes e confirmação no prompt seguem aplicando', async () => {
+        const answers: unknown[] = [toolResult({ body: 'prévia', confirmation: { token: 'tok-1' } }), toolResult({ id: 'nota-1' })];
+        const withYes: Harness = harness(
+            catalogAnswer(MANIFEST, () => ({ body: answers.shift() })),
+            temporaryDirectory('nexo-catalog-tty-'),
+            ENV,
+            ttyStdin('')
+        );
+
+        expect(await run(withYes.context, [...noteArgs, '--yes'])).toBe(0);
+        expect(toolCalls(withYes).map((call: Call) => (call.body as { input: Record<string, unknown> }).input.confirmationToken)).toEqual([
             undefined,
             'tok-1'
         ]);
-        expect(h.out()).toContain('"body": "prévia"');
-        expect(h.out()).not.toContain('tok-1');
-        expect(h.out()).toContain('"id": "nota-1"');
+        expect(withYes.out()).toContain('"body": "prévia"');
+        expect(withYes.out()).not.toContain('tok-1');
+        expect(withYes.out()).toContain('"id": "nota-1"');
+
+        const manifest: ToolManifest = { version: 'd'.repeat(32), tools: [requiredTokenTool()] };
+        const promptAnswers: unknown[] = [
+            toolResult({ aviso: 'prévia', confirmation: { token: 'tok-tty' } }),
+            toolResult({ published: true })
+        ];
+        const prompted: Harness = harness(
+            catalogAnswer(manifest, () => ({ body: promptAnswers.shift() })),
+            temporaryDirectory('nexo-catalog-tty-prompt-'),
+            ENV,
+            ttyStdin('s\n')
+        );
+
+        expect(await run(prompted.context, ['page-publish', '--page-id', 'p1'])).toBe(0);
+        expect(inputsOf(prompted)).toEqual([{ pageId: 'p1' }, { pageId: 'p1', confirmationToken: 'tok-tty' }]);
+        expect(prompted.out()).toContain('"published": true');
     });
 
     it('escrita sem o sim (fora de um terminal e sem --yes) não grava', async () => {
@@ -223,6 +327,43 @@ describe('chamada pelo POST /v1/tools/{name}', () => {
         expect(await run(h.context, ['tool', 'access_members'])).toBe(4);
 
         expect(h.err()).toContain('Acesso negado: O seu perfil não libera esta ação.');
+    });
+
+    it('a recusa da ferramenta em texto mostra o campo e o comoCorrigir', async () => {
+        const fromMeta: unknown = toolResult(
+            {
+                type: 'landing_pages.sensitive_field',
+                title: 'Campo sensível',
+                status: 422,
+                detail: 'A página não pode pedir dados sensíveis.',
+                meta: { campo: 'type="password"', comoCorrigir: 'Remova o campo sensível.' }
+            },
+            true
+        );
+        const hMeta: Harness = harness(catalogAnswer(MANIFEST, () => ({ body: fromMeta })));
+
+        expect(await run(hMeta.context, ['tool', 'access_members'])).toBe(1);
+        expect(hMeta.err()).toContain('Campo sensível: A página não pode pedir dados sensíveis.');
+        expect(hMeta.err()).toContain('Campo: type="password"');
+        expect(hMeta.err()).toContain('Como corrigir: Remova o campo sensível.');
+
+        const topLevel: unknown = toolResult(
+            {
+                type: 'public_mcp.call_refused',
+                title: 'Não foi possível concluir',
+                status: 422,
+                detail: 'Mais de um negócio com esse nome.',
+                campo: 'dealId',
+                comoCorrigir: '\u001b[31mInforme o id do negócio escolhido.\u001b[0m'
+            },
+            true
+        );
+        const hTop: Harness = harness(catalogAnswer(MANIFEST, () => ({ body: topLevel })));
+
+        expect(await run(hTop.context, ['tool', 'access_members'])).toBe(1);
+        expect(hTop.err()).toContain('Campo: dealId');
+        expect(hTop.err()).toContain('Como corrigir: Informe o id do negócio escolhido.');
+        expect(hTop.err()).not.toContain('\u001b[');
     });
 });
 
@@ -309,6 +450,14 @@ function toolNamed(name: string, extra: Partial<CatalogTool> = {}): CatalogTool 
         confirmation: null,
         ...extra
     };
+}
+
+function requiredTokenTool(): CatalogTool {
+    return toolNamed('page_publish', {
+        kind: 'write',
+        inputSchema: { type: 'object', properties: { pageId: { type: 'string' }, confirmationToken: { type: 'string' } } },
+        confirmation: { field: 'confirmationToken', required: true }
+    });
 }
 
 function inputJson(content: unknown): string {
