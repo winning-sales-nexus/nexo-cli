@@ -38,6 +38,17 @@ interface Harness {
 
 type Responder = (call: Call) => Response;
 
+function requestBodyOf(raw: RequestInit['body']): unknown {
+    if (typeof raw !== 'string') {
+        return undefined;
+    }
+    try {
+        return JSON.parse(raw) as unknown;
+    } catch {
+        return raw;
+    }
+}
+
 function harness(responder: Responder, options: { readonly configDir?: string; readonly env?: NodeJS.ProcessEnv } = {}): Harness {
     const directory: string = temporaryDirectory('nexo-ultra-proj-');
     const configDir: string = options.configDir ?? temporaryDirectory('nexo-ultra-cfg-');
@@ -53,7 +64,7 @@ function harness(responder: Responder, options: { readonly configDir?: string; r
             method: init.method ?? 'GET',
             url,
             headers: (init.headers ?? {}) as Record<string, string>,
-            body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined
+            body: requestBodyOf(init.body)
         };
         calls.push(call);
         return Promise.resolve(responder(call));
@@ -225,6 +236,7 @@ describe('ultra-specialist CLI fixes and discovery commands', () => {
             accessToken: 'old-token',
             refreshToken: 'bad-refresh',
             expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+            scope: 'tools:read',
             savedAt: new Date().toISOString()
         });
         const cachedOauth: Harness = harness(() => jsonResponse(SAMPLE_MANIFEST), { configDir: oauthDir, env: {} });
@@ -236,6 +248,7 @@ describe('ultra-specialist CLI fixes and discovery commands', () => {
             accessToken: 'expired-token',
             refreshToken: 'revoked-refresh',
             expiresAt: new Date(0).toISOString(),
+            scope: 'tools:read',
             savedAt: new Date().toISOString()
         });
         const revokedOauth: Harness = harness(() => jsonResponse({ error: 'invalid_grant' }, 400), { configDir: oauthDir, env: {} });

@@ -116,7 +116,7 @@ export function unwrappedDataOf(result: ToolResult): unknown {
     if (texts.length === 1) {
         return texts[0] ?? '';
     }
-    return texts.length === 0 ? (result.structuredContent ?? null) : texts;
+    return texts.length === 0 ? null : texts;
 }
 
 function textLinesOf(result: ToolResult): readonly string[] {
