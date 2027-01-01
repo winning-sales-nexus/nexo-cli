@@ -98,9 +98,28 @@ function printResult(context: CliContext, result: ToolResult, json: boolean): vo
     });
 }
 
+function firstText(...values: readonly unknown[]): string | null {
+    const found: unknown = values.find((value: unknown) => typeof value === 'string' && value.trim() !== '');
+    return typeof found === 'string' ? found : null;
+}
+
+function failureHintOf(problem: Readonly<Record<string, unknown>>): string | null {
+    const meta: Readonly<Record<string, unknown>> | null = recordOf(problem.meta);
+    const field: string | null = firstText(problem.campo, problem.field, meta?.campo, meta?.field);
+    const fix: string | null = firstText(problem.comoCorrigir, meta?.comoCorrigir);
+    const lines: string[] = [];
+    if (field !== null) {
+        lines.push(`Campo: ${field}`);
+    }
+    if (fix !== null) {
+        lines.push(`Como corrigir: ${fix}`);
+    }
+    return lines.length === 0 ? null : terminalSafe(lines.join('\n'));
+}
+
 function failureOf(result: ToolResult): CliError {
     const text: string = textsOf(result).join('\n');
-    const problem: Readonly<Record<string, unknown>> | null = recordOf(parsed(text));
+    const problem: Readonly<Record<string, unknown>> | null = recordOf(parsed(text)) ?? recordOf(result.structuredContent);
     const status: unknown = problem?.status;
     const exitCode: ExitCode = typeof status === 'number' ? (EXIT_BY_STATUS[status] ?? EXIT_CODES.failure) : EXIT_CODES.failure;
     if (problem === null) {
@@ -108,7 +127,7 @@ function failureOf(result: ToolResult): CliError {
     }
     const title: string = typeof problem.title === 'string' ? problem.title : 'A ferramenta recusou o pedido';
     const detail: string = typeof problem.detail === 'string' ? `: ${problem.detail}` : '';
-    return new CliError(terminalSafe(`${title}${detail}`), exitCode);
+    return new CliError(terminalSafe(`${title}${detail}`), exitCode, failureHintOf(problem));
 }
 
 async function send(
