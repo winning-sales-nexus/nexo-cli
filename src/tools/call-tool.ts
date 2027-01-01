@@ -268,7 +268,7 @@ export async function callTool(context: CliContext, tool: CatalogTool, input: Js
     if (tool.confirmation === null) {
         printResult(context, first, options.json === true);
         if (options.json !== true) {
-            printNotice(context, terminalSafe(`Token da prévia para confirmar depois do sim da pessoa: ${token}.`));
+            printNotice(context, terminalSafe(`Token da prévia para confirmar depois do sim da pessoa: ${token}`));
         }
         return;
     }

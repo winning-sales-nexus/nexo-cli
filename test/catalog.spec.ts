@@ -348,7 +348,7 @@ describe('chamada pelo POST /v1/tools/{name}', () => {
         expect(toolCalls(change)[0]?.url).toBe(`${API}/v1/tools/configuration_change?server=admin`);
         expect(change.out()).toContain('"depois": "B"');
         expect(change.out()).not.toContain('tok-cfg');
-        expect(change.err()).toContain('Token da prévia para confirmar depois do sim da pessoa: tok-cfg.');
+        expect(change.err()).toContain('Token da prévia para confirmar depois do sim da pessoa: tok-cfg');
 
         const missingToken: unknown = toolResult(
             {
