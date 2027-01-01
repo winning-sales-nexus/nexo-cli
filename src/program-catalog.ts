@@ -12,7 +12,7 @@ import type { CatalogTool, ToolCommand } from './tools/catalog.types.js';
 import { commandNames } from './tools/command-names.js';
 import type { CommandName } from './tools/command-names.js';
 import { terminalSafe } from './tools/terminal-text.js';
-import { addSchemaOptions, inputOf } from './tools/tool-options.js';
+import { addSchemaOptions, flagOf, inputOf } from './tools/tool-options.js';
 import type { GeneratedInput } from './tools/tool-options.js';
 
 /** Nomes do próprio commander e da CLI: uma ferramenta com um deles fica em `nexo tool`. */
@@ -46,15 +46,34 @@ async function inputFile(context: CliContext, input: string | undefined): Promis
     throw usageError('A entrada (--input) é um objeto JSON, como { "dealId": "..." }.');
 }
 
-function footerOf(tool: CatalogTool): string {
+function footerTextOf(tool: CatalogTool): string {
     const origin: string = `Ferramenta do catálogo: ${tool.name} (servidor ${tool.server}).`;
     if (tool.kind === 'read') {
         return `\n${origin} Lê; não grava nada.`;
     }
-    if (tool.confirmation !== null) {
-        return `\n${origin} Grava como no MCP: mostra a prévia, pede o sim (ou --yes) e chama de novo com o ${tool.confirmation.field}.`;
+    if (tool.confirmation === null) {
+        return `\n${origin} Grava: mostra a entrada e pede o sim antes (ou --yes).`;
     }
-    return `\n${origin} Grava: mostra a entrada e pede o sim antes (ou --yes).`;
+    const flag: string | null = flagOf(tool.confirmation.field);
+    const field: string = flag === null ? tool.confirmation.field : `${flag} (${tool.confirmation.field})`;
+    if (tool.confirmation.required) {
+        return `\n${origin} Grava como no MCP: exige o token de uma prévia em ${field}; fora do terminal, --yes não aplica prévia.`;
+    }
+    return `\n${origin} Grava como no MCP: fora do terminal, --yes pode gravar direto; se devolver prévia, só mostra e aplica com ${field}.`;
+}
+
+function footerOf(tool: CatalogTool): string {
+    return terminalSafe(footerTextOf(tool));
+}
+
+function yesHelpOf(tool: CatalogTool): string {
+    if (tool.confirmation === null) {
+        return 'confirma sem perguntar, depois do sim da pessoa (para script)';
+    }
+    if (tool.confirmation.required) {
+        return 'no terminal, aplica a prévia sem perguntar; fora dele, use o token da prévia';
+    }
+    return 'confirma a primeira chamada sem perguntar (pode gravar direto); fora do terminal, não aplica prévia';
 }
 
 function addOwnOption(command: Command, option: Option): void {
@@ -74,7 +93,7 @@ function defineTool(context: CliContext, command: Command, tool: CatalogTool, de
     );
     addOwnOption(command, new Option('--data', 'imprime só os dados limpos em JSON (sem o envelope MCP content/structuredContent)'));
     if (tool.kind === 'write') {
-        addOwnOption(command, new Option('-y, --yes', 'confirma sem perguntar, depois do sim da pessoa (para script)'));
+        addOwnOption(command, new Option('-y, --yes', yesHelpOf(tool)));
     }
     command.addHelpText('after', footerOf(tool));
     command.action(async (...args: unknown[]) => {
@@ -192,10 +211,11 @@ function addToolCommand(context: CliContext, program: Command, state: CatalogSta
         .option('--input <arquivo>', 'a entrada em JSON (arquivo, ou - para o stdin)')
         .option('--server <servidor>', 'nexo, admin ou connect, quando o nome existe em mais de um')
         .option('--data', 'imprime só os dados limpos em JSON (sem o envelope MCP)')
-        .option('-y, --yes', 'confirma sem perguntar, depois do sim da pessoa (para script)')
+        .option('-y, --yes', 'confirma a primeira chamada sem perguntar (pode gravar direto); fora do terminal, não aplica prévia')
         .action(async (name: string, _options: ToolCommandOptions, command: Command) => {
             const options: ToolCommandOptions = command.optsWithGlobals();
-            await callTool(context, toolNamed(context, state, name, options.server), await inputFile(context, options.input), options);
+            const input: Readonly<Record<string, unknown>> = await inputFile(context, options.input);
+            await callTool(context, toolNamed(context, state, name, options.server), input, { ...options, inputOnly: true });
         });
 }
 

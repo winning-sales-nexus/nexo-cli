@@ -7,6 +7,7 @@ import type { ApiResponse } from '../http/nexo-client.js';
 import { confirmed } from '../input/confirm.js';
 import type { CatalogTool } from './catalog.types.js';
 import { terminalSafe } from './terminal-text.js';
+import { flagOf } from './tool-options.js';
 
 /** O resultado de uma ferramenta, o mesmo do `tools/call` do MCP. */
 export interface ToolResult {
@@ -26,6 +27,15 @@ interface ContentItem {
 export interface CallOptions extends GlobalOptions {
     readonly yes?: boolean;
     readonly data?: boolean;
+    readonly inputOnly?: boolean;
+}
+
+type JsonRecord = Readonly<Record<string, unknown>>;
+
+interface PendingPreview {
+    readonly result: ToolResult;
+    readonly field: string;
+    readonly token: string;
 }
 
 const EXIT_BY_STATUS: Readonly<Record<number, ExitCode>> = {
@@ -43,8 +53,12 @@ function parsed(text: string): unknown {
     }
 }
 
-function recordOf(value: unknown): Readonly<Record<string, unknown>> | null {
-    return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Readonly<Record<string, unknown>>) : null;
+function recordOf(value: unknown): JsonRecord | null {
+    return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as JsonRecord) : null;
+}
+
+function nonEmptyText(value: unknown): value is string {
+    return typeof value === 'string' && value.trim() !== '';
 }
 
 function textsOf(result: ToolResult): readonly string[] {
@@ -56,20 +70,25 @@ export function confirmationTokenOf(result: ToolResult): string | null {
     const candidates: readonly unknown[] = [result.structuredContent, ...textsOf(result).map(parsed)];
     for (const candidate of candidates) {
         const token: unknown = recordOf(recordOf(candidate)?.confirmation)?.token;
-        if (typeof token === 'string' && token !== '') {
+        if (nonEmptyText(token)) {
             return token;
         }
     }
     return null;
 }
 
-function withoutToken(text: string): string {
-    const value: Readonly<Record<string, unknown>> | null = recordOf(parsed(text));
-    if (value === null) {
-        return text;
+function withoutConfirmation(value: unknown): unknown {
+    const record: JsonRecord | null = recordOf(value);
+    if (record === null) {
+        return value;
     }
-    const { confirmation: _confirmation, ...rest } = value;
-    return JSON.stringify(rest, null, 2);
+    const { confirmation: _confirmation, ...rest } = record;
+    return rest;
+}
+
+function withoutToken(text: string): string {
+    const value: JsonRecord | null = recordOf(parsed(text));
+    return value === null ? text : JSON.stringify(withoutConfirmation(value), null, 2);
 }
 
 function lineOf(item: ContentItem): string {
@@ -100,6 +119,19 @@ export function unwrappedDataOf(result: ToolResult): unknown {
     return texts.length === 0 ? (result.structuredContent ?? null) : texts;
 }
 
+function textLinesOf(result: ToolResult): readonly string[] {
+    const items: readonly ContentItem[] = (result.content ?? []).filter(
+        (item: ContentItem) => item.type !== 'text' || nonEmptyText(item.text)
+    );
+    if (items.length > 0) {
+        return items.map(lineOf);
+    }
+    if (result.structuredContent !== undefined) {
+        return [terminalSafe(JSON.stringify(withoutConfirmation(result.structuredContent), null, 2))];
+    }
+    return [];
+}
+
 function printResult(context: CliContext, result: ToolResult, options: CallOptions): void {
     if (options.data === true) {
         printJson(context, unwrappedDataOf(result));
@@ -109,30 +141,60 @@ function printResult(context: CliContext, result: ToolResult, options: CallOptio
         printJson(context, result);
         return;
     }
-    (result.content ?? []).forEach((item: ContentItem) => {
-        printLine(context, lineOf(item));
+    textLinesOf(result).forEach((line: string) => {
+        printLine(context, line);
     });
+}
+
+function firstText(...values: readonly unknown[]): string | null {
+    return values.find(nonEmptyText) ?? null;
+}
+
+function fieldOf(record: JsonRecord | null): string | null {
+    const meta: JsonRecord | null = recordOf(record?.meta);
+    return firstText(record?.campo, record?.field, meta?.campo, meta?.field);
+}
+
+function fixOf(record: JsonRecord | null): string | null {
+    const meta: JsonRecord | null = recordOf(record?.meta);
+    return firstText(record?.comoCorrigir, meta?.comoCorrigir);
+}
+
+function failureHintOf(content: JsonRecord | null, structured: JsonRecord | null): string | null {
+    const field: string | null = firstText(fieldOf(content), fieldOf(structured));
+    const fix: string | null = firstText(fixOf(content), fixOf(structured));
+    const lines: string[] = [];
+    if (field !== null) {
+        lines.push(`Campo: ${field}`);
+    }
+    if (fix !== null) {
+        lines.push(`Como corrigir: ${fix}`);
+    }
+    return lines.length === 0 ? null : terminalSafe(lines.join('\n'));
+}
+
+function failureMessageOf(content: JsonRecord | null, structured: JsonRecord | null, plainText: string): string {
+    const title: string | null = firstText(content?.title, structured?.title);
+    const detail: string | null = firstText(content?.detail, structured?.detail);
+    if (title !== null) {
+        return terminalSafe(detail === null ? title : `${title}: ${detail}`);
+    }
+    if (detail !== null) {
+        return terminalSafe(`A ferramenta recusou o pedido: ${detail}`);
+    }
+    return content === null && nonEmptyText(plainText) ? terminalSafe(plainText) : 'A ferramenta recusou o pedido.';
 }
 
 function failureOf(result: ToolResult): CliError {
     const text: string = textsOf(result).join('\n');
-    const problem: Readonly<Record<string, unknown>> | null = recordOf(parsed(text));
-    const status: unknown = problem?.status;
+    const content: JsonRecord | null = recordOf(parsed(text));
+    const structured: JsonRecord | null = recordOf(result.structuredContent);
+    const status: unknown = typeof content?.status === 'number' ? content.status : structured?.status;
     const exitCode: ExitCode = typeof status === 'number' ? (EXIT_BY_STATUS[status] ?? EXIT_CODES.failure) : EXIT_CODES.failure;
-    if (problem === null) {
-        return new CliError(text === '' ? 'A ferramenta recusou o pedido.' : terminalSafe(text), exitCode);
-    }
-    const title: string = typeof problem.title === 'string' ? problem.title : 'A ferramenta recusou o pedido';
-    const detail: string = typeof problem.detail === 'string' ? `: ${problem.detail}` : '';
-    return new CliError(terminalSafe(`${title}${detail}`), exitCode);
+    return new CliError(failureMessageOf(content, structured, text), exitCode, failureHintOf(content, structured));
 }
 
-async function send(
-    context: CliContext,
-    tool: CatalogTool,
-    input: Readonly<Record<string, unknown>>,
-    options: CallOptions
-): Promise<ToolResult> {
+async function send(context: CliContext, tool: CatalogTool, input: JsonRecord, options: CallOptions): Promise<ToolResult> {
     const response: ApiResponse = await clientOf(context, sessionOf(context, options)).request({
         method: 'POST',
         path: `/v1/tools/${encodeURIComponent(tool.name)}`,
@@ -149,21 +211,16 @@ async function send(
     return result;
 }
 
-function hasToken(tool: CatalogTool, input: Readonly<Record<string, unknown>>): boolean {
-    return tool.confirmation !== null && input[tool.confirmation.field] !== undefined;
+function hasToken(tool: CatalogTool, input: JsonRecord): boolean {
+    return tool.confirmation !== null && nonEmptyText(input[tool.confirmation.field]);
 }
 
 /** Escrita que pode gravar já na primeira chamada: sem token de prévia, ou com token opcional. */
-function writesOnFirstCall(tool: CatalogTool, input: Readonly<Record<string, unknown>>): boolean {
+function writesOnFirstCall(tool: CatalogTool, input: JsonRecord): boolean {
     return tool.kind === 'write' && tool.confirmation?.required !== true && !hasToken(tool, input);
 }
 
-async function confirmFirstCall(
-    context: CliContext,
-    tool: CatalogTool,
-    input: Readonly<Record<string, unknown>>,
-    options: CallOptions
-): Promise<boolean> {
+async function confirmFirstCall(context: CliContext, tool: CatalogTool, input: JsonRecord, options: CallOptions): Promise<boolean> {
     if (options.yes !== true) {
         const what: string = tool.confirmation === null ? 'grava' : 'pode gravar já ou só devolver a prévia';
         printNotice(context, terminalSafe(`${tool.title ?? tool.name} (${tool.name}) ${what}, com esta entrada:`));
@@ -172,35 +229,71 @@ async function confirmFirstCall(
     return confirmed(context, options.yes, 'Seguir?');
 }
 
-function shouldShowPreview(options: CallOptions): boolean {
-    return options.yes !== true || (options.json !== true && options.data !== true);
+function isTerminal(stream: unknown): boolean {
+    return (stream as { readonly isTTY?: boolean }).isTTY === true;
+}
+
+function canSeePreview(context: CliContext): boolean {
+    return [context.stdin, context.stdout, context.stderr].every(isTerminal);
+}
+
+function previewConfirmNotice(field: string, token: string, inputOnly: boolean): string {
+    const flag: string | null = inputOnly ? null : flagOf(field);
+    const jsonEntry: string = `${JSON.stringify(field)}: ${JSON.stringify(token)}`;
+    const how: string = flag === null ? `${jsonEntry} no JSON do --input` : `${flag} ${token} (campo ${field})`;
+    return terminalSafe(`Mostre a prévia à pessoa e, depois do sim dela, rode de novo com ${how}.`);
+}
+
+function showInteractivePreview(context: CliContext, result: ToolResult, options: CallOptions): void {
+    if ((options.json === true || options.data === true) && options.yes === true) {
+        textLinesOf(result).forEach((line: string) => {
+            printNotice(context, line);
+        });
+        return;
+    }
+    printResult(context, result, options);
+}
+
+async function applyPreview(
+    context: CliContext,
+    tool: CatalogTool,
+    input: JsonRecord,
+    preview: PendingPreview,
+    options: CallOptions
+): Promise<void> {
+    if (!canSeePreview(context)) {
+        printResult(context, preview.result, options);
+        printNotice(context, previewConfirmNotice(preview.field, preview.token, options.inputOnly === true));
+        return;
+    }
+    showInteractivePreview(context, preview.result, options);
+    if (!(await confirmed(context, options.yes, 'Aplicar esta prévia?'))) {
+        return;
+    }
+    const applied: ToolResult = await send(context, tool, { ...input, [preview.field]: preview.token }, options);
+    printResult(context, applied, options);
 }
 
 /**
  * Chama a ferramenta pelo `POST /v1/tools/{name}`, com a mecânica do MCP: escrita que grava direto pede o sim antes;
  * escrita que devolve uma prévia com `confirmation.token` mostra a prévia, pede o sim e chama de novo com o token.
  */
-export async function callTool(
-    context: CliContext,
-    tool: CatalogTool,
-    input: Readonly<Record<string, unknown>>,
-    options: CallOptions
-): Promise<void> {
+export async function callTool(context: CliContext, tool: CatalogTool, input: JsonRecord, options: CallOptions): Promise<void> {
     if (writesOnFirstCall(tool, input) && !(await confirmFirstCall(context, tool, input, options))) {
         return;
     }
     const first: ToolResult = await send(context, tool, input, options);
-    const token: string | null = tool.confirmation === null || hasToken(tool, input) ? null : confirmationTokenOf(first);
-    if (token === null || tool.confirmation === null) {
+    const token: string | null = hasToken(tool, input) ? null : confirmationTokenOf(first);
+    if (token === null) {
         printResult(context, first, options);
         return;
     }
-    if (shouldShowPreview(options)) {
+    if (tool.confirmation === null) {
         printResult(context, first, options);
-    }
-    if (!(await confirmed(context, options.yes, 'Aplicar esta prévia?'))) {
+        if (options.json !== true && options.data !== true) {
+            printNotice(context, terminalSafe(`Token da prévia para confirmar depois do sim da pessoa: ${token}`));
+        }
         return;
     }
-    const applied: ToolResult = await send(context, tool, { ...input, [tool.confirmation.field]: token }, options);
-    printResult(context, applied, options);
+    await applyPreview(context, tool, input, { result: first, field: tool.confirmation.field, token }, options);
 }
