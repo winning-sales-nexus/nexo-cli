@@ -206,8 +206,12 @@ async function confirmFirstCall(context: CliContext, tool: CatalogTool, input: J
     return confirmed(context, options.yes, 'Seguir?');
 }
 
+function isTerminal(stream: unknown): boolean {
+    return (stream as { readonly isTTY?: boolean }).isTTY === true;
+}
+
 function canSeePreview(context: CliContext): boolean {
-    return context.stdin.isTTY === true && (context.stdout as { readonly isTTY?: boolean }).isTTY === true;
+    return [context.stdin, context.stdout, context.stderr].every(isTerminal);
 }
 
 function previewConfirmNotice(field: string, token: string, inputOnly: boolean): string {

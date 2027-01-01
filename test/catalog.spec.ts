@@ -61,6 +61,7 @@ const ENV: NodeJS.ProcessEnv = { NEXO_TOKEN: `nexo_pat_${'c'.repeat(38)}` };
 interface HarnessTty {
     readonly answers?: readonly string[];
     readonly stdout?: boolean;
+    readonly stderr?: boolean;
 }
 
 function harness(
@@ -74,7 +75,10 @@ function harness(
     if (tty.stdout === true) {
         stdout.isTTY = true;
     }
-    const stderr: PassThrough = new PassThrough();
+    const stderr: PassThrough & { isTTY?: boolean } = new PassThrough();
+    if (tty.stderr === true) {
+        stderr.isTTY = true;
+    }
     const answers: string[] = [...(tty.answers ?? [])];
     const stdin: PassThrough & { isTTY?: boolean } = new PassThrough();
     if (tty.answers !== undefined) {
@@ -392,7 +396,7 @@ describe('chamada pelo POST /v1/tools/{name}', () => {
             catalogAnswer(MANIFEST, () => ({ body: textAnswers.shift() })),
             temporaryDirectory('nexo-catalog-tty-'),
             ENV,
-            { answers: [], stdout: true }
+            { answers: [], stdout: true, stderr: true }
         );
 
         expect(await run(withYes.context, [...noteArgs, '--yes'])).toBe(0);
@@ -407,7 +411,7 @@ describe('chamada pelo POST /v1/tools/{name}', () => {
             catalogAnswer(MANIFEST, () => ({ body: jsonAnswers.shift() })),
             temporaryDirectory('nexo-catalog-tty-json-'),
             ENV,
-            { answers: [], stdout: true }
+            { answers: [], stdout: true, stderr: true }
         );
 
         expect(await run(withYesJson.context, [...noteArgs, '--yes', '--json'])).toBe(0);
@@ -421,13 +425,50 @@ describe('chamada pelo POST /v1/tools/{name}', () => {
             catalogAnswer(MANIFEST, () => ({ body: promptAnswers.shift() })),
             temporaryDirectory('nexo-catalog-tty-prompt-'),
             ENV,
-            { answers: ['s', 's'], stdout: true }
+            { answers: ['s', 's'], stdout: true, stderr: true }
         );
 
         expect(await run(prompted.context, [...noteArgs])).toBe(0);
         expect(confirmationTokensOf(prompted)).toEqual([undefined, 'tok-2']);
         expect(prompted.out()).toContain('"body": "prévia"');
         expect(prompted.out()).toContain('"id": "nota-2"');
+    });
+
+    it('com os avisos redirecionados, --yes --json devolve a prévia e não aplica', async () => {
+        const preview: unknown = toolResult({ body: 'prévia', confirmation: { token: 'tok-1' } });
+        const h: Harness = harness(
+            catalogAnswer(MANIFEST, () => ({ body: preview })),
+            temporaryDirectory('nexo-catalog-stderr-'),
+            ENV,
+            {
+                answers: [],
+                stdout: true
+            }
+        );
+
+        expect(await run(h.context, [...noteArgs, '--yes', '--json'])).toBe(0);
+
+        expect(toolCalls(h)).toHaveLength(1);
+        expect(JSON.parse(h.out())).toEqual(preview);
+    });
+
+    it('no terminal, responder não à prévia não aplica', async () => {
+        const preview: unknown = toolResult({ body: 'prévia', confirmation: { token: 'tok-1' } });
+        const h: Harness = harness(
+            catalogAnswer(MANIFEST, () => ({ body: preview })),
+            temporaryDirectory('nexo-catalog-nao-'),
+            ENV,
+            {
+                answers: ['s', 'n'],
+                stdout: true,
+                stderr: true
+            }
+        );
+
+        expect(await run(h.context, [...noteArgs])).toBe(0);
+
+        expect(toolCalls(h)).toHaveLength(1);
+        expect(h.out()).toContain('"body": "prévia"');
     });
 
     it('escrita sem o sim (fora de um terminal e sem --yes) não grava', async () => {
