@@ -8,7 +8,7 @@ import { CliError, usageError } from '../errors.js';
 import type { ApiRequest, ApiResponse, NexoClient } from '../http/nexo-client.js';
 import { NexoApiError } from '../http/problem.js';
 import { readTextOption } from '../input/read-input.js';
-import { staleBundledSkills, staleNotice } from '../skills/bundled-freshness.js';
+import { fetchLiveProductSkills, staleBundledSkills, staleNotice } from '../skills/bundled-freshness.js';
 import { bundledSkills } from '../skills/skill-files.js';
 import type { Skill } from '../skills/skill-files.js';
 import { SKILL_TARGETS } from '../skills/skill-targets.types.js';
@@ -32,6 +32,7 @@ export interface SkillsInstallOptions extends GlobalOptions {
     readonly cursor?: boolean;
     readonly agents?: boolean;
     readonly all?: boolean;
+    readonly online?: boolean;
 }
 
 export interface SkillsListOptions extends GlobalOptions {
@@ -648,10 +649,22 @@ async function staleSkillsNotice(context: CliContext): Promise<void> {
     }
 }
 
-/** Installs bundled product skills in the project and active Agent Skills (`GET /v1/agent-skills?status=active`) in the user folder. */
+async function productSkillsFor(context: CliContext, options: SkillsInstallOptions): Promise<readonly Skill[]> {
+    if (options.online !== true) {
+        return bundledSkills();
+    }
+    const live: readonly Skill[] | null = await fetchLiveProductSkills(context.fetchFn);
+    if (live !== null) {
+        return live;
+    }
+    printNotice(context, 'Não consegui baixar as skills ao vivo em /docs/skills/; usando as skills embutidas nesta versão da CLI.');
+    return bundledSkills();
+}
+
+/** Installs product skills in the project (bundled or live via `--online`) and active Agent Skills in the user folder. */
 export async function skillsInstall(context: CliContext, options: SkillsInstallOptions): Promise<void> {
     const directory: string = resolve(options.dir ?? '.');
-    const skills: readonly Skill[] = bundledSkills();
+    const skills: readonly Skill[] = await productSkillsFor(context, options);
     const targets: readonly SkillTarget[] = chosenTargets(options, directory);
     const written: readonly string[] = targets.flatMap((target: SkillTarget) => installSkills(directory, target, skills));
     const state: RemoteInstallState = await activeAgentSkills(context, options);
@@ -674,5 +687,7 @@ export async function skillsInstall(context: CliContext, options: SkillsInstallO
         printLine(context, clientSummary(client));
     }
     remoteNotice(context, state);
-    await staleSkillsNotice(context);
+    if (options.online !== true) {
+        await staleSkillsNotice(context);
+    }
 }

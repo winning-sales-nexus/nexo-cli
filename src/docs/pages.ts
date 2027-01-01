@@ -1,8 +1,15 @@
+export type DocKind = 'regra' | 'guia' | 'api' | 'mcp' | 'cli';
+
 export interface DocPage {
     readonly slug: string;
     readonly title: string;
     readonly description: string;
     readonly body: string;
+    readonly kind?: DocKind;
+    readonly url?: string;
+    readonly routes?: readonly string[];
+    readonly operations?: readonly string[];
+    readonly tools?: readonly string[];
 }
 
 export interface DocBundle {
@@ -13,6 +20,14 @@ export interface DocBundle {
 
 const SECTION_ANCHOR: RegExp = /^\[Seção intitulada .*\]\(#.*\)$/;
 const TABLE_ROW: RegExp = /^\s*\|.*\|\s*$/;
+const CONTEXT_PREFIX_PATTERNS: readonly (readonly [RegExp, string])[] = [
+    [/\/v1\/automations|\/automacoes\//i, 'automacoes'],
+    [/\/v1\/connect|\/connect\//i, 'connect'],
+    [/\/admin\/mcp|mcp-admin/i, 'mcp-admin'],
+    [/\/connect\/mcp|mcp-connect/i, 'mcp-connect'],
+    [/\/mcp\b|referencia\/mcp/i, 'mcp'],
+    [/\bnexo\s+[a-z-]+\s+\[/i, 'cli']
+];
 
 export function normalized(text: string): string {
     return text
@@ -78,8 +93,50 @@ function pageAt(lines: readonly string[], start: number, end: number): DocPage {
     return { slug: slugOf(title), title, description, body };
 }
 
+function contextPrefixOf(page: DocPage): string | null {
+    const sample: string = `${page.description}\n${page.body.slice(0, 600)}`;
+    for (const [pattern, prefix] of CONTEXT_PREFIX_PATTERNS) {
+        if (pattern.test(sample)) {
+            return prefix;
+        }
+    }
+    return null;
+}
+
+function uniqueSlugFor(page: DocPage, counts: ReadonlyMap<string, number>, taken: Set<string>): string {
+    if ((counts.get(page.slug) ?? 0) <= 1 && !taken.has(page.slug)) {
+        taken.add(page.slug);
+        return page.slug;
+    }
+    const prefix: string | null = contextPrefixOf(page);
+    const base: string = prefix === null ? page.slug : `${prefix}-${page.slug}`;
+    if (!taken.has(base)) {
+        taken.add(base);
+        return base;
+    }
+    let suffix: number = 2;
+    while (taken.has(`${base}-${String(suffix)}`)) {
+        suffix += 1;
+    }
+    const resolved: string = `${base}-${String(suffix)}`;
+    taken.add(resolved);
+    return resolved;
+}
+
+function deduplicateSlugs(pages: readonly DocPage[]): readonly DocPage[] {
+    const counts: Map<string, number> = new Map();
+    for (const page of pages) {
+        counts.set(page.slug, (counts.get(page.slug) ?? 0) + 1);
+    }
+    const taken: Set<string> = new Set();
+    return pages.map((page: DocPage): DocPage => ({ ...page, slug: uniqueSlugFor(page, counts, taken) }));
+}
+
 export function splitPages(fullText: string): readonly DocPage[] {
     const lines: readonly string[] = fullText.replace(/\r\n/g, '\n').split('\n');
     const starts: readonly number[] = pageStarts(lines);
-    return starts.map((start: number, position: number) => pageAt(lines, start, starts[position + 1] ?? lines.length));
+    const raw: readonly DocPage[] = starts.map((start: number, position: number) =>
+        pageAt(lines, start, starts[position + 1] ?? lines.length)
+    );
+    return deduplicateSlugs(raw);
 }

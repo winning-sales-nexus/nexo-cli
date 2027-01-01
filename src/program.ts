@@ -3,8 +3,12 @@ import { api } from './commands/api.js';
 import { whatsappNumbers } from './commands/whatsapp.js';
 import { billingInvoices, billingOverview } from './commands/billing.js';
 import type { BillingOptions } from './commands/billing.js';
+import { briefContext } from './commands/brief.js';
+import type { BriefOptions } from './commands/brief.js';
 import { docsList, docsSearch, docsShow } from './commands/docs.js';
 import type { DocsOptions } from './commands/docs.js';
+import { explainTarget } from './commands/explain.js';
+import type { ExplainOptions } from './commands/explain.js';
 import { mcpSetup } from './commands/mcp.js';
 import { addConnectCommands } from './program-connect.js';
 import { addAppCommands } from './program-apps.js';
@@ -17,6 +21,7 @@ import { addCrmCommands } from './program-crm.js';
 import { addErpCommands } from './program-erp.js';
 import { addContextCommands } from './program-context.js';
 import { addCatalogCommands } from './program-catalog.js';
+import { emptyCatalog } from './tools/catalog-state.js';
 import type { CatalogState } from './tools/catalog-state.js';
 import { noticeRepeatedTool } from './tools/legacy-notice.js';
 
@@ -138,16 +143,19 @@ function addApiCommand(program: Command, context: CliContext): void {
 
 function addDocsCommands(program: Command, context: CliContext): void {
     const docs: Command = program.command('docs').description('A documentação do Nexo no terminal, embutida na CLI');
+    const kindChoices: readonly string[] = ['regra', 'guia', 'api', 'mcp', 'cli'];
     docs.command('list')
         .description('Lista as páginas')
-        .option('--online', 'lê a versão do ar, não a embutida')
+        .option('--online', 'lê a versão do ar (docs-index.json com ETag), não a embutida')
+        .addOption(new Option('--kind <tipo>', 'filtra por tipo de página').choices(kindChoices))
         .action(async (_options: DocsOptions, command: Command) => {
             await docsList(context, command.optsWithGlobals());
         });
     docs.command('search')
-        .description('Busca nas páginas, inclusive nas regras de negócio, e aponta a seção: página#seção, para o docs show')
+        .description('Busca BM25 nas páginas, inclusive nas regras de negócio, e aponta a seção: página#seção, para o docs show')
         .argument('<termos...>', 'palavras a buscar')
-        .option('--online', 'lê a versão do ar, não a embutida')
+        .option('--online', 'lê a versão do ar (docs-index.json com ETag), não a embutida')
+        .addOption(new Option('--kind <tipo>', 'filtra por tipo de página').choices(kindChoices))
         .option('-n, --limit <n>', 'quantos resultados', '8')
         .action(async (terms: readonly string[], _options: DocsOptions, command: Command) => {
             await docsSearch(context, terms.join(' '), command.optsWithGlobals());
@@ -157,9 +165,30 @@ function addDocsCommands(program: Command, context: CliContext): void {
             'Mostra uma página em Markdown, ou só uma seção com página#seção (ex.: notificacoes#lida-e-nao-lida). Página ou seção grande demais para uma resposta vem com o índice das partes'
         )
         .argument('<página>', 'nome da página (de docs list) ou parte do título; com #seção, só aquela seção (o nome ou parte do título)')
-        .option('--online', 'lê a versão do ar, não a embutida')
+        .option('--online', 'lê a versão do ar (docs-index.json com ETag), não a embutida')
         .action(async (name: string, _options: DocsOptions, command: Command) => {
             await docsShow(context, name, command.optsWithGlobals());
+        });
+}
+
+function addDiscoveryCommands(program: Command, context: CliContext, catalog: CatalogState | null): void {
+    const state: CatalogState = catalog ?? emptyCatalog();
+    program
+        .command('explain')
+        .description('Explica uma ferramenta, regra ou recurso do Nexo cruzando seu catálogo de acesso com a documentação e regras')
+        .argument('<alvo...>', 'nome da ferramenta, rota ou assunto (ex.: automations, forecast, paineis)')
+        .option('--online', 'lê a documentação ao vivo (docs-index.json)')
+        .action(async (parts: readonly string[], _options: ExplainOptions, command: Command) => {
+            await explainTarget(context, state, parts.join(' '), command.optsWithGlobals());
+        });
+    program
+        .command('brief')
+        .description('Resumo único para iniciar um trabalho no Nexo: sessão, mapa vivo da empresa, regras, ferramentas e skills')
+        .argument('[assunto...]', 'objetivo ou tema opcional para filtrar regras, ferramentas e skills')
+        .option('--online', 'lê a documentação ao vivo (docs-index.json)')
+        .action(async (parts: readonly string[], _options: BriefOptions, command: Command) => {
+            const topic: string = parts.join(' ').trim();
+            await briefContext(context, state, topic === '' ? null : topic, command.optsWithGlobals());
         });
 }
 
@@ -223,11 +252,12 @@ function addCompanyBrainCommands(program: Command, context: CliContext): void {
     addWhatsAppCommands(program, context);
 }
 
-function addHandCommands(program: Command, context: CliContext): void {
+function addHandCommands(program: Command, context: CliContext, catalog: CatalogState | null): void {
     addAuthCommands(program, context);
     addPlatformCommands(program, context);
     addApiCommand(program, context);
     addDocsCommands(program, context);
+    addDiscoveryCommands(program, context, catalog);
     addSkillsCommands(program, context);
     addMcpCommand(program, context);
     addConnectAndAppCommands(program, context);
@@ -259,7 +289,7 @@ export function buildProgram(context: CliContext, catalog: CatalogState | null =
             writeOut: (text: string) => context.stdout.write(text),
             writeErr: (text: string) => context.stderr.write(text)
         });
-    addHandCommands(program, context);
+    addHandCommands(program, context, catalog);
     if (catalog !== null) {
         addCatalogCommands(context, program, catalog);
         program.hook('preAction', (_root: Command, action: Command) => {

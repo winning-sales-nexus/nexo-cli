@@ -23,6 +23,7 @@ function addInstallCommand(skills: Command, context: CliContext): void {
         .option('--cursor', 'em .cursor/skills')
         .option('--agents', 'em AGENTS.md e .nexo/skills (Codex e outros)')
         .option('--all', 'nos três')
+        .option('--online', 'baixa a versão mais recente das skills de produto direto da API (/docs/skills/)')
         .option('-d, --dir <pasta>', 'pasta do projeto', '.')
         .action(async (_options: SkillsInstallOptions, command: Command) => {
             await skillsInstall(context, command.optsWithGlobals());

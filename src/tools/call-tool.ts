@@ -25,6 +25,7 @@ interface ContentItem {
 
 export interface CallOptions extends GlobalOptions {
     readonly yes?: boolean;
+    readonly data?: boolean;
 }
 
 const EXIT_BY_STATUS: Readonly<Record<number, ExitCode>> = {
@@ -81,8 +82,26 @@ function lineOf(item: ContentItem): string {
     return JSON.stringify(item);
 }
 
-function printResult(context: CliContext, result: ToolResult, json: boolean): void {
-    if (json) {
+/** Extrai o dado limpo de uma resposta MCP (`structuredContent`, ou JSON do primeiro texto), sem o envelope `content`. */
+export function unwrappedDataOf(result: ToolResult): unknown {
+    if (result.structuredContent !== undefined) {
+        return result.structuredContent;
+    }
+    const texts: readonly string[] = textsOf(result);
+    if (texts.length === 1) {
+        const first: string = texts[0] ?? '';
+        const decoded: unknown = parsed(first);
+        return decoded === null ? first : decoded;
+    }
+    return texts.map((text: string) => parsed(text) ?? text);
+}
+
+function printResult(context: CliContext, result: ToolResult, options: CallOptions): void {
+    if (options.data === true) {
+        printJson(context, unwrappedDataOf(result));
+        return;
+    }
+    if (options.json === true) {
         printJson(context, result);
         return;
     }
@@ -165,15 +184,15 @@ export async function callTool(
     const first: ToolResult = await send(context, tool, input, options);
     const token: string | null = tool.confirmation === null || hasToken(tool, input) ? null : confirmationTokenOf(first);
     if (token === null || tool.confirmation === null) {
-        printResult(context, first, options.json === true);
+        printResult(context, first, options);
         return;
     }
-    if (options.json !== true || options.yes !== true) {
-        printResult(context, first, options.json === true);
+    if ((options.json !== true && options.data !== true) || options.yes !== true) {
+        printResult(context, first, options);
     }
     if (!(await confirmed(context, options.yes, 'Aplicar esta prévia?'))) {
         return;
     }
     const applied: ToolResult = await send(context, tool, { ...input, [tool.confirmation.field]: token }, options);
-    printResult(context, applied, options.json === true);
+    printResult(context, applied, options);
 }

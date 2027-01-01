@@ -3,8 +3,9 @@ import { printJson, printLine, printNotice } from '../context.js';
 import type { CliContext, GlobalOptions } from '../context.js';
 import { CliError, usageError } from '../errors.js';
 import { EXIT_CODES } from '../exit-codes.types.js';
+import { fetchDocsIndex } from '../docs/docs-index.js';
 import { splitPages } from '../docs/pages.js';
-import type { DocBundle, DocPage } from '../docs/pages.js';
+import type { DocBundle, DocKind, DocPage } from '../docs/pages.js';
 import { pageNamed, searchPages } from '../docs/search.js';
 import type { SearchHit } from '../docs/search.js';
 import { childrenOf, sectionNamed, sectionsOf, shownText } from '../docs/sections.js';
@@ -13,11 +14,13 @@ import type { DocSection, SectionSummary, ShownText } from '../docs/sections.js'
 export interface DocsOptions extends GlobalOptions {
     readonly online?: boolean;
     readonly limit?: string;
+    readonly kind?: string;
 }
 
 const ONLINE_SOURCE: string = 'https://docs.nexo.winningsales.com.br/llms-full.txt';
 const SITE: string = 'https://docs.nexo.winningsales.com.br';
-const RULES_INDEX: string = 'regras-de-negocio';
+const RULES_SLUGS: ReadonlySet<string> = new Set(['regras-de-negocio', 'regras']);
+const DOC_KINDS: ReadonlySet<string> = new Set(['regra', 'guia', 'api', 'mcp', 'cli']);
 const NO_RULES_OFFLINE: string =
     'A documentação embutida nesta versão da CLI ainda não traz as regras de negócio do Nexo. Para elas, repita com --online.';
 
@@ -25,7 +28,8 @@ function isBundle(value: unknown): value is DocBundle {
     return typeof value === 'object' && value !== null && Array.isArray((value as { pages?: unknown }).pages);
 }
 
-function bundledPages(): DocBundle {
+/** Carrega o bundle de documentação embutido nesta versão da CLI. */
+export function bundledDocs(): DocBundle {
     const parsed: unknown = JSON.parse(readAsset('docs/pages.json'));
     if (!isBundle(parsed)) {
         throw new CliError('A documentação embutida está corrompida.', EXIT_CODES.failure, 'Reinstale a CLI, ou use --online.');
@@ -33,7 +37,7 @@ function bundledPages(): DocBundle {
     return parsed;
 }
 
-async function onlinePages(context: CliContext): Promise<DocBundle> {
+async function llmsFullPages(context: CliContext): Promise<DocBundle> {
     const response: Response = await context.fetchFn(ONLINE_SOURCE, { method: 'GET', headers: { accept: 'text/plain' } });
     if (!response.ok) {
         throw new CliError(`O site de docs respondeu ${String(response.status)}.`, EXIT_CODES.failure, 'Tente sem --online.');
@@ -41,8 +45,33 @@ async function onlinePages(context: CliContext): Promise<DocBundle> {
     return { source: ONLINE_SOURCE, fetchedAt: new Date().toISOString(), pages: splitPages(await response.text()) };
 }
 
-async function pagesFor(context: CliContext, options: DocsOptions): Promise<DocBundle> {
-    return options.online === true ? onlinePages(context) : bundledPages();
+/** Busca o índice estruturado ao vivo (`docs-index.json` com ETag) com fallback automático para `llms-full.txt`. */
+export async function onlineDocs(context: CliContext): Promise<DocBundle> {
+    try {
+        const indexed: DocBundle | null = await fetchDocsIndex(context);
+        if (indexed !== null) {
+            return indexed;
+        }
+    } catch {
+        return llmsFullPages(context);
+    }
+    return llmsFullPages(context);
+}
+
+/** Carrega documentação embutida ou ao vivo (`--online`) para comandos de docs, explain e brief. */
+export async function loadDocsBundle(context: CliContext, online: boolean = false): Promise<DocBundle> {
+    return online ? onlineDocs(context) : bundledDocs();
+}
+
+function kindOf(raw: string | undefined): DocKind | undefined {
+    if (raw === undefined || raw.trim() === '') {
+        return undefined;
+    }
+    const clean: string = raw.trim().toLowerCase();
+    if (!DOC_KINDS.has(clean)) {
+        throw usageError(`--kind deve ser um de: ${[...DOC_KINDS].join(', ')}.`);
+    }
+    return clean as DocKind;
 }
 
 function limitOf(raw: string | undefined): number {
@@ -54,22 +83,31 @@ function limitOf(raw: string | undefined): number {
 }
 
 export async function docsList(context: CliContext, options: DocsOptions): Promise<void> {
-    const bundle: DocBundle = await pagesFor(context, options);
+    const bundle: DocBundle = await loadDocsBundle(context, options.online === true);
+    const kind: DocKind | undefined = kindOf(options.kind);
+    const pages: readonly DocPage[] = kind === undefined ? bundle.pages : bundle.pages.filter((page: DocPage) => page.kind === kind);
     if (options.json === true) {
         printJson(context, {
             fetchedAt: bundle.fetchedAt,
-            pages: bundle.pages.map(({ slug, title, description }) => ({ slug, title, description }))
+            pages: pages.map(({ slug, title, description, kind: pageKind, url }) => ({
+                slug,
+                title,
+                description,
+                ...(pageKind === undefined ? {} : { kind: pageKind }),
+                ...(url === undefined ? {} : { url })
+            }))
         });
         return;
     }
-    for (const page of bundle.pages) {
-        printLine(context, `${page.slug}\n    ${page.title}: ${page.description}`);
+    for (const page of pages) {
+        const tag: string = page.kind === undefined ? '' : ` [${page.kind}]`;
+        printLine(context, `${page.slug}${tag}\n    ${page.title}: ${page.description}`);
     }
     printLine(context, `\nDocumentação de ${bundle.fetchedAt.slice(0, 10)}. Site: ${SITE}`);
 }
 
 function hasRules(bundle: DocBundle): boolean {
-    return bundle.pages.some((page: DocPage) => page.slug === RULES_INDEX);
+    return bundle.pages.some((page: DocPage) => RULES_SLUGS.has(page.slug) || page.kind === 'regra');
 }
 
 function warnWithoutRules(context: CliContext, bundle: DocBundle, options: DocsOptions): void {
@@ -83,14 +121,15 @@ function targetOf(hit: SearchHit): string {
 }
 
 export async function docsSearch(context: CliContext, query: string, options: DocsOptions): Promise<void> {
-    const bundle: DocBundle = await pagesFor(context, options);
-    const hits: readonly SearchHit[] = searchPages(bundle.pages, query, limitOf(options.limit));
+    const bundle: DocBundle = await loadDocsBundle(context, options.online === true);
+    const hits: readonly SearchHit[] = searchPages(bundle.pages, query, limitOf(options.limit), kindOf(options.kind));
     warnWithoutRules(context, bundle, options);
     if (options.json === true) {
         printJson(
             context,
             hits.map((hit: SearchHit) => ({
                 slug: hit.page.slug,
+                ...(hit.page.kind === undefined ? {} : { kind: hit.page.kind }),
                 title: hit.page.title,
                 section: hit.section === null ? null : { slug: hit.section.slug, title: hit.section.title },
                 show: targetOf(hit),
@@ -171,7 +210,7 @@ export async function docsShow(context: CliContext, target: string, options: Doc
     const split: number = target.indexOf('#');
     const pageName: string = split === -1 ? target : target.slice(0, split);
     const sectionName: string | undefined = split === -1 ? undefined : target.slice(split + 1);
-    const page: DocPage = pageOf(await pagesFor(context, options), pageName, options);
+    const page: DocPage = pageOf(await loadDocsBundle(context, options.online === true), pageName, options);
     const shown: ShownText = shownText(page, sectionOf(page, sectionName));
     if (options.json === true) {
         printJson(context, {

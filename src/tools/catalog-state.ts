@@ -91,7 +91,7 @@ export function handlesByHand(program: Command, words: readonly string[]): boole
         }
         current = child;
     }
-    return current !== program && !['tool', 'tools', 'help'].includes(current.name());
+    return current !== program && !['tool', 'tools', 'help', 'explain', 'brief'].includes(current.name());
 }
 
 function cachedOnly(context: CliContext, session: Session): CatalogState {

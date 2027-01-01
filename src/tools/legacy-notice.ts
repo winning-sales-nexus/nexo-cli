@@ -9,6 +9,13 @@ import type { ToolDeclaration } from './tool-manifest.js';
 /** Comandos à mão que trabalham com arquivos da máquina: ficam, mesmo usando uma ferramenta por baixo. */
 const LOCAL_WORKFLOWS: ReadonlySet<string> = new Set(['pull', 'push', 'status', 'init', 'import', 'add', 'download', 'open', 'install']);
 
+/** Operações REST sem parte equivalente direta no comando gerado do catálogo: não emitem aviso enganoso. */
+const REST_ONLY_PATHS: ReadonlySet<string> = new Set([
+    'nexo automations versions',
+    'nexo automations run',
+    'nexo dashboards run'
+]);
+
 function pathOf(command: Command): string {
     const names: string[] = [];
     for (let current: Command | null = command; current !== null; current = current.parent) {
@@ -35,7 +42,7 @@ function replacementOf(entry: ToolCommand): string {
 export function noticeRepeatedTool(context: CliContext, catalog: CatalogState, action: Command): void {
     const path: string = pathOf(action);
     const key: string | null = singleKey(COMMAND_TOOLS[path]);
-    if (key === null || LOCAL_WORKFLOWS.has(action.name())) {
+    if (key === null || LOCAL_WORKFLOWS.has(action.name()) || REST_ONLY_PATHS.has(path)) {
         return;
     }
     const entry: ToolCommand | undefined = catalog.commands.find((candidate: ToolCommand) => candidate.tool.name === key);
