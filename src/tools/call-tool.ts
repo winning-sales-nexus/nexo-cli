@@ -100,21 +100,27 @@ function lineOf(item: ContentItem): string {
     return JSON.stringify(item);
 }
 
+function textLinesOf(result: ToolResult): readonly string[] {
+    const items: readonly ContentItem[] = (result.content ?? []).filter(
+        (item: ContentItem) => item.type !== 'text' || nonEmptyText(item.text)
+    );
+    if (items.length > 0) {
+        return items.map(lineOf);
+    }
+    if (result.structuredContent !== undefined) {
+        return [terminalSafe(JSON.stringify(withoutConfirmation(result.structuredContent), null, 2))];
+    }
+    return [];
+}
+
 function printResult(context: CliContext, result: ToolResult, json: boolean): void {
     if (json) {
         printJson(context, result);
         return;
     }
-    const items: readonly ContentItem[] = result.content ?? [];
-    if (items.length > 0) {
-        items.forEach((item: ContentItem) => {
-            printLine(context, lineOf(item));
-        });
-        return;
-    }
-    if (result.structuredContent !== undefined) {
-        printLine(context, terminalSafe(JSON.stringify(withoutConfirmation(result.structuredContent), null, 2)));
-    }
+    textLinesOf(result).forEach((line: string) => {
+        printLine(context, line);
+    });
 }
 
 function firstText(...values: readonly unknown[]): string | null {
@@ -200,14 +206,25 @@ async function confirmFirstCall(context: CliContext, tool: CatalogTool, input: J
     return confirmed(context, options.yes, 'Seguir?');
 }
 
-function isInteractive(context: CliContext): boolean {
+function canSeePreview(context: CliContext): boolean {
     return context.stdin.isTTY === true && (context.stdout as { readonly isTTY?: boolean }).isTTY === true;
 }
 
 function previewConfirmNotice(field: string, token: string, inputOnly: boolean): string {
     const flag: string | null = inputOnly ? null : flagOf(field);
-    const how: string = flag === null ? `${field}: ${JSON.stringify(token)} no JSON do --input` : `${flag} ${token} (campo ${field})`;
+    const jsonEntry: string = `${JSON.stringify(field)}: ${JSON.stringify(token)}`;
+    const how: string = flag === null ? `${jsonEntry} no JSON do --input` : `${flag} ${token} (campo ${field})`;
     return terminalSafe(`Mostre a prévia à pessoa e, depois do sim dela, rode de novo com ${how}.`);
+}
+
+function showInteractivePreview(context: CliContext, result: ToolResult, options: CallOptions): void {
+    if (options.json === true && options.yes === true) {
+        textLinesOf(result).forEach((line: string) => {
+            printNotice(context, line);
+        });
+        return;
+    }
+    printResult(context, result, options.json === true);
 }
 
 async function applyPreview(
@@ -217,14 +234,12 @@ async function applyPreview(
     preview: PendingPreview,
     options: CallOptions
 ): Promise<void> {
-    if (!isInteractive(context)) {
+    if (!canSeePreview(context)) {
         printResult(context, preview.result, options.json === true);
         printNotice(context, previewConfirmNotice(preview.field, preview.token, options.inputOnly === true));
         return;
     }
-    if (options.json !== true || options.yes !== true) {
-        printResult(context, preview.result, options.json === true);
-    }
+    showInteractivePreview(context, preview.result, options);
     if (!(await confirmed(context, options.yes, 'Aplicar esta prévia?'))) {
         return;
     }
@@ -241,9 +256,16 @@ export async function callTool(context: CliContext, tool: CatalogTool, input: Js
         return;
     }
     const first: ToolResult = await send(context, tool, input, options);
-    const token: string | null = tool.confirmation === null || hasToken(tool, input) ? null : confirmationTokenOf(first);
-    if (token === null || tool.confirmation === null) {
+    const token: string | null = hasToken(tool, input) ? null : confirmationTokenOf(first);
+    if (token === null) {
         printResult(context, first, options.json === true);
+        return;
+    }
+    if (tool.confirmation === null) {
+        printResult(context, first, options.json === true);
+        if (options.json !== true) {
+            printNotice(context, terminalSafe(`Token da prévia para confirmar depois do sim da pessoa: ${token}.`));
+        }
         return;
     }
     await applyPreview(context, tool, input, { result: first, field: tool.confirmation.field, token }, options);
