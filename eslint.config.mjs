@@ -9,7 +9,7 @@ import local from './eslint-rules/index.mjs';
  */
 const HAND_COMMANDS = {
     local: {
-        'src/program.ts': 20,
+        'src/program.ts': 22,
         'src/program-catalog.ts': 6,
         'src/connect/decision-options.ts': 2
     },

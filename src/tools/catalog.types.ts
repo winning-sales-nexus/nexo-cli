@@ -27,6 +27,9 @@ export interface CatalogTool {
     readonly title: string | null;
     readonly description: string | null;
     readonly inputSchema: InputSchema;
+    readonly outputSchema?: Readonly<Record<string, unknown>> | null;
+    readonly operations?: readonly string[];
+    readonly requiresServer?: boolean;
     readonly kind: 'read' | 'write';
     readonly hints: Readonly<Record<string, unknown>> | null;
     readonly confirmation: ToolConfirmation | null;

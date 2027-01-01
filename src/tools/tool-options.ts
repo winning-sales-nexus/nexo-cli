@@ -6,7 +6,7 @@ import type { CatalogTool, SchemaProperty } from './catalog.types.js';
 import { terminalSafe } from './terminal-text.js';
 
 /** Flags da própria CLI: uma propriedade com o mesmo nome fica só no `--input`. */
-const RESERVED_FLAGS: ReadonlySet<string> = new Set(['help', 'json', 'profile', 'yes', 'input', 'server', 'version']);
+const RESERVED_FLAGS: ReadonlySet<string> = new Set(['help', 'json', 'data', 'profile', 'yes', 'input', 'server', 'version']);
 
 /** Como cada opção gerada volta para a entrada da ferramenta: o nome do atributo no commander e a propriedade do schema. */
 export interface GeneratedInput {

@@ -26,6 +26,7 @@ interface ContentItem {
 
 export interface CallOptions extends GlobalOptions {
     readonly yes?: boolean;
+    readonly data?: boolean;
     readonly inputOnly?: boolean;
 }
 
@@ -100,6 +101,24 @@ function lineOf(item: ContentItem): string {
     return JSON.stringify(item);
 }
 
+/** Extrai o dado limpo de uma resposta MCP (`structuredContent`, ou último bloco `text` JSON válido), sem o envelope `content`. */
+export function unwrappedDataOf(result: ToolResult): unknown {
+    if (result.structuredContent !== undefined && result.structuredContent !== null) {
+        return result.structuredContent;
+    }
+    const texts: readonly string[] = textsOf(result);
+    for (let index: number = texts.length - 1; index >= 0; index -= 1) {
+        const decoded: unknown = parsed(texts[index] ?? '');
+        if (decoded !== null) {
+            return decoded;
+        }
+    }
+    if (texts.length === 1) {
+        return texts[0] ?? '';
+    }
+    return texts.length === 0 ? null : texts;
+}
+
 function textLinesOf(result: ToolResult): readonly string[] {
     const items: readonly ContentItem[] = (result.content ?? []).filter(
         (item: ContentItem) => item.type !== 'text' || nonEmptyText(item.text)
@@ -113,8 +132,12 @@ function textLinesOf(result: ToolResult): readonly string[] {
     return [];
 }
 
-function printResult(context: CliContext, result: ToolResult, json: boolean): void {
-    if (json) {
+function printResult(context: CliContext, result: ToolResult, options: CallOptions): void {
+    if (options.data === true) {
+        printJson(context, unwrappedDataOf(result));
+        return;
+    }
+    if (options.json === true) {
         printJson(context, result);
         return;
     }
@@ -222,13 +245,13 @@ function previewConfirmNotice(field: string, token: string, inputOnly: boolean):
 }
 
 function showInteractivePreview(context: CliContext, result: ToolResult, options: CallOptions): void {
-    if (options.json === true && options.yes === true) {
+    if ((options.json === true || options.data === true) && options.yes === true) {
         textLinesOf(result).forEach((line: string) => {
             printNotice(context, line);
         });
         return;
     }
-    printResult(context, result, options.json === true);
+    printResult(context, result, options);
 }
 
 async function applyPreview(
@@ -239,7 +262,7 @@ async function applyPreview(
     options: CallOptions
 ): Promise<void> {
     if (!canSeePreview(context)) {
-        printResult(context, preview.result, options.json === true);
+        printResult(context, preview.result, options);
         printNotice(context, previewConfirmNotice(preview.field, preview.token, options.inputOnly === true));
         return;
     }
@@ -248,7 +271,7 @@ async function applyPreview(
         return;
     }
     const applied: ToolResult = await send(context, tool, { ...input, [preview.field]: preview.token }, options);
-    printResult(context, applied, options.json === true);
+    printResult(context, applied, options);
 }
 
 /**
@@ -262,12 +285,12 @@ export async function callTool(context: CliContext, tool: CatalogTool, input: Js
     const first: ToolResult = await send(context, tool, input, options);
     const token: string | null = hasToken(tool, input) ? null : confirmationTokenOf(first);
     if (token === null) {
-        printResult(context, first, options.json === true);
+        printResult(context, first, options);
         return;
     }
     if (tool.confirmation === null) {
-        printResult(context, first, options.json === true);
-        if (options.json !== true) {
+        printResult(context, first, options);
+        if (options.json !== true && options.data !== true) {
             printNotice(context, terminalSafe(`Token da prévia para confirmar depois do sim da pessoa: ${token}`));
         }
         return;

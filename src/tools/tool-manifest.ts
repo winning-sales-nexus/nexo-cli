@@ -227,6 +227,8 @@ export const COMMAND_TOOLS: Readonly<Record<string, ToolDeclaration>> = {
     'nexo docs list': { none: 'Documentação embutida na CLI' },
     'nexo docs search': { none: 'Documentação embutida na CLI' },
     'nexo docs show': { none: 'Documentação embutida na CLI' },
+    'nexo explain': { none: 'Combina catálogo de ferramentas e documentação local/online para explicar um recurso' },
+    'nexo brief': { none: 'Briefing inicial local combinando sessão, mapa de dados da empresa, docs, ferramentas e skills' },
     'nexo brain index': { key: 'brain_read' },
     'nexo brain list': { key: 'brain_read' },
     'nexo brain show': { key: 'brain_read' },

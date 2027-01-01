@@ -88,8 +88,8 @@ describe('COMMAND_TOOLS', () => {
         expect(COMMAND_TOOLS['nexo apps unpublish']).toEqual({ key: 'app_update' });
     });
 
-    it('covers the 144 commands and only uses known keys or a non-empty reason', () => {
-        expect(Object.keys(COMMAND_TOOLS)).toHaveLength(144);
+    it('covers the 146 commands and only uses known keys or a non-empty reason', () => {
+        expect(Object.keys(COMMAND_TOOLS)).toHaveLength(146);
         const known: ReadonlySet<string> = new Set(TOOL_KEYS);
         for (const [path, declaration] of Object.entries(COMMAND_TOOLS)) {
             if ('none' in declaration) {

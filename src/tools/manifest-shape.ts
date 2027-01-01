@@ -74,12 +74,17 @@ export function toolOf(value: unknown): CatalogTool | null {
     if (confirmation === undefined) {
         return null;
     }
+    const operations: readonly string[] | undefined = strings(fields.operations);
+    const outputSchema: Fields | null = fieldsOf(fields.outputSchema);
     return {
         name: fields.name as string,
         server: fields.server as string,
         title: textOrNull(fields.title),
         description: textOrNull(fields.description),
         inputSchema: schemaOf(fields.inputSchema),
+        ...(outputSchema === null ? {} : { outputSchema }),
+        ...(operations === undefined ? {} : { operations }),
+        ...(typeof fields.requiresServer === 'boolean' ? { requiresServer: fields.requiresServer } : {}),
         kind: fields.kind as 'read' | 'write',
         hints: fieldsOf(fields.hints),
         confirmation

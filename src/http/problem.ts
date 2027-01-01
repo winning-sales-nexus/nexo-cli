@@ -86,7 +86,15 @@ const HINT_BY_TYPE: Readonly<Record<string, string | null>> = {
     'connect.app_on_air': 'Tire o app do ar antes com `nexo apps unpublish <app>` e peça para apagar de novo.',
     'connect.run_in_progress': 'Há uma execução em andamento: espere terminar (veja `nexo connect runs`) e tente de novo.',
     'agents.template_required': 'Diga o modelo da versão nova com --template <id>.',
-    'skills.not_found': 'Veja as skills no seu alcance com `nexo skills list`.'
+    'skills.not_found': 'Veja as skills no seu alcance com `nexo skills list`.',
+    'flows.entity_not_found': 'Liste as entidades visíveis com `nexo automations entities` ou `nexo explain automations`.',
+    'flows.draft_stale': 'O rascunho da automação mudou: baixe a versão atual com `nexo automations pull` antes de publicar.',
+    'dashboards.spec_invalid': 'Confira o catálogo vivo com `nexo dashboards catalog` e as regras com `nexo docs search paineis`.',
+    'dashboards.proposal_conflict': 'Outro usuário alterou o painel: faça `nexo dashboards pull` numa pasta nova e refaça.',
+    'identity.access_not_granted':
+        'Seu perfil no Nexo não inclui esta permissão. Confira com `nexo whoami` e `nexo docs search conta-e-acesso`.',
+    'identity.access_denied_by_profile':
+        'Seu perfil não alcança esta ação ou módulo. Confira `nexo whoami` e `nexo docs search conta-e-acesso`.'
 };
 
 function planHint(problem: Problem): string {
@@ -100,7 +108,14 @@ function hintOf(problem: Problem): string | null {
         return planHint(problem);
     }
     const typed: string | null | undefined = HINT_BY_TYPE[problem.type];
-    return typed === undefined ? (HINT_BY_STATUS[problem.status] ?? listedIn(problem.meta)) : typed;
+    const listed: string | null = listedIn(problem.meta);
+    if (typed === undefined) {
+        return HINT_BY_STATUS[problem.status] ?? listed;
+    }
+    if (typed === null) {
+        return null;
+    }
+    return listed === null ? typed : `${listed}\n${typed}`;
 }
 
 export class NexoApiError extends CliError {

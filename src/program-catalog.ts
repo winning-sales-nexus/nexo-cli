@@ -1,7 +1,7 @@
 import { createReadStream } from 'node:fs';
 import { Command, Option } from 'commander';
 import { printLine, printNotice } from './context.js';
-import type { CliContext } from './context.js';
+import type { CliContext, GlobalOptions } from './context.js';
 import { usageError } from './errors.js';
 import { readAll } from './input/read-input.js';
 import { callTool } from './tools/call-tool.js';
@@ -22,6 +22,11 @@ export const CATALOG_HELP_GROUP: string = 'Comandos do catálogo do Nexo (gerado
 
 interface ToolCommandOptions extends CallOptions {
     readonly input?: string;
+    readonly server?: string;
+}
+
+interface ToolsListOptions extends GlobalOptions {
+    readonly search?: string;
     readonly server?: string;
 }
 
@@ -86,6 +91,7 @@ function defineTool(context: CliContext, command: Command, tool: CatalogTool, de
         command,
         new Option('--input <arquivo>', 'a entrada inteira em JSON (arquivo, ou - para o stdin); as opções vão por cima')
     );
+    addOwnOption(command, new Option('--data', 'imprime só os dados limpos em JSON (sem o envelope MCP content/structuredContent)'));
     if (tool.kind === 'write') {
         addOwnOption(command, new Option('-y, --yes', yesHelpOf(tool)));
     }
@@ -204,6 +210,7 @@ function addToolCommand(context: CliContext, program: Command, state: CatalogSta
         .argument('<nome>', 'o nome da ferramenta, como `nexo tools` lista')
         .option('--input <arquivo>', 'a entrada em JSON (arquivo, ou - para o stdin)')
         .option('--server <servidor>', 'nexo, admin ou connect, quando o nome existe em mais de um')
+        .option('--data', 'imprime só os dados limpos em JSON (sem o envelope MCP)')
         .option('-y, --yes', 'confirma a primeira chamada sem perguntar (pode gravar direto); fora do terminal, não aplica prévia')
         .action(async (name: string, _options: ToolCommandOptions, command: Command) => {
             const options: ToolCommandOptions = command.optsWithGlobals();
@@ -222,20 +229,53 @@ function describeSource(state: CatalogState): string {
     return `Catálogo ${state.manifest?.version ?? '?'}: ${String(count)} ferramentas (${origin[state.source ?? 'network'] ?? ''}).`;
 }
 
+function toolMatches(tool: CatalogTool, term: string): boolean {
+    const query: string = term
+        .normalize('NFD')
+        .replace(/\p{Diacritic}/gu, '')
+        .toLowerCase();
+    const fields: string = Object.keys(tool.inputSchema.properties ?? {}).join(' ');
+    const operations: string = (tool.operations ?? []).join(' ');
+    const haystack: string = `${tool.name} ${tool.title ?? ''} ${tool.description ?? ''} ${fields} ${operations}`
+        .normalize('NFD')
+        .replace(/\p{Diacritic}/gu, '')
+        .toLowerCase();
+    return haystack.includes(query);
+}
+
+function filteredCommands(entries: readonly ToolCommand[], options: ToolsListOptions): readonly ToolCommand[] {
+    const server: string | undefined = options.server?.trim();
+    const search: string | undefined = options.search?.trim();
+    return entries.filter((entry: ToolCommand) => {
+        if (server !== undefined && server !== '' && entry.tool.server !== server) {
+            return false;
+        }
+        return search === undefined || search === '' ? true : toolMatches(entry.tool, search);
+    });
+}
+
 function addToolsCommand(context: CliContext, program: Command, state: CatalogState): void {
     program
         .command('tools')
         .description('Lista as ferramentas do catálogo que o seu acesso alcança e o comando de cada uma')
-        .action((_options: unknown, command: Command) => {
+        .option('--search <termo>', 'filtra por nome, descrição, campo ou operação')
+        .option('--server <servidor>', 'filtra pelo servidor: nexo, admin ou connect')
+        .action((_options: ToolsListOptions, command: Command) => {
             if (state.manifest === null) {
                 throw usageError(state.failure ?? 'Sem o catálogo.', 'Entre com `nexo login`, ou defina NEXO_TOKEN.');
             }
-            if (command.optsWithGlobals<{ json?: boolean }>().json === true) {
-                printLine(context, JSON.stringify(state.manifest, null, 2));
+            const opts: ToolsListOptions = command.optsWithGlobals();
+            const entries: readonly ToolCommand[] = filteredCommands(state.commands, opts);
+            if (opts.json === true) {
+                const payload: unknown =
+                    opts.search === undefined && opts.server === undefined
+                        ? state.manifest
+                        : { version: state.manifest.version, tools: entries.map((entry: ToolCommand) => entry.tool) };
+                printLine(context, JSON.stringify(payload, null, 2));
                 return;
             }
             printNotice(context, describeSource(state));
-            state.commands.forEach((entry: ToolCommand) => {
+            entries.forEach((entry: ToolCommand) => {
                 const path: string =
                     entry.path === null ? `nexo tool ${entry.tool.name} --server ${entry.tool.server}` : `nexo ${entry.path.join(' ')}`;
                 printLine(context, terminalSafe(`${entry.tool.name}  ${entry.tool.server}  ${entry.tool.kind}  ${path}`));

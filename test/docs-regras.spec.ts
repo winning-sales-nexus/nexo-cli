@@ -115,7 +115,10 @@ describe('docs: regras de negócio', () => {
         const search: Harness = harness();
         expect(await run(search.context, ['docs', 'search', 'forecast', '--online'])).toBe(0);
         expect(search.out().split('\n')[0]).toMatch(/^forecast#\S+ {2}\(Forecast › /);
-        expect(search.urls).toEqual(['https://docs.nexo.winningsales.com.br/llms-full.txt']);
+        expect(search.urls).toEqual([
+            'https://docs.nexo.winningsales.com.br/docs-index.json',
+            'https://docs.nexo.winningsales.com.br/llms-full.txt'
+        ]);
 
         const show: Harness = harness();
         expect(await run(show.context, ['docs', 'show', 'notificacoes#lida-e-nao-lida', '--online'])).toBe(0);
