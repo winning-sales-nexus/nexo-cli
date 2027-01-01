@@ -84,6 +84,15 @@ function explainTool(entry: ToolCommand): ExplainedTool {
     };
 }
 
+function termScoreOf(haystack: string, wanted: string): number {
+    const terms: readonly string[] = wanted.split(/[^a-z0-9_.-]+/).filter((term: string) => term.length > 2);
+    if (terms.length === 0) {
+        return 0;
+    }
+    const hits: number = terms.filter((term: string) => haystack.includes(term)).length;
+    return hits === 0 ? 0 : hits * 5;
+}
+
 function toolScore(entry: ToolCommand, target: string): number {
     const wanted: string = normalized(target).trim();
     const name: string = normalized(entry.tool.name);
@@ -94,8 +103,9 @@ function toolScore(entry: ToolCommand, target: string): number {
     if (name.includes(wanted) || kebab.includes(wanted)) {
         return 50;
     }
-    const text: string = normalized(`${entry.tool.title ?? ''} ${entry.tool.description ?? ''} ${(entry.tool.operations ?? []).join(' ')}`);
-    return text.includes(wanted) ? 10 : 0;
+    const ops: string = (entry.tool.operations ?? []).join(' ');
+    const text: string = normalized(`${name} ${kebab} ${entry.tool.title ?? ''} ${entry.tool.description ?? ''} ${ops}`);
+    return text.includes(wanted) ? 10 : termScoreOf(text, wanted);
 }
 
 function matchingTools(catalog: CatalogState, target: string): readonly ExplainedTool[] {

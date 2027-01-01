@@ -44,7 +44,7 @@ function stringList(value: unknown): readonly string[] | undefined {
 }
 
 function isRawSection(value: unknown): value is RawIndexSection {
-    return isRecord(value) && typeof value.heading === 'string' && typeof value.body === 'string';
+    return isRecord(value) && typeof value.heading === 'string' && typeof value.anchor === 'string' && typeof value.body === 'string';
 }
 
 function isRawPage(value: unknown): value is RawIndexPage {
@@ -101,18 +101,35 @@ function cachePathOf(context: CliContext): string {
     return join(dirname(context.store.path), 'docs', 'docs-index-cache.json');
 }
 
+function isCachedPage(value: unknown): value is DocPage {
+    return (
+        isRecord(value) &&
+        typeof value.slug === 'string' &&
+        typeof value.title === 'string' &&
+        typeof value.description === 'string' &&
+        typeof value.body === 'string'
+    );
+}
+
 function readCachedIndex(file: string): CachedDocsIndex | null {
     if (!existsSync(file)) {
         return null;
     }
     try {
         const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'));
-        if (!isRecord(parsed) || !isRecord(parsed.bundle) || !Array.isArray(parsed.bundle.pages)) {
+        if (
+            !isRecord(parsed) ||
+            typeof parsed.fetchedAt !== 'string' ||
+            !isRecord(parsed.bundle) ||
+            typeof parsed.bundle.fetchedAt !== 'string' ||
+            !Array.isArray(parsed.bundle.pages) ||
+            !parsed.bundle.pages.every(isCachedPage)
+        ) {
             return null;
         }
         return {
             etag: typeof parsed.etag === 'string' ? parsed.etag : null,
-            fetchedAt: typeof parsed.fetchedAt === 'string' ? parsed.fetchedAt : new Date().toISOString(),
+            fetchedAt: parsed.fetchedAt,
             bundle: parsed.bundle as unknown as DocBundle
         };
     } catch {

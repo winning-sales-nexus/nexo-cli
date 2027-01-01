@@ -21,7 +21,10 @@ export interface BriefOptions extends GlobalOptions {
 
 interface BriefPayload {
     readonly topic: string | null;
+    readonly hasSession: boolean;
     readonly loggedIn: boolean;
+    readonly dataMapLoaded: boolean;
+    readonly catalogFailure: string | null;
     readonly session: unknown;
     readonly dataMap: unknown;
     readonly docs: readonly { readonly show: string; readonly title: string; readonly section: string | null; readonly snippet: string }[];
@@ -128,9 +131,24 @@ function printBriefLists(context: CliContext, payload: BriefPayload): void {
     }
 }
 
+function sessionSummaryOf(payload: BriefPayload): string {
+    if (!payload.hasSession) {
+        return 'Sessão: sem login (rode `nexo login`).';
+    }
+    if (!payload.loggedIn) {
+        return 'Sessão: credencial inválida ou expirada (rode `nexo login` ou confira NEXO_TOKEN).';
+    }
+    return payload.dataMapLoaded
+        ? 'Sessão: autenticado (mapa de dados carregado).'
+        : 'Sessão: autenticado (mapa de dados indisponível neste acesso).';
+}
+
 function printSummary(context: CliContext, payload: BriefPayload): void {
     printLine(context, payload.topic === null ? '# Briefing do Nexo\n' : `# Briefing do Nexo: ${payload.topic}\n`);
-    printLine(context, payload.loggedIn ? 'Sessão: autenticado (mapa de dados carregado).' : 'Sessão: sem login (rode `nexo login`).');
+    printLine(context, sessionSummaryOf(payload));
+    if (payload.catalogFailure !== null) {
+        printLine(context, `Catálogo: ${terminalSafe(payload.catalogFailure)}`);
+    }
     printDataMapCounts(context, payload.dataMap);
     printBriefLists(context, payload);
 }
@@ -146,7 +164,10 @@ export async function briefContext(context: CliContext, catalog: CatalogState, t
     const hits: readonly SearchHit[] = topic === null ? [] : searchPages(bundle.pages, topic, 5);
     const payload: BriefPayload = {
         topic,
-        loggedIn: session !== null,
+        hasSession: session !== null,
+        loggedIn: me !== null,
+        dataMapLoaded: dataMap !== null,
+        catalogFailure: catalog.failure,
         session: me,
         dataMap,
         docs: hits.map((hit: SearchHit) => ({

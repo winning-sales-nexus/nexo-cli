@@ -4,7 +4,7 @@ import type { CliContext, GlobalOptions } from '../context.js';
 import { CliError, usageError } from '../errors.js';
 import { EXIT_CODES } from '../exit-codes.types.js';
 import { fetchDocsIndex } from '../docs/docs-index.js';
-import { splitPages } from '../docs/pages.js';
+import { inferKindOf, splitPages } from '../docs/pages.js';
 import type { DocBundle, DocKind, DocPage } from '../docs/pages.js';
 import { pageNamed, searchPages } from '../docs/search.js';
 import type { SearchHit } from '../docs/search.js';
@@ -85,23 +85,23 @@ function limitOf(raw: string | undefined): number {
 export async function docsList(context: CliContext, options: DocsOptions): Promise<void> {
     const bundle: DocBundle = await loadDocsBundle(context, options.online === true);
     const kind: DocKind | undefined = kindOf(options.kind);
-    const pages: readonly DocPage[] = kind === undefined ? bundle.pages : bundle.pages.filter((page: DocPage) => page.kind === kind);
+    const pages: readonly DocPage[] =
+        kind === undefined ? bundle.pages : bundle.pages.filter((page: DocPage) => inferKindOf(page) === kind);
     if (options.json === true) {
         printJson(context, {
             fetchedAt: bundle.fetchedAt,
-            pages: pages.map(({ slug, title, description, kind: pageKind, url }) => ({
-                slug,
-                title,
-                description,
-                ...(pageKind === undefined ? {} : { kind: pageKind }),
-                ...(url === undefined ? {} : { url })
+            pages: pages.map((page: DocPage) => ({
+                slug: page.slug,
+                title: page.title,
+                description: page.description,
+                kind: inferKindOf(page),
+                ...(page.url === undefined ? {} : { url: page.url })
             }))
         });
         return;
     }
     for (const page of pages) {
-        const tag: string = page.kind === undefined ? '' : ` [${page.kind}]`;
-        printLine(context, `${page.slug}${tag}\n    ${page.title}: ${page.description}`);
+        printLine(context, `${page.slug} [${inferKindOf(page)}]\n    ${page.title}: ${page.description}`);
     }
     printLine(context, `\nDocumentação de ${bundle.fetchedAt.slice(0, 10)}. Site: ${SITE}`);
 }

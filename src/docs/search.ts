@@ -1,4 +1,4 @@
-import { normalized } from './pages.js';
+import { inferKindOf, normalized } from './pages.js';
 import type { DocKind, DocPage } from './pages.js';
 import { bodyLines, sectionsOf } from './sections.js';
 import type { DocSection } from './sections.js';
@@ -69,18 +69,40 @@ interface IndexedField {
     readonly docFreq: ReadonlyMap<string, number>;
 }
 
+function stripEdgePunctuation(token: string): string {
+    return token.replace(/^[^a-z0-9/]+|[^a-z0-9]+$/g, '');
+}
+
 function rawTokensOf(text: string): readonly string[] {
-    return normalized(text)
-        .split(/[^a-z0-9_.:/-]+/)
-        .filter((token: string) => token.length > 1);
+    const parts: string[] = normalized(text).split(/[^a-z0-9_.:/-]+/);
+    const cleaned: string[] = [];
+    for (const part of parts) {
+        const token: string = stripEdgePunctuation(part);
+        if (token.length > 1) {
+            cleaned.push(token);
+        }
+    }
+    return cleaned;
 }
 
 function stemOf(token: string): string {
-    return /[/.:_]/.test(token) || token.length < STEM_LENGTH ? token : token.slice(0, STEM_LENGTH);
+    return /[-/.:_]/.test(token) || token.length < STEM_LENGTH ? token : token.slice(0, STEM_LENGTH);
+}
+
+function expandToken(token: string): readonly string[] {
+    const main: string = stemOf(token);
+    if (!/[-/.:_]/.test(token)) {
+        return [main];
+    }
+    const subs: string[] = token
+        .split(/[-/.:_]+/)
+        .filter((part: string) => part.length > 1 && !STOPWORDS.has(part))
+        .map(stemOf);
+    return [...new Set([main, ...subs])];
 }
 
 function stemsOf(text: string): readonly string[] {
-    return rawTokensOf(text).map(stemOf);
+    return rawTokensOf(text).flatMap(expandToken);
 }
 
 function queryTermsOf(query: string): readonly string[] {
@@ -132,10 +154,11 @@ function symbolTextOf(page: DocPage): string {
 }
 
 function kindMultiplierOf(page: DocPage): number {
-    if (page.kind === 'regra') {
+    const kind: DocKind = inferKindOf(page);
+    if (kind === 'regra') {
         return 1.15;
     }
-    return page.kind === 'guia' ? 1.08 : 1;
+    return kind === 'guia' ? 1.08 : 1;
 }
 
 function minimumMatchesFor(termCount: number): number {
@@ -193,7 +216,7 @@ function snippetOf(page: DocPage, section: DocSection | null, terms: readonly st
 }
 
 export function searchPages(pages: readonly DocPage[], query: string, limit: number, kind?: DocKind): readonly SearchHit[] {
-    const pool: readonly DocPage[] = kind === undefined ? pages : pages.filter((page: DocPage) => page.kind === kind);
+    const pool: readonly DocPage[] = kind === undefined ? pages : pages.filter((page: DocPage) => inferKindOf(page) === kind);
     const terms: readonly string[] = queryTermsOf(query);
     if (terms.length === 0 || pool.length === 0) {
         return [];

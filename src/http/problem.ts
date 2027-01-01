@@ -108,7 +108,14 @@ function hintOf(problem: Problem): string | null {
         return planHint(problem);
     }
     const typed: string | null | undefined = HINT_BY_TYPE[problem.type];
-    return typed === undefined ? (HINT_BY_STATUS[problem.status] ?? listedIn(problem.meta)) : typed;
+    const listed: string | null = listedIn(problem.meta);
+    if (typed === undefined) {
+        return HINT_BY_STATUS[problem.status] ?? listed;
+    }
+    if (typed === null) {
+        return null;
+    }
+    return listed === null ? typed : `${listed}\n${typed}`;
 }
 
 export class NexoApiError extends CliError {

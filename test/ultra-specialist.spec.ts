@@ -9,9 +9,13 @@ import { splitPages } from '../src/docs/pages.js';
 import type { DocPage } from '../src/docs/pages.js';
 import { pageNamed, searchPages } from '../src/docs/search.js';
 import type { FetchFunction } from '../src/http/nexo-client.js';
+import { problemOf, NexoApiError } from '../src/http/problem.js';
 import { run } from '../src/run.js';
+import { sha256Of } from '../src/skills/bundled-freshness.js';
+import { unwrappedDataOf } from '../src/tools/call-tool.js';
 import type { ToolManifest } from '../src/tools/catalog.types.js';
 import { manifestOf } from '../src/tools/manifest-shape.js';
+import { flagOf } from '../src/tools/tool-options.js';
 import { temporaryDirectory } from './support/temporary-directory.js';
 
 const API: string = 'https://mcp-nexo.winningsales.com.br';
@@ -198,7 +202,7 @@ describe('ultra-specialist CLI fixes and discovery commands', () => {
         expect(parsed?.tools[0]?.requiresServer).toBe(false);
     });
 
-    it('never serves stale catalog cache when /v1/tools returns 401 or 403', async () => {
+    it('never serves stale catalog cache on 401, 403 or revoked OAuth refresh', async () => {
         const configDir: string = temporaryDirectory('nexo-auth-cache-');
         const first: Harness = harness(() => jsonResponse(SAMPLE_MANIFEST), { configDir });
         expect(await run(first.context, ['tools'])).toBe(0);
@@ -207,6 +211,36 @@ describe('ultra-specialist CLI fixes and discovery commands', () => {
         const revoked: Harness = harness(() => jsonResponse(revokedBody, 401), { configDir });
         expect(await run(revoked.context, ['tools'])).toBe(2);
         expect(revoked.err()).toContain('Token revogado');
+
+        const forbiddenBody: Record<string, unknown> = { type: 'identity.access_not_granted', title: 'Sem acesso', status: 403 };
+        const forbidden: Harness = harness(() => jsonResponse(forbiddenBody, 403), { configDir });
+        expect(await run(forbidden.context, ['tools'])).toBe(2);
+        expect(forbidden.err()).toContain('Sem acesso');
+
+        const oauthDir: string = temporaryDirectory('nexo-oauth-cache-');
+        const store: CredentialsStore = new CredentialsStore(oauthDir);
+        store.save('default', {
+            kind: 'oauth',
+            apiUrl: API,
+            accessToken: 'old-token',
+            refreshToken: 'bad-refresh',
+            expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+            savedAt: new Date().toISOString()
+        });
+        const cachedOauth: Harness = harness(() => jsonResponse(SAMPLE_MANIFEST), { configDir: oauthDir, env: {} });
+        expect(await run(cachedOauth.context, ['tools'])).toBe(0);
+
+        store.save('default', {
+            kind: 'oauth',
+            apiUrl: API,
+            accessToken: 'expired-token',
+            refreshToken: 'revoked-refresh',
+            expiresAt: new Date(0).toISOString(),
+            savedAt: new Date().toISOString()
+        });
+        const revokedOauth: Harness = harness(() => jsonResponse({ error: 'invalid_grant' }, 400), { configDir: oauthDir, env: {} });
+        expect(await run(revokedOauth.context, ['tools'])).toBe(2);
+        expect(revokedOauth.err()).toContain('revogado');
     });
 
     it('loads docs-index.json with ETag caching, filters by --kind, and resolves canonical and basename slugs', async () => {
@@ -239,6 +273,21 @@ describe('ultra-specialist CLI fixes and discovery commands', () => {
         const indexedPages: readonly DocPage[] = parseDocsIndex(SAMPLE_DOCS_INDEX)?.pages ?? [];
         expect(pageNamed(indexedPages, 'regras/tarefas')?.slug).toBe('regras/tarefas');
         expect(searchPages(indexedPages, 'tarefas do dia', 5, 'regra')[0]?.page.slug).toBe('regras/tarefas');
+        expect(searchPages(indexedPages, 'CRM', 5)[0]?.page.slug).toBe('regras/tarefas');
+        expect(searchPages(indexedPages, '/v1/connect', 5)[0]?.page.slug).toBe('connect/api-reference');
+
+        const offlineKind: Harness = harness(() => jsonResponse({}, 404), { env: {} });
+        expect(await run(offlineKind.context, ['docs', 'list', '--kind', 'regra', '--json'])).toBe(0);
+        const offlineList: { pages: { slug: string; kind: string }[] } = JSON.parse(offlineKind.out()) as {
+            pages: { slug: string; kind: string }[];
+        };
+        expect(offlineList.pages.length).toBeGreaterThan(20);
+        expect(offlineList.pages.every((page) => page.kind === 'regra')).toBe(true);
+
+        const slugSearch: Harness = harness(() => jsonResponse({}, 404), { env: {} });
+        expect(await run(slugSearch.context, ['docs', 'search', 'conta-e-acesso', '--json'])).toBe(0);
+        const slugHits: { slug: string }[] = JSON.parse(slugSearch.out()) as { slug: string }[];
+        expect(slugHits[0]?.slug).toBe('conta-e-acesso');
     });
 
     it('supports tools --search/--server and --data unwrapped JSON output', async () => {
@@ -267,6 +316,22 @@ describe('ultra-specialist CLI fixes and discovery commands', () => {
         });
         expect(await run(dataHarness.context, ['tool', 'automations', '--data'])).toBe(0);
         expect(JSON.parse(dataHarness.out())).toEqual({ events: [{ id: '1' }] });
+
+        expect(
+            unwrappedDataOf({
+                structuredContent: null,
+                content: [
+                    { type: 'text', text: 'Aviso: conteúdo de terceiros.' },
+                    { type: 'text', text: '{"ok":true,"items":[1,2]}' }
+                ]
+            })
+        ).toEqual({ ok: true, items: [1, 2] });
+        expect(flagOf('data')).toBeNull();
+
+        const serverFilter: Harness = harness(() => jsonResponse(SAMPLE_MANIFEST));
+        expect(await run(serverFilter.context, ['tools', '--server', 'connect', '--json'])).toBe(0);
+        const connectListed: { tools: { name: string }[] } = JSON.parse(serverFilter.out()) as { tools: { name: string }[] };
+        expect(connectListed.tools).toEqual([]);
     });
 
     it('runs nexo explain and nexo brief combining catalog, data map, docs and skills', async () => {
@@ -307,14 +372,44 @@ describe('ultra-specialist CLI fixes and discovery commands', () => {
         expect(briefed.loggedIn).toBe(true);
         expect(briefed.dataMap.pipelines).toHaveLength(1);
         expect(briefed.tools.some((tool: { name: string }) => tool.name === 'automations')).toBe(true);
+
+        const expMulti: Harness = harness(responder);
+        expect(await run(expMulti.context, ['explain', 'automacoes eventos', '--online', '--json'])).toBe(0);
+        const explainedMulti: { tools: { name: string }[] } = JSON.parse(expMulti.out()) as { tools: { name: string }[] };
+        expect(explainedMulti.tools.some((tool: { name: string }) => tool.name === 'automations')).toBe(true);
+
+        const revokedBrief: Harness = harness((call: Call) => {
+            if (call.url.endsWith('/docs-index.json')) {
+                return jsonResponse(SAMPLE_DOCS_INDEX);
+            }
+            return jsonResponse({ type: 'identity.unauthenticated', title: 'Token revogado', status: 401 }, 401);
+        });
+        expect(await run(revokedBrief.context, ['brief', '--online', '--json'])).toBe(0);
+        const revokedPayload: { hasSession: boolean; loggedIn: boolean; dataMapLoaded: boolean } = JSON.parse(revokedBrief.out()) as {
+            hasSession: boolean;
+            loggedIn: boolean;
+            dataMapLoaded: boolean;
+        };
+        expect(revokedPayload).toMatchObject({ hasSession: true, loggedIn: false, dataMapLoaded: false });
+
+        const specErr: NexoApiError = new NexoApiError(
+            problemOf(422, {
+                type: 'dashboards.spec_invalid',
+                title: 'Especificação inválida',
+                meta: { problems: [{ field: 'queries[0].source', message: 'fonte inválida' }] }
+            })
+        );
+        expect(specErr.hint).toContain('queries[0].source: fonte inválida');
+        expect(specErr.hint).toContain('nexo dashboards catalog');
     });
 
-    it('installs live product skills when --online is requested', async () => {
+    it('installs live product skills when --online is requested and verifies sha256 integrity', async () => {
         const liveMd: string = '---\nname: nexo-live\ndescription: Skill ao vivo baixada diretamente da API.\n---\n\n# Live\n\nConteúdo.\n';
+        const validHash: string = sha256Of(liveMd);
         const h: Harness = harness(
             (call: Call) => {
                 if (call.url.endsWith('/docs/skills/index.json')) {
-                    return jsonResponse({ skills: [{ name: 'nexo-live', file: 'nexo-live.md', sha256: 'abc' }] });
+                    return jsonResponse({ skills: [{ name: 'nexo-live', file: 'nexo-live.md', sha256: validHash }] });
                 }
                 if (call.url.endsWith('/docs/skills/nexo-live.md')) {
                     return new Response(liveMd, { status: 200, headers: { 'content-type': 'text/markdown' } });

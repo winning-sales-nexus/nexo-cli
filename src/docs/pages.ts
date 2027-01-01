@@ -132,11 +132,139 @@ function deduplicateSlugs(pages: readonly DocPage[]): readonly DocPage[] {
     return pages.map((page: DocPage): DocPage => ({ ...page, slug: uniqueSlugFor(page, counts, taken) }));
 }
 
+const API_SLUGS: ReadonlySet<string> = new Set([
+    'autenticacao',
+    'limites-e-erros',
+    'mudancas-da-api',
+    'usar-a-api-por-http',
+    'usar-a-api',
+    'api-por-produto',
+    'api-de-automacoes',
+    'api-do-nexo-connect',
+    'referencia-da-api',
+    'autenticacao-escopos-e-limites',
+    'codigos-de-erro'
+]);
+
+const CLI_SLUGS: ReadonlySet<string> = new Set([
+    'cli',
+    'cli-do-nexo',
+    'automacoes-pela-cli',
+    'referencia-dos-comandos',
+    'nexo-connect-pela-cli',
+    'a-cli-e-a-sua-ia'
+]);
+
+const MCP_SLUGS: ReadonlySet<string> = new Set([
+    'visao-geral-do-mcp',
+    'visao-geral-do-mcp-do-nexo-admin',
+    'visao-geral-do-mcp-do-nexo-connect',
+    'ferramentas-do-nexo-connect',
+    'perfis-de-acesso-e-equipe',
+    'configuracoes-regras-e-cobranca',
+    'crm-e-integracoes',
+    'alertas-e-links-de-paineis',
+    'horarios-e-tipos-de-reuniao',
+    'analises-e-paineis',
+    'automacoes',
+    'conversas-e-reunioes',
+    'ponte-de-erp',
+    'contexto-negocios-e-pipeline',
+    'outras-ferramentas',
+    'pessoas-e-contas',
+    'propostas-contratos-e-outros-documentos',
+    'registros-leads-e-prospeccao',
+    'base-e-catalogo',
+    'relatorios-e-arquivos',
+    'referencia/ferramentas'
+]);
+
+const RULE_SLUGS: ReadonlySet<string> = new Set([
+    'regras',
+    'regras-de-negocio',
+    'agenda-e-lembretes-pelo-nexo',
+    'agentes-de-atendimento',
+    'analises',
+    'anuncios',
+    'atendimento',
+    'base-de-conhecimento',
+    'busca',
+    'campanhas',
+    'catalogo-de-produtos',
+    'cerebro',
+    'clientes',
+    'conferencia-de-alinhamento',
+    'conta-e-acesso',
+    'contas',
+    'contexto-manual',
+    'copiloto',
+    'crm-conectado',
+    'e-mail-de-prospeccao',
+    'e-mail-do-vendedor',
+    'forecast',
+    'funis-e-fases-padronizadas',
+    'guia-de-pontos-do-contrato',
+    'higiene-do-dado',
+    'indicadores',
+    'kit-inicial',
+    'lacunas-de-produto',
+    'mensagens',
+    'metas',
+    'negocios',
+    'notificacoes',
+    'onboarding-e-primeiros-passos',
+    'paineis',
+    'pessoas-e-contatos',
+    'pontos-da-call',
+    'propostas-e-contratos-historicos-modelos-e-identidade-visual',
+    'propostas-que-aprendem',
+    'prospectos',
+    'quem-pede-atencao',
+    'radar-do-vendedor',
+    'receita-assinaturas-e-faturas',
+    'relatorios',
+    'reunioes',
+    'revisao-de-campos-e-escrita-no-crm',
+    'scorecard-da-call',
+    'segmentos-e-listas',
+    'suporte-do-nexo',
+    'tarefas-do-dia',
+    'telefone',
+    'tickets',
+    'time-e-pauta-do-1-1',
+    'whatsapp'
+]);
+
+function isApiSlug(slug: string): boolean {
+    if (API_SLUGS.has(slug)) {
+        return true;
+    }
+    return slug.endsWith('-referencia-da-api') || slug.endsWith('-codigos-de-erro') || slug.endsWith('-autenticacao-escopos-e-limites');
+}
+
+/** Tipo efetivo da página, usando `page.kind` quando presente ou inferindo pelo slug no bundle offline/fallback. */
+export function inferKindOf(page: DocPage): DocKind {
+    if (page.kind !== undefined) {
+        return page.kind;
+    }
+    const slug: string = page.slug;
+    if (RULE_SLUGS.has(slug) || slug.startsWith('regras/')) {
+        return 'regra';
+    }
+    if (CLI_SLUGS.has(slug) || slug.startsWith('cli/') || slug.startsWith('cli-')) {
+        return 'cli';
+    }
+    if (MCP_SLUGS.has(slug) || slug.startsWith('referencia/mcp')) {
+        return 'mcp';
+    }
+    return isApiSlug(slug) ? 'api' : 'guia';
+}
+
 export function splitPages(fullText: string): readonly DocPage[] {
     const lines: readonly string[] = fullText.replace(/\r\n/g, '\n').split('\n');
     const starts: readonly number[] = pageStarts(lines);
     const raw: readonly DocPage[] = starts.map((start: number, position: number) =>
         pageAt(lines, start, starts[position + 1] ?? lines.length)
     );
-    return deduplicateSlugs(raw);
+    return deduplicateSlugs(raw).map((page: DocPage): DocPage => ({ ...page, kind: inferKindOf(page) }));
 }

@@ -4,6 +4,8 @@ import { dirname, join } from 'node:path';
 import { clientOf } from '../context.js';
 import type { CliContext } from '../context.js';
 import type { Session } from '../config/session.js';
+import { CliError } from '../errors.js';
+import { EXIT_CODES } from '../exit-codes.types.js';
 import type { ApiResponse } from '../http/nexo-client.js';
 import { NexoApiError } from '../http/problem.js';
 import type { LoadedManifest, ToolManifest } from './catalog.types.js';
@@ -11,9 +13,13 @@ import { manifestOf } from './manifest-shape.js';
 
 const NOT_MODIFIED: number = 304;
 const AUTH_ERROR_STATUSES: ReadonlySet<number> = new Set([401, 403]);
+const AUTH_EXIT_CODES: ReadonlySet<number> = new Set([EXIT_CODES.unauthenticated, EXIT_CODES.forbidden]);
 
 function isAuthError(error: unknown): boolean {
-    return error instanceof NexoApiError && AUTH_ERROR_STATUSES.has(error.problem.status);
+    if (error instanceof NexoApiError && AUTH_ERROR_STATUSES.has(error.problem.status)) {
+        return true;
+    }
+    return error instanceof CliError && AUTH_EXIT_CODES.has(error.exitCode);
 }
 
 interface CachedManifest {

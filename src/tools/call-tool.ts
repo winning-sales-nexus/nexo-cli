@@ -82,18 +82,22 @@ function lineOf(item: ContentItem): string {
     return JSON.stringify(item);
 }
 
-/** Extrai o dado limpo de uma resposta MCP (`structuredContent`, ou JSON do primeiro texto), sem o envelope `content`. */
+/** Extrai o dado limpo de uma resposta MCP (`structuredContent`, ou último bloco `text` JSON válido), sem o envelope `content`. */
 export function unwrappedDataOf(result: ToolResult): unknown {
-    if (result.structuredContent !== undefined) {
+    if (result.structuredContent !== undefined && result.structuredContent !== null) {
         return result.structuredContent;
     }
     const texts: readonly string[] = textsOf(result);
-    if (texts.length === 1) {
-        const first: string = texts[0] ?? '';
-        const decoded: unknown = parsed(first);
-        return decoded === null ? first : decoded;
+    for (let index: number = texts.length - 1; index >= 0; index -= 1) {
+        const decoded: unknown = parsed(texts[index] ?? '');
+        if (decoded !== null) {
+            return decoded;
+        }
     }
-    return texts.map((text: string) => parsed(text) ?? text);
+    if (texts.length === 1) {
+        return texts[0] ?? '';
+    }
+    return texts.length === 0 ? (result.structuredContent ?? null) : texts;
 }
 
 function printResult(context: CliContext, result: ToolResult, options: CallOptions): void {
