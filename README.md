@@ -59,38 +59,44 @@ Toda ferramenta do catálogo do Nexo (a mesma do MCP e do assistente) vira um co
 
 ```sh
 nexo tools                                   # as ferramentas que você alcança e o comando de cada uma
+nexo tools --search automacoes --server nexo # filtra ferramentas por termo e servidor
 nexo deals find                              # deals_find
 nexo deals brief <dealId>                    # deal_brief; o id obrigatório também vai como argumento
 nexo my-day                                  # my_day
 nexo access members                          # access_members (Nexo Admin)
 nexo deals-find                              # o nome inteiro da ferramenta, com hífen, sempre funciona
 nexo tool deal_brief --input entrada.json    # qualquer ferramenta pelo nome, com a entrada em JSON (ou - para o stdin)
+nexo tool automations --parte eventos --data # devolve só o dado limpo em JSON, sem o envelope content
 nexo tool skill_load --server admin          # --server quando o nome existe em mais de um servidor
 ```
 
 - **Nomes.** `deals_find` e `deal_brief` viram `nexo deals find` e `nexo deals brief`; uma ferramenta sozinha no grupo vira `nexo my-day`; a que dá nome ao grupo vira `<grupo> show` (`nexo dashboards show`), e o grupo sozinho só mostra a ajuda. Uma ferramenta com nome de comando da CLI (`help`, `tool`, `tools`) fica em `nexo tool`. `nexo <nome-com-hífen>` vale sempre, para qualquer perfil. Quando um comando escrito à mão já ocupa o nome, a ferramenta fica em `nexo tool <nome>` (`nexo tools` mostra qual).
 - **Opções.** Saem do `inputSchema`: cada campo vira `--campo-com-hifen`, com a descrição, as escolhas e o "(obrigatório)" do schema. Lista se repete (`--partes raio_x --partes proximo_passo`); objeto vai em JSON. `--input <arquivo>` dá a entrada inteira, e as opções vão por cima.
 - **Escrita.** Igual ao MCP. Num terminal interativo (entrada, saída e avisos no terminal), uma ferramenta que devolve prévia mostra a prévia, pede o sim e chama de novo com o `confirmationToken` (que vale uma vez); com `--yes --json`, a prévia sai no stderr para o stdout continuar um JSON só. Fora de um terminal interativo (script, IA ou saída redirecionada), `--yes` confirma a primeira chamada (que pode gravar direto quando a ação não tem prévia), mas não aplica uma prévia: a CLI mostra a prévia (também com `--json`), não grava e diz como rodar de novo com o token no campo de confirmação (ou no JSON do `--input`, em `nexo tool`) depois do sim da pessoa. Quando uma ferramenta sem campo de confirmação devolve um token de prévia (como `configuration change`), em texto o token sai no stderr. Uma escrita que grava direto (sem prévia) mostra a entrada e pede o sim antes (ou `--yes`). `nexo tool` com um nome fora do catálogo carregado (o catálogo não veio, ou a ferramenta não está no seu alcance) trata a chamada como escrita: avisa e pede o sim. O desfazer é a própria ferramenta (por exemplo `nexo access undo <changeSetId>`).
-- **Saída.** Em texto, o resultado do MCP (JSON identado, links como `título: uri`); com `--json`, o resultado inteiro (`content`, `structuredContent`, `isError`). Uma recusa sai com o motivo da API (mais o campo e como corrigir, quando presentes) e o código de saída do status (403 → 4).
-- **Cache.** O manifesto fica em `~/.config/nexo/tools/`, um por perfil e endereço da API. Cada execução pergunta com `If-None-Match`; nada mudou, a API responde 304 e a CLI usa o do disco. Sem rede, usa o do disco. Uma ferramenta de forma inesperada no manifesto é ignorada, e o comando escrito à mão nunca depende do catálogo para rodar.
+- **Saída.** Em texto, o resultado do MCP (JSON identado, links como `título: uri`); com `--json`, o resultado inteiro (`content`, `structuredContent`, `isError`); com `--data`, apenas o dado limpo em JSON (`structuredContent` ou último bloco JSON válido). Uma recusa sai com o motivo da API (mais o campo e como corrigir, quando presentes) e o código de saída do status (403 → 4).
+- **Cache.** O manifesto fica em `~/.config/nexo/tools/`, um por perfil e endereço da API. Cada execução pergunta com `If-None-Match`; nada mudou, a API responde 304 e a CLI usa o do disco. Sem rede, usa o do disco; em 401, 403 ou refresh OAuth revogado, o cache nunca é reutilizado. Uma ferramenta de forma inesperada no manifesto é ignorada, e o comando escrito à mão nunca depende do catálogo para rodar.
 - **Comandos à mão.** Ficam os locais: `login`, `logout`, `whoami`, `use`, `companies`, `features`, `api`, `docs`, `mcp setup`, `skills install` e os de arquivos (`init`, `pull`, `push`, `status`, `import` e os modelos de documento). Os que repetem uma ferramenta (`brain`, `skills`, `documents`, `erp`, `context`, `crm`, `billing`, `agents`, `dashboards`, `automations` e o resto) ainda rodam, com um aviso que diz o comando gerado que faz o mesmo, e saem depois. Nenhum nome mudou.
 
 ## A documentação e a sua IA
 
 ```sh
 nexo docs search escopo connectors:hosts
+nexo docs search "tarefas do dia" --kind regra --online
+nexo docs list --kind api --online
 nexo docs show referencia-do-manifesto
-nexo docs search "forecast" --online
 nexo docs show notificacoes#lida-e-nao-lida --online
-nexo skills install
+nexo explain automacoes
+nexo brief
+nexo skills install --online
 nexo mcp setup --claude
 ```
 
-- `nexo docs` lê a documentação do [site](https://docs.nexo.winningsales.com.br), embutida na versão da CLI, sem internet. `--online` lê a versão do ar.
+- `nexo docs` lê a documentação do [site](https://docs.nexo.winningsales.com.br), embutida na versão da CLI, sem internet. `--online` lê `docs-index.json` com cache `ETag` (com fallback para `llms-full.txt`), e `--kind` filtra por categoria (`regra`, `api`, `guia`, `cli`, `mcp`, `connect`, `geral`) tanto online quanto offline.
+- `nexo explain <tema>` reúne em uma chamada ferramentas do catálogo, trechos relevantes da documentação/regras e skills relacionadas ao assunto. `nexo brief` monta um resumo de contexto inicial para uma IA (estado da sessão, mapa de dados da empresa, resumo do catálogo de ferramentas, docs e skills). Ambos aceitam `--json` e `--online`.
 - As **regras de negócio do Nexo** (como cada módulo se comporta: forecast, notificações, Radar, revisão, conta e acesso…) estão no `nexo docs`, como páginas da seção "Regras do produto"; `nexo docs show regras-de-negocio` traz o índice. A busca aponta a seção certa no formato `página#seção`, e `nexo docs show <página>#<seção>` devolve só aquela seção (o nome da seção, como a busca mostra, ou uma parte única do título). Página ou seção grande demais para uma resposta da sua IA (mais de 28 mil caracteres) vem com o começo e o índice das partes, para pedir uma de cada vez. Use `--online` para a versão mais nova das regras; a versão embutida que ainda não as tem avisa e manda repetir com `--online`.
 - `nexo skills install` grava as skills de produto (API, Connect, painéis, automações) no projeto, para o Claude Code (`.claude/skills`), o Cursor (`.cursor/skills`) e o Codex e outros (`AGENTS.md` com `.nexo/skills`). Sem opção, detecta o que o projeto usa; `--all` grava nos três. Rode de novo depois de atualizar a CLI.
 - Com login, `nexo skills install` também sincroniza as Agent Skills ativas da empresa e pessoais (`GET /v1/agent-skills?status=active`), **para a sua pasta** (`~/.claude/skills`, `~/.cursor/skills` ou `~/.codex/skills`) e nunca para o projeto, onde seriam commitadas. Cada skill mantém o `SKILL.md` fiel ao padrão `agentskills.io` (junto com `scripts/`, `references/` e `assets/` quando houver), e os metadados de sincronização ficam em `.nexo-sync.json`. Cada pasta leva o perfil no nome (`nexo-<perfil>-<slug>`); quem usa o Cursor junto com o Claude Code recebe cada skill uma vez só, na pasta do Claude Code. O `install` é incremental: compara id, escopo e versão em `.nexo-sync.json` e só baixa/regrava o que mudou, apagando o que saiu do alcance ou foi desligado. `nexo logout` apaga as do perfil. Sem login, ou sem rede, ficam as de produto, e a CLI diz por quê.
-- Com rede, `nexo skills install` compara o hash das skills de produto que vêm com a CLI com o do `/docs/skills/index.json` e avisa quando estão velhas: atualize a CLI (`npm install -g @winning-sales/nexo@latest`) e rode `nexo skills install` de novo.
+- Com rede, `nexo skills install` compara o hash das skills de produto que vêm com a CLI com o do `/docs/skills/index.json` e avisa quando estão velhas; com `--online`, baixa as skills de produto mais recentes direto do servidor conferindo o SHA-256 de cada arquivo antes de gravar.
 - Para listar, abrir, exportar, criar, enviar pacotes, editar, restaurar e remover skills, veja [Agent Skills](#agent-skills).
 - `nexo mcp setup --claude|--cursor|--codex` configura o MCP do Nexo, o do Nexo Admin e o do Nexo Connect no projeto, com o token lido de `NEXO_TOKEN`, fora do arquivo.
 
